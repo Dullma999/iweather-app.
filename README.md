@@ -2,6 +2,15 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
+## Latest release — v3.11.0
+
+- Targets Android 16 (API 36)
+- Release (AAB) build configuration added in preparation for Google Play;
+  CI now builds both the APK and the Play bundle
+- Privacy policy added: [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
+- No user-facing changes from v3.10.0 (weather-matched background,
+  tap-anything details, smoother iOS-like animation)
+
 ## Features
 
 - Current conditions, hourly and 10-day forecast (Open-Meteo)
@@ -38,8 +47,9 @@ cd WeatherClone
 gradle :app:assembleDebug
 ```
 
-CI builds are produced by GitHub Actions (`.github/workflows/build.yml`);
-release APKs are attached to GitHub Releases.
+CI builds are produced by GitHub Actions (`.github/workflows/build.yml`)
+with Android 36 SDK and Gradle 8.11.1, producing both a debug APK and a
+release AAB bundle; release APKs are attached to GitHub Releases.
 
 ## License
 

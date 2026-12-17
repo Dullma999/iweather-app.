@@ -10,5 +10,6 @@ Features:
 - Multiple saved places with swipe navigation
 - Home-screen widget
 - No ads, no tracking, no account
+- Targets Android 16 (API 36)
 
 Weather data comes from Open-Meteo. Map tiles come from OpenStreetMap contributors and OpenTopoMap. Radar imagery comes from RainViewer. An internet connection is required to fetch forecasts and map tiles.
