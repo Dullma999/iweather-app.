@@ -1,7 +1,10 @@
 package com.skyglass.weather
 
 import android.annotation.SuppressLint
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +31,17 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
             WebView(ctx).apply {
                 settings.javaScriptEnabled=true
                 settings.domStorageEnabled=true
+                settings.useWideViewPort=true
+                settings.loadWithOverviewMode=true
+                settings.allowFileAccess=true
+                settings.userAgentString="SkyGlassWeather/3.7.2 (+https://github.com/Dullma999/iweather-clone-app)"
+                webViewClient=object : WebViewClient() {
+                    override fun onReceivedError(view:WebView, request:WebResourceRequest, error:WebResourceError) {
+                        if(request.isForMainFrame) {
+                            view.loadData("<body style='font-family:sans-serif;background:#dfe8f2;padding:16px'>Map page failed to load: "+error.description+"</body>","text/html","utf-8")
+                        }
+                    }
+                }
                 setBackgroundColor(0xFFDFE8F2.toInt())
             }
         },
