@@ -1,0 +1,10 @@
+SkyGlass Weather is a clean, fast Android weather app.
+
+Features:
+- Current conditions with hourly and 7-day forecasts (Open-Meteo data)
+- Precipitation radar map with switchable base-map sources (OpenTopoMap, OpenStreetMap and others, radar from RainViewer)
+- Multiple saved places with swipe navigation
+- Home-screen widget
+- No ads, no tracking, no account
+
+Weather data comes from Open-Meteo. Map tiles come from OpenStreetMap contributors and OpenTopoMap. Radar imagery comes from RainViewer. An internet connection is required to fetch forecasts and map tiles.
