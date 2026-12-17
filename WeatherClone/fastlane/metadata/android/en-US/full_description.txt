@@ -1,4 +1,4 @@
-SkyGlass Weather is a clean, fast Android weather app.
+GlassSky Weather is a clean, fast Android weather app.
 
 Features:
 - Current conditions with hourly and 10-day forecasts (Open-Meteo data)

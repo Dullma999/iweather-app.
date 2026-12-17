@@ -1,8 +1,11 @@
-# SkyGlass Weather
+# GlassSky Weather
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.12.0
+## Latest release — v3.13.0
+
+- Renamed from SkyGlass Weather to **GlassSky Weather** (same app, same
+  package ID, updates install over the old version)
 
 - Drag (scrub) on any hourly graph — temperature, chance of precipitation,
   and every card detail — to see the hour, condition and value, with a

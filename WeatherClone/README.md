@@ -1,4 +1,4 @@
-# SkyGlass Weather v3 (Android)
+# GlassSky Weather v3 (Android)
 
 Native Kotlin/Jetpack Compose weather app. iPhone-inspired design, not an Apple product.
 
@@ -15,7 +15,7 @@ Native Kotlin/Jetpack Compose weather app. iPhone-inspired design, not an Apple 
 - No APK is bundled; build and device runtime have not been verified in this environment.
 
 ## GitHub Actions
-Upload this ZIP at repository root. In `.github/workflows/build.yml` set the extract step to `run: unzip -o SkyGlass_Weather_v3.zip`. Keep `working-directory: WeatherClone`. GitHub Actions compiles with Gradle 8.9 and JDK 17.
+Upload this ZIP at repository root. In `.github/workflows/build.yml` set the extract step to `run: unzip -o GlassSky_Weather_v3.zip`. Keep `working-directory: WeatherClone`. GitHub Actions compiles with Gradle 8.9 and JDK 17.
 
 
 Custom purple-blue launcher icon: app/src/main/res/mipmap-*/ic_launcher.png. AndroidManifest.xml references @mipmap/ic_launcher.

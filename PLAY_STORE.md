@@ -1,4 +1,4 @@
-# Google Play submission checklist — SkyGlass Weather
+# Google Play submission checklist — GlassSky Weather
 
 ## Prepared in the repo
 
@@ -41,7 +41,7 @@
 
 ## Listing text
 
-- **App name:** SkyGlass Weather
+- **App name:** GlassSky Weather
 - **Short description:** Weather with a sky that matches conditions; tap anything for details
 - **Full description:** see `fastlane/metadata/android/en-US/full_description.txt`
 - **Category:** Weather

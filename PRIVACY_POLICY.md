@@ -1,8 +1,8 @@
-# SkyGlass Weather — Privacy Policy
+# GlassSky Weather — Privacy Policy
 
 _Last updated: December 17, 2026_
 
-SkyGlass Weather is a free, open-source Android weather app. It has no
+GlassSky Weather is a free, open-source Android weather app. It has no
 accounts, no ads, and no tracking or analytics of any kind.
 
 ## What data the app uses
