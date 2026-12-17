@@ -126,7 +126,7 @@ private fun checkTile(source:BaseSource, lat:Double, lon:Double):String {
     val y=((1.0-Math.log(Math.tan(latRad)+1.0/Math.cos(latRad))/Math.PI)/2.0*n).toInt().coerceIn(0,n-1)
     val conn=(URL(source.sampleUrl(z,x,y)).openConnection() as HttpURLConnection)
     conn.connectTimeout=10000; conn.readTimeout=10000
-    conn.setRequestProperty("User-Agent","SkyGlassWeather/3.6.4 (com.skyglass.weather; Android)")
+    conn.setRequestProperty("User-Agent","SkyGlassWeather/3.6.5 (com.skyglass.weather; Android)")
     return try {
         val code=conn.responseCode
         val bytes=if(code in 200..299) conn.inputStream.use { it.readBytes().size } else 0
@@ -139,7 +139,7 @@ private fun checkTile(source:BaseSource, lat:Double, lon:Double):String {
 private fun readRadar():RadarManifest {
     val conn=(URL("https://api.rainviewer.com/public/weather-maps.json").openConnection() as HttpURLConnection)
     conn.connectTimeout=10000; conn.readTimeout=10000
-    conn.setRequestProperty("User-Agent","SkyGlassWeather/3.6.4 (com.skyglass.weather; Android)")
+    conn.setRequestProperty("User-Agent","SkyGlassWeather/3.6.5 (com.skyglass.weather; Android)")
     try {
         if(conn.responseCode !in 200..299) error("Radar service HTTP ${conn.responseCode}")
         val json=JSONObject(conn.inputStream.bufferedReader().use{it.readText()})
@@ -231,7 +231,7 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                 // The user agent must identify this app to the tile server.
                 val basePath=File(ctx.filesDir,"osmdroid").apply { mkdirs() }
                 Configuration.getInstance().apply {
-                    userAgentValue="SkyGlassWeather/3.6.4 (com.skyglass.weather; Android)"
+                    userAgentValue="SkyGlassWeather/3.6.5 (com.skyglass.weather; Android)"
                     osmdroidBasePath=basePath
                     osmdroidTileCache=File(basePath,"tiles").apply { mkdirs() }
                 }
@@ -245,12 +245,12 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                     minZoomLevel=3.0
                     // RainViewer radar tiles only go to zoom 7.
                     maxZoomLevel=7.0
-                    controller.setZoom(if(preview) 5.0 else 6.0)
+                    controller.setZoom(7.0)
                     controller.setCenter(GeoPoint(lat,lon))
                     // Re-apply after layout, in case the centre set before
                     // the view was measured did not stick.
                     post {
-                        controller.setZoom(if(preview) 5.0 else 6.0)
+                        controller.setZoom(7.0)
                         controller.setCenter(GeoPoint(lat,lon))
                     }
                     val cityMarker=Marker(this).apply { position=GeoPoint(lat,lon); title="Selected city"; setAnchor(Marker.ANCHOR_CENTER,Marker.ANCHOR_BOTTOM); icon=ctx.getDrawable(android.R.drawable.ic_menu_mylocation) }

@@ -1,6 +1,6 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 android { namespace = "com.skyglass.weather"; compileSdk = 35
- defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 35; versionCode = 14; versionName = "3.6.4" }
+ defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 35; versionCode = 15; versionName = "3.6.5" }
  buildFeatures { compose = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
