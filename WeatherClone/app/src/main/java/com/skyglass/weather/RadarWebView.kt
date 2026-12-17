@@ -126,7 +126,7 @@ private fun checkTile(source:BaseSource, lat:Double, lon:Double):String {
     val y=((1.0-Math.log(Math.tan(latRad)+1.0/Math.cos(latRad))/Math.PI)/2.0*n).toInt().coerceIn(0,n-1)
     val conn=(URL(source.sampleUrl(z,x,y)).openConnection() as HttpURLConnection)
     conn.connectTimeout=10000; conn.readTimeout=10000
-    conn.setRequestProperty("User-Agent","SkyGlassWeather/3.6.5 (com.skyglass.weather; Android)")
+    conn.setRequestProperty("User-Agent","SkyGlassWeather/3.6.6 (com.skyglass.weather; Android)")
     return try {
         val code=conn.responseCode
         val bytes=if(code in 200..299) conn.inputStream.use { it.readBytes().size } else 0
@@ -139,7 +139,7 @@ private fun checkTile(source:BaseSource, lat:Double, lon:Double):String {
 private fun readRadar():RadarManifest {
     val conn=(URL("https://api.rainviewer.com/public/weather-maps.json").openConnection() as HttpURLConnection)
     conn.connectTimeout=10000; conn.readTimeout=10000
-    conn.setRequestProperty("User-Agent","SkyGlassWeather/3.6.5 (com.skyglass.weather; Android)")
+    conn.setRequestProperty("User-Agent","SkyGlassWeather/3.6.6 (com.skyglass.weather; Android)")
     try {
         if(conn.responseCode !in 200..299) error("Radar service HTTP ${conn.responseCode}")
         val json=JSONObject(conn.inputStream.bufferedReader().use{it.readText()})
@@ -219,7 +219,14 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
         tileStatus="Tiles: checking ${baseSources[sourceIndex].label}…"
         tileStatus=withContext(Dispatchers.IO){ checkTile(baseSources[sourceIndex],lat,lon) }
     }
-    DisposableEffect(map) { onDispose { map?.onPause(); map?.onDetach() } }
+    // Capture the view instance: reading the `map` state inside onDispose
+    // would pause/detach the LIVE map when the key changes null -> view,
+    // which killed base-tile downloading while later-added radar worked.
+    DisposableEffect(map) {
+        val view=map
+        view?.onResume()
+        onDispose { view?.onPause(); view?.onDetach() }
+    }
     Column(modifier) {
         Box(Modifier.weight(1f)) {
             AndroidView(factory={ ctx ->
@@ -231,7 +238,7 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                 // The user agent must identify this app to the tile server.
                 val basePath=File(ctx.filesDir,"osmdroid").apply { mkdirs() }
                 Configuration.getInstance().apply {
-                    userAgentValue="SkyGlassWeather/3.6.5 (com.skyglass.weather; Android)"
+                    userAgentValue="SkyGlassWeather/3.6.6 (com.skyglass.weather; Android)"
                     osmdroidBasePath=basePath
                     osmdroidTileCache=File(basePath,"tiles").apply { mkdirs() }
                 }
