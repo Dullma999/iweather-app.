@@ -132,8 +132,8 @@ fun DayDetailDialog(
                     }
                     LineChart(
                         values = temps,
-                        minV = min(low, temps.min()).toDouble() - 3,
-                        maxV = max(high, temps.max()).toDouble() + 3,
+                        minV = min(low.toDouble(), temps.min()) - 3,
+                        maxV = max(high.toDouble(), temps.max()) + 3,
                         unit = "°"
                     )
                     Row(
