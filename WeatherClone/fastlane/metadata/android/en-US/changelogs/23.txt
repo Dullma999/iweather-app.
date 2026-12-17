@@ -1,0 +1,3 @@
+New in v3.10.0:
+- Smoother, iOS-style animation throughout: detail pages spring up when opened, cards gently scale when pressed, hourly Conditions/Precipitation/Wind modes crossfade, charts draw themselves in, the date selection glides between days, and the temperature counts to its value.
+- The sky drifts more slowly with layered clouds moving at different speeds, and the sun/moon glow softly breathes.
