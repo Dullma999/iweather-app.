@@ -1,6 +1,22 @@
+import java.util.Base64
+
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
+
+// Fixed debug signing key, stored base64-encoded so every CI build is signed
+// with the SAME key. Without this, each GitHub Actions runner generates a
+// fresh debug keystore and Android refuses to update the installed app
+// ("App not installed"), forcing an uninstall every time. Debug only;
+// F-Droid builds the release variant and signs it themselves.
+val debugKeystore = file("build/debug.keystore")
+if (!debugKeystore.exists()) {
+    debugKeystore.parentFile.mkdirs()
+    debugKeystore.writeBytes(Base64.getDecoder().decode(file("debug.keystore.b64").readText().trim()))
+}
+
 android { namespace = "com.skyglass.weather"; compileSdk = 35
- defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 35; versionCode = 17; versionName = "3.7.0" }
+ defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 35; versionCode = 18; versionName = "3.7.1" }
+ signingConfigs { create("fixedDebug") { storeFile = debugKeystore; storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" } }
+ buildTypes { debug { signingConfig = signingConfigs.getByName("fixedDebug") } }
  buildFeatures { compose = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
