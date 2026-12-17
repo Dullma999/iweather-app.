@@ -132,11 +132,12 @@ class MainActivity:ComponentActivity(){
  }
 }
 }
+}
 fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundToInt()?:0
 @Composable fun Glass(title:String,onClick:(()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
  val interaction=remember{MutableInteractionSource()}; val pressed by interaction.collectIsPressedAsState()
  val scale by animateFloatAsState(if(pressed&&onClick!=null).975f else 1f,spring(dampingRatio=.75f,stiffness=380f),label="press")
- Column(Modifier.fillMaxWidth().padding(bottom=10.dp).graphicsLayer{scaleX=scale;scaleY=scale;alpha=if(pressed&&onClick!=null).92f else 1f}.then(if(onClick!=null)Modifier.clickable(interactionSource=interaction,indication=null){onClick()} else Modifier).background(Color(0xFF232A36).copy(alpha=.55f),RoundedCornerShape(18.dp)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(15.dp)){Text(title,fontSize=12.sp,fontWeight=FontWeight.Medium,color=Color.White.copy(alpha=.7f));Spacer(Modifier.height(10.dp));content()}}}
+ Column(Modifier.fillMaxWidth().padding(bottom=10.dp).graphicsLayer{scaleX=scale;scaleY=scale;alpha=if(pressed&&onClick!=null).92f else 1f}.then(if(onClick!=null)Modifier.clickable(interactionSource=interaction,indication=null){onClick()} else Modifier).background(Color(0xFF232A36).copy(alpha=.55f),RoundedCornerShape(18.dp)).border(1.dp,Color.White.copy(alpha=.10f),RoundedCornerShape(18.dp)).padding(15.dp)){Text(title,fontSize=12.sp,fontWeight=FontWeight.Medium,color=Color.White.copy(alpha=.7f));Spacer(Modifier.height(10.dp));content()}}
 @Composable fun PrecipitationMap(lat:Double,lon:Double,onOpen:()->Unit){
  Box(Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(14.dp))){
    RadarWebView(lat,lon,Modifier.fillMaxSize(),preview=true)
