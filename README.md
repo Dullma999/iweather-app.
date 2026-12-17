@@ -14,6 +14,7 @@ A free and open-source Android weather app. The background matches the actual we
   pressure, cloud cover, dew point, rain chance, air quality, moon phase,
   sunrise/sunset) for its hourly graph, daily summary and comparison
 - Hourly card with Conditions / Precipitation / Wind modes
+- Smooth, spring-based animation: detail sheets, press feedback, chart draw-in
 - Precipitation radar map with animated timeline (RainViewer) and
   switchable base-map sources (OpenTopoMap, OSM France, Esri Street,
   OpenStreetMap)

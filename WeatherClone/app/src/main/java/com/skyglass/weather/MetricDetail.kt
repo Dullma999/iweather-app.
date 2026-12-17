@@ -9,7 +9,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,8 +97,19 @@ fun MetricDetailDialog(
     val hours = (0 until (times?.length() ?: 0)).filter { times!!.optString(it).startsWith(dateStr) }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        var shown by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { shown = true }
+        val enter by animateFloatAsState(
+            if (shown) 1f else 0f,
+            spring(dampingRatio = 0.86f, stiffness = 210f), label = "sheet"
+        )
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF10131F).copy(alpha = .96f))
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = enter
+                translationY = (1f - enter) * 140f
+                scaleX = 0.985f + 0.015f * enter
+                scaleY = 0.985f + 0.015f * enter
+            }.background(Color(0xFF10131F).copy(alpha = .96f))
                 .systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -109,7 +130,7 @@ fun MetricDetailDialog(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) Color(0xFF3E9BE9) else Color.Transparent)
+                            .background(animateColorAsState(if (selected) Color(0xFF3E9BE9) else Color.Transparent, tween(280), label = "day").value)
                             .clickable { onSelectDay(i) }.padding(horizontal = 7.dp, vertical = 5.dp)
                     ) {
                         Text(

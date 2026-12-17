@@ -14,7 +14,7 @@ if (!debugKeystore.exists()) {
 }
 
 android { namespace = "com.skyglass.weather"; compileSdk = 35
- defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 35; versionCode = 22; versionName = "3.9.0" }
+ defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 35; versionCode = 23; versionName = "3.10.0" }
  signingConfigs { create("fixedDebug") { storeFile = debugKeystore; storeType = "PKCS12"; storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" } }
  buildTypes { debug { signingConfig = signingConfigs.getByName("fixedDebug") } }
  buildFeatures { compose = true }

@@ -1,5 +1,9 @@
 package com.skyglass.weather
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,7 +72,20 @@ fun DayDetailDialog(
     val chances = hours.map { hourly.dbl("precipitation_probability", it) }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize()) {
+        var shown by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { shown = true }
+        val enter by animateFloatAsState(
+            if (shown) 1f else 0f,
+            spring(dampingRatio = 0.86f, stiffness = 210f), label = "sheet"
+        )
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = enter
+                translationY = (1f - enter) * 140f
+                scaleX = 0.985f + 0.015f * enter
+                scaleY = 0.985f + 0.015f * enter
+            }
+        ) {
             Sky(code, true, 70)
             Column(
                 Modifier.fillMaxSize().background(Color(0xFF10131F).copy(alpha = .82f))
@@ -91,7 +110,7 @@ fun DayDetailDialog(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) Color(0xFF3E9BE9) else Color.Transparent)
+                                .background(animateColorAsState(if (selected) Color(0xFF3E9BE9) else Color.Transparent, tween(280), label = "day").value)
                                 .clickable { onSelectDay(i) }.padding(horizontal = 7.dp, vertical = 5.dp)
                         ) {
                             Text(
@@ -301,8 +320,14 @@ fun CompareRow(label: String, low: Int, high: Int, scaleLow: Int, scaleHigh: Int
 @Composable
 fun LineChart(values: List<Double>, minV: Double, maxV: Double, unit: String) {
     val span = (maxV - minV).coerceAtLeast(1.0)
+    var chartShown by remember(values) { mutableStateOf(false) }
+    LaunchedEffect(values) { chartShown = true }
+    val drawProgress by animateFloatAsState(
+        if (chartShown) 1f else 0f, tween(750), label = "chart"
+    )
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Canvas(Modifier.weight(1f).height(150.dp)) {
+          clipRect(right = size.width * drawProgress) {
             val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width
             fun y(v: Double) = (size.height - ((v - minV) / span * size.height)).toFloat()
             // Gridlines at quarters.
@@ -328,6 +353,7 @@ fun LineChart(values: List<Double>, minV: Double, maxV: Double, unit: String) {
             val minIdx = values.indices.minByOrNull { values[it] } ?: 0
             drawCircle(Color.White, 4f, Offset(maxIdx * stepX, y(values[maxIdx])))
             drawCircle(Color.White, 4f, Offset(minIdx * stepX, y(values[minIdx])))
+          }
         }
         Column(
             Modifier.height(150.dp).padding(start = 6.dp),
