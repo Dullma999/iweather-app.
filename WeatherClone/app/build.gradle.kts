@@ -13,10 +13,31 @@ if (!debugKeystore.exists()) {
     debugKeystore.writeBytes(Base64.getDecoder().decode(file("debug.keystore.b64").readText().trim()))
 }
 
-android { namespace = "com.skyglass.weather"; compileSdk = 35
- defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 35; versionCode = 23; versionName = "3.10.0" }
- signingConfigs { create("fixedDebug") { storeFile = debugKeystore; storeType = "PKCS12"; storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" } }
- buildTypes { debug { signingConfig = signingConfigs.getByName("fixedDebug") } }
+android { namespace = "com.skyglass.weather"; compileSdk = 36
+ defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 36; versionCode = 24; versionName = "3.11.0" }
+ // Play upload key: supplied through CI secrets / local env, never committed.
+ // PLAY_UPLOAD_KEYSTORE = path to keystore file, PLAY_UPLOAD_STORE_PASSWORD,
+ // PLAY_UPLOAD_KEY_ALIAS, PLAY_UPLOAD_KEY_PASSWORD. Without them the release
+ // build falls back to the fixed debug key so bundleRelease still works for
+ // testing; a Play upload must use the real upload key.
+ val playKeystore = System.getenv("PLAY_UPLOAD_KEYSTORE")
+ signingConfigs {
+  create("fixedDebug") { storeFile = debugKeystore; storeType = "PKCS12"; storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" }
+  if (playKeystore != null) create("playUpload") {
+   storeFile = file(playKeystore); storeType = "PKCS12"
+   storePassword = System.getenv("PLAY_UPLOAD_STORE_PASSWORD")
+   keyAlias = System.getenv("PLAY_UPLOAD_KEY_ALIAS")
+   keyPassword = System.getenv("PLAY_UPLOAD_KEY_PASSWORD")
+  }
+ }
+ buildTypes {
+  debug { signingConfig = signingConfigs.getByName("fixedDebug") }
+  release {
+   isMinifyEnabled = true; isShrinkResources = true
+   proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+   signingConfig = if (playKeystore != null) signingConfigs.getByName("playUpload") else signingConfigs.getByName("fixedDebug")
+  }
+ }
  buildFeatures { compose = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }

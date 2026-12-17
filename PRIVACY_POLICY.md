@@ -1,0 +1,48 @@
+# SkyGlass Weather — Privacy Policy
+
+_Last updated: December 17, 2026_
+
+SkyGlass Weather is a free, open-source Android weather app. It has no
+accounts, no ads, and no tracking or analytics of any kind.
+
+## What data the app uses
+
+- **Location (optional).** If you tap "Use my location" and grant the
+  location permission, the app reads your device's location once to show
+  weather for where you are. The coordinates are sent to the Open-Meteo
+  weather service to fetch the forecast. Your location is not stored by the
+  app beyond the place you choose to save, and it is never sold or shared
+  for advertising.
+- **Saved places.** Cities you save are stored only on your device.
+- **Weather requests.** To show forecasts, radar and air quality, the app
+  sends the coordinates of the place you are viewing to these services:
+  - Open-Meteo (weather and air quality) — https://open-meteo.com
+  - RainViewer (precipitation radar) — https://www.rainviewer.com
+  - OpenStreetMap / OpenTopoMap / Esri (base map tiles)
+
+  These services receive the coordinates in the request and your IP address,
+  as with any internet request. Their own privacy policies apply to that
+  data.
+
+## What the app does not do
+
+- No user accounts or sign-in.
+- No advertising, analytics, or tracking SDKs.
+- No collection of contacts, messages, photos, or device identifiers.
+- No sale or sharing of personal data.
+
+## Permissions
+
+- **Internet / network state** — to fetch weather, radar and map tiles.
+- **Coarse and fine location** — only used when you ask for weather at your
+  current location. The app works fully without it by searching for a city.
+
+## Contact
+
+Questions about this policy: open an issue at
+https://github.com/Dullma999/iweather-app./issues
+
+## Changes
+
+If this policy changes, the updated version will be published at this same
+address with a new "last updated" date.
