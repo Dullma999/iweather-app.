@@ -35,8 +35,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private fun JSONObject.dbl(key: String, i: Int): Double = optJSONArray(key)?.optDouble(i, 0.0) ?: 0.0
-private fun JSONObject.str(key: String, i: Int): String = optJSONArray(key)?.optString(i, "") ?: ""
+fun JSONObject.dbl(key: String, i: Int): Double = optJSONArray(key)?.optDouble(i, 0.0) ?: 0.0
+fun JSONObject.str(key: String, i: Int): String = optJSONArray(key)?.optString(i, "") ?: ""
 
 /** Full-screen day detail, opened by tapping a day in the 10-day forecast. */
 @Composable
@@ -259,7 +259,7 @@ fun DayDetailDialog(
 }
 
 @Composable
-private fun DetailCard(content: @Composable ColumnScope.() -> Unit) {
+fun DetailCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().background(Color(0xFF4A4470).copy(alpha = .55f), RoundedCornerShape(16.dp))
             .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(16.dp)).padding(14.dp),
@@ -268,7 +268,7 @@ private fun DetailCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun DetailRow(label: String, value: String) {
+fun DetailRow(label: String, value: String) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween
@@ -279,7 +279,7 @@ private fun DetailRow(label: String, value: String) {
 }
 
 @Composable
-private fun CompareRow(label: String, low: Int, high: Int, scaleLow: Int, scaleHigh: Int) {
+fun CompareRow(label: String, low: Int, high: Int, scaleLow: Int, scaleHigh: Int) {
     val range = (scaleHigh - scaleLow).coerceAtLeast(1)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.width(86.dp))
@@ -299,7 +299,7 @@ private fun CompareRow(label: String, low: Int, high: Int, scaleLow: Int, scaleH
 
 /** Simple filled line chart with hour axis (00 06 12 18) and value gridlines. */
 @Composable
-private fun LineChart(values: List<Double>, minV: Double, maxV: Double, unit: String) {
+fun LineChart(values: List<Double>, minV: Double, maxV: Double, unit: String) {
     val span = (maxV - minV).coerceAtLeast(1.0)
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Canvas(Modifier.weight(1f).height(150.dp)) {
