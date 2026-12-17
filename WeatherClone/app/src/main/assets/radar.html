@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="leaflet.css">
 <style>
-html,body,#map{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-serif}
+html,body{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-serif;overflow:hidden}
+#map{position:fixed;top:0;left:0;right:0;bottom:0;background:#dfe8f2}
 .leaflet-control-attribution{font-size:9px!important;background:rgba(20,39,76,.75)!important;color:#fff!important}
 .leaflet-control-attribution a{color:#cfe2ff!important}
-#status{position:absolute;left:8px;bottom:26px;z-index:1000;color:#fff;background:rgba(20,39,76,.75);border-radius:8px;padding:4px 8px;font-size:11px;pointer-events:none;max-width:85%}
-#srcbtn{position:absolute;top:8px;left:8px;z-index:1000;border:0;border-radius:9px;padding:8px 10px;color:#fff;background:rgba(24,58,102,.92);font-size:12px}
-#timeline{position:absolute;bottom:26px;left:8px;right:8px;z-index:1000;display:none;gap:8px;align-items:center;background:rgba(20,39,76,.88);padding:8px;border-radius:12px;color:#fff;font-size:12px}
+#status{position:fixed;left:8px;bottom:26px;z-index:1000;color:#fff;background:rgba(20,39,76,.75);border-radius:8px;padding:4px 8px;font-size:11px;pointer-events:none;max-width:85%}
+#srcbtn{position:fixed;top:8px;left:8px;z-index:1000;border:0;border-radius:9px;padding:8px 10px;color:#fff;background:rgba(24,58,102,.92);font-size:12px}
+#timeline{position:fixed;bottom:26px;left:8px;right:8px;z-index:1000;display:none;gap:8px;align-items:center;background:rgba(20,39,76,.88);padding:8px;border-radius:12px;color:#fff;font-size:12px}
 #timeline button{border:0;border-radius:8px;padding:7px 10px;color:#fff;background:#426bb1}
 #timeline input{min-width:0;flex:1}
 </style>
@@ -18,11 +19,11 @@ html,body,#map{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sa
 <body>
 <div id="map"></div>
 <button id="srcbtn">Map: OpenTopoMap ⇄</button>
-<div id="status">v3.7.2 · Loading radar…</div>
+<div id="status">v3.7.3 · Loading radar…</div>
 <div id="timeline"><button id="play">▶</button><input id="time" type="range" min="0" max="0" value="0"><span id="stamp">—</span></div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.7.2 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.7.3 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
@@ -72,6 +73,17 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     else if(timer){ clearInterval(timer); timer=null; }
   });
   range.addEventListener('input',function(){showFrame(Number(range.value));});
+
+  // Leaflet measures its container once at init. If the WebView was not yet
+  // laid out at card size, tiles/marker/status land outside the visible
+  // area. Re-measure on every resize signal and shortly after load.
+  window.__skyglassResize=function(){ try{ map.invalidateSize(); }catch(e){} };
+  window.addEventListener('resize',window.__skyglassResize);
+  window.addEventListener('orientationchange',window.__skyglassResize);
+  [100,400,1000,2000].forEach(function(ms){ setTimeout(function(){
+    window.__skyglassResize();
+    if(preview) map.setView([lat,lon],7);
+  },ms); });
 
   setBase(0);
   fetch('https://api.rainviewer.com/public/weather-maps.json')

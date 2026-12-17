@@ -31,11 +31,21 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
             WebView(ctx).apply {
                 settings.javaScriptEnabled=true
                 settings.domStorageEnabled=true
-                settings.useWideViewPort=true
-                settings.loadWithOverviewMode=true
+                // Do NOT use wide viewport / overview mode: inside the 240dp
+                // preview card they lay the page out far taller than the
+                // visible card, so the map centre, marker, attribution and
+                // status line all render below the clipped area and only the
+                // top-left Map button shows. Lay out at the real card size.
+                settings.useWideViewPort=false
+                settings.loadWithOverviewMode=false
+                settings.textZoom=100
+                setInitialScale(100)
                 settings.allowFileAccess=true
-                settings.userAgentString="SkyGlassWeather/3.7.2 (+https://github.com/Dullma999/iweather-clone-app)"
+                settings.userAgentString="SkyGlassWeather/3.7.3 (+https://github.com/Dullma999/iweather-clone-app)"
                 webViewClient=object : WebViewClient() {
+                    override fun onPageFinished(view:WebView, url:String) {
+                        view.evaluateJavascript("window.__skyglassResize&&window.__skyglassResize()",null)
+                    }
                     override fun onReceivedError(view:WebView, request:WebResourceRequest, error:WebResourceError) {
                         if(request.isForMainFrame) {
                             view.loadData("<body style='font-family:sans-serif;background:#dfe8f2;padding:16px'>Map page failed to load: "+error.description+"</body>","text/html","utf-8")
@@ -43,6 +53,17 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                     }
                 }
                 setBackgroundColor(0xFFDFE8F2.toInt())
+                layoutParams=android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                // The card is inside a scrolling column, so the WebView can
+                // be laid out after the page first renders. Tell Leaflet to
+                // re-measure whenever our size actually changes.
+                addOnLayoutChangeListener { v,left,top,right,bottom,ol,ot,or,ob ->
+                    if(right-left!=or-ol || bottom-top!=ob-ot) {
+                        (v as WebView).evaluateJavascript("window.__skyglassResize&&window.__skyglassResize()",null)
+                    }
+                }
             }
         },
         update={ view ->
