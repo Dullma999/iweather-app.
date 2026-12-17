@@ -8,6 +8,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -153,7 +156,10 @@ fun DayDetailDialog(
                         values = temps,
                         minV = min(low.toDouble(), temps.min()) - 3,
                         maxV = max(high.toDouble(), temps.max()) + 3,
-                        unit = "°"
+                        unit = "°",
+                        labels = hours.map { hourly.str("time", it).takeLast(5) + "  " + Data.symbol(hourly.num("weather_code", it)) },
+                        secondary = if (feelsLike) hours.map { hourly.dbl("temperature_2m", it) } else null,
+                        secondaryLabel = "Actual"
                     )
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -191,7 +197,7 @@ fun DayDetailDialog(
                     color = Color.White.copy(alpha = .8f), fontSize = 14.sp
                 )
                 if (chances.isNotEmpty()) {
-                    LineChart(values = chances, minV = 0.0, maxV = 100.0, unit = "%")
+                    LineChart(values = chances, minV = 0.0, maxV = 100.0, unit = "%", labels = hours.map { hourly.str("time", it).takeLast(5) })
                     Text(
                         "The daily chance of precipitation tends to be higher than the chance for each hour.",
                         color = Color.White.copy(alpha = .75f), fontSize = 13.sp
@@ -318,15 +324,52 @@ fun CompareRow(label: String, low: Int, high: Int, scaleLow: Int, scaleHigh: Int
 
 /** Simple filled line chart with hour axis (00 06 12 18) and value gridlines. */
 @Composable
-fun LineChart(values: List<Double>, minV: Double, maxV: Double, unit: String) {
+fun LineChart(
+    values: List<Double>, minV: Double, maxV: Double, unit: String,
+    labels: List<String> = emptyList(),
+    secondary: List<Double>? = null, secondaryLabel: String = ""
+) {
     val span = (maxV - minV).coerceAtLeast(1.0)
+    var scrub by remember(values) { mutableStateOf(-1) }
+    // Scrub readout, like iOS Weather: time, condition and value while dragging.
+    if (scrub in values.indices) {
+        val label = labels.getOrNull(scrub) ?: ""
+        Text(
+            "$label   ${values[scrub].roundToInt()}$unit" +
+                if (secondary != null && scrub in secondary.indices)
+                    "   ·   $secondaryLabel: ${secondary[scrub].roundToInt()}$unit" else "",
+            color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+    } else if (labels.isNotEmpty()) {
+        Text(
+            "Drag on the graph to see hourly values",
+            color = Color.White.copy(alpha = .55f), fontSize = 12.sp,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+    }
     var chartShown by remember(values) { mutableStateOf(false) }
     LaunchedEffect(values) { chartShown = true }
     val drawProgress by animateFloatAsState(
         if (chartShown) 1f else 0f, tween(750), label = "chart"
     )
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Canvas(Modifier.weight(1f).height(150.dp)) {
+        Canvas(
+            Modifier.weight(1f).height(150.dp)
+                .pointerInput(values) {
+                    fun idxAt(x: Float) = if (values.size > 1)
+                        (x / size.width * (values.size - 1)).roundToInt().coerceIn(0, values.size - 1) else 0
+                    detectTapGestures { scrub = idxAt(it.x) }
+                }
+                .pointerInput(values) {
+                    fun idxAt(x: Float) = if (values.size > 1)
+                        (x / size.width * (values.size - 1)).roundToInt().coerceIn(0, values.size - 1) else 0
+                    detectHorizontalDragGestures(
+                        onDragStart = { scrub = idxAt(it.x) },
+                        onHorizontalDrag = { change, _ -> scrub = idxAt(change.position.x) }
+                    )
+                }
+        ) {
           clipRect(right = size.width * drawProgress) {
             val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width
             fun y(v: Double) = (size.height - ((v - minV) / span * size.height)).toFloat()
@@ -354,6 +397,15 @@ fun LineChart(values: List<Double>, minV: Double, maxV: Double, unit: String) {
             drawCircle(Color.White, 4f, Offset(maxIdx * stepX, y(values[maxIdx])))
             drawCircle(Color.White, 4f, Offset(minIdx * stepX, y(values[minIdx])))
           }
+            // Scrub line and dot, drawn above the chart.
+            if (scrub in values.indices) {
+                val stepX = if (values.size > 1) size.width / (values.size - 1) else size.width
+                val sx = scrub * stepX
+                val sy = (size.height - ((values[scrub] - minV) / span * size.height)).toFloat()
+                drawLine(Color.White.copy(alpha = .85f), Offset(sx, 0f), Offset(sx, size.height), 2f)
+                drawCircle(Color.White, 7f, Offset(sx, sy))
+                drawCircle(Color(0xFF3E9BE9), 4.5f, Offset(sx, sy))
+            }
         }
         Column(
             Modifier.height(150.dp).padding(start = 6.dp),

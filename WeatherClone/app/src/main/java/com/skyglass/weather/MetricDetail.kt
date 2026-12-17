@@ -217,7 +217,8 @@ private fun MetricSection(
         values = values,
         minV = if (metric in listOf("humidity", "cloud", "chance")) 0.0 else minV - pad,
         maxV = if (metric in listOf("humidity", "cloud", "chance")) 100.0 else maxV + pad,
-        unit = def.unit.trim()
+        unit = def.unit.trim(),
+        labels = hours.map { hourly.str("time", it).takeLast(5) }
     )
 
     if (metric == "precipitation") {
@@ -230,7 +231,7 @@ private fun MetricSection(
             "$dayLabel's chance: ${daily.num("precipitation_probability_max", dayIdx)}%",
             color = Color.White.copy(alpha = .8f), fontSize = 14.sp
         )
-        LineChart(values = chances, minV = 0.0, maxV = 100.0, unit = "%")
+        LineChart(values = chances, minV = 0.0, maxV = 100.0, unit = "%", labels = hours.map { hourly.str("time", it).takeLast(5) })
         Text(
             "The daily chance of precipitation tends to be higher than the chance for each hour.",
             color = Color.White.copy(alpha = .75f), fontSize = 13.sp
@@ -362,7 +363,7 @@ private fun AirSection(air: JSONObject?, dateStr: String, dayLabel: String) {
     val hours = (0 until (times?.length() ?: 0)).filter { times!!.optString(it).startsWith(dateStr) }
     val values = hours.map { hourlyAir!!.dbl("us_aqi", it) }
     if (values.isNotEmpty()) {
-        LineChart(values = values, minV = 0.0, maxV = maxOf(100.0, values.max() * 1.2), unit = "")
+        LineChart(values = values, minV = 0.0, maxV = maxOf(100.0, values.max() * 1.2), unit = " AQI", labels = hours.map { hourlyAir!!.str("time", it).takeLast(5) })
     }
     Spacer(Modifier.height(8.dp))
     DetailCard {

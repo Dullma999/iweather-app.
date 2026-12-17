@@ -2,14 +2,14 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.11.0
+## Latest release — v3.12.0
 
-- Targets Android 16 (API 36)
-- Release (AAB) build configuration added in preparation for Google Play;
-  CI now builds both the APK and the Play bundle
-- Privacy policy added: [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
-- No user-facing changes from v3.10.0 (weather-matched background,
-  tap-anything details, smoother iOS-like animation)
+- Drag (scrub) on any hourly graph — temperature, chance of precipitation,
+  and every card detail — to see the hour, condition and value, with a
+  vertical line and dot on the curve; Feels Like mode also shows the actual
+  temperature underneath
+- Targets Android 16 (API 36); CI builds both the APK and the Play bundle
+- Privacy policy: [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
 
 ## Features
 
@@ -24,6 +24,7 @@ A free and open-source Android weather app. The background matches the actual we
   sunrise/sunset) for its hourly graph, daily summary and comparison
 - Hourly card with Conditions / Precipitation / Wind modes
 - Smooth, spring-based animation: detail sheets, press feedback, chart draw-in
+- Drag on hourly graphs to scrub hour-by-hour values with a readout
 - Precipitation radar map with animated timeline (RainViewer) and
   switchable base-map sources (OpenTopoMap, OSM France, Esri Street,
   OpenStreetMap)

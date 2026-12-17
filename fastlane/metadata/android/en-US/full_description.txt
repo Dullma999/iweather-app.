@@ -6,6 +6,7 @@ Features:
 - Tap a forecast day for full details: hourly temperature and feels-like graphs, precipitation chance and totals, forecast summary and daily comparison
 - Tap any card (humidity, wind, UV, pressure, visibility and more) for its hourly graph, daily summary and comparison with the previous day
 - Smooth animations throughout
+- Drag on hourly graphs to see hour-by-hour values
 - Precipitation radar map with switchable base-map sources (OpenTopoMap, OpenStreetMap and others, radar from RainViewer)
 - Multiple saved places with swipe navigation
 - Home-screen widget
