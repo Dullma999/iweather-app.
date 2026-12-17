@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Extract Android project
-        run: unzip -o "SkyGlass Weather v3.6.3 RadarFix.zip" adarFix.zip
+        run: unzip -o "SkyGlass Weather v3.6.3 RadarFix.zip"
 
       - uses: actions/setup-java@v5
         with:
