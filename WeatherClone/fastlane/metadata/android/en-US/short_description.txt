@@ -1,1 +1,1 @@
-Clean weather app with radar map, hourly and daily forecasts
+Weather with a sky that matches conditions; tap anything for details

@@ -1,10 +1,19 @@
 # SkyGlass Weather
 
-A free and open-source Android weather app with a glassy, colourful design.
+A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
 ## Features
 
-- Current conditions, hourly and 7-day forecast (Open-Meteo)
+- Current conditions, hourly and 10-day forecast (Open-Meteo)
+- Background that matches the actual weather, day and night: clear sky and
+  sun, grey overcast and fog, rain, snow, storms, starry clear nights
+- Tap any day in the 10-day forecast for a Conditions view: hourly
+  temperature graph with Actual/Feels Like toggle, precipitation chance and
+  totals, written forecast summary and daily comparison
+- Tap any card (feels like, humidity, wind, UV, precipitation, visibility,
+  pressure, cloud cover, dew point, rain chance, air quality, moon phase,
+  sunrise/sunset) for its hourly graph, daily summary and comparison
+- Hourly card with Conditions / Precipitation / Wind modes
 - Precipitation radar map with animated timeline (RainViewer) and
   switchable base-map sources (OpenTopoMap, OSM France, Esri Street,
   OpenStreetMap)

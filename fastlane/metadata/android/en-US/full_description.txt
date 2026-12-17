@@ -4,6 +4,7 @@ Features:
 - Current conditions with hourly and 10-day forecasts (Open-Meteo data)
 - Background that matches the actual weather, day and night
 - Tap a forecast day for full details: hourly temperature and feels-like graphs, precipitation chance and totals, forecast summary and daily comparison
+- Tap any card (humidity, wind, UV, pressure, visibility and more) for its hourly graph, daily summary and comparison with the previous day
 - Precipitation radar map with switchable base-map sources (OpenTopoMap, OpenStreetMap and others, radar from RainViewer)
 - Multiple saved places with swipe navigation
 - Home-screen widget
