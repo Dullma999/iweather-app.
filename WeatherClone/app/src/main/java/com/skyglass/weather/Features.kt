@@ -64,7 +64,8 @@ object Alerts {
   }
   return out.distinctBy{it.id}
  }
- fun notify(ctx:Context,key:String,title:String,text:String){
+ @android.annotation.SuppressLint("MissingPermission")
+ fun post(ctx:Context,key:String,title:String,text:String){
   val prefs=Data.prefs(ctx)
   val seen=prefs.getStringSet("notified_ids",emptySet())!!.toMutableSet()
   if(key in seen) return
