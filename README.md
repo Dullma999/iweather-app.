@@ -2,7 +2,10 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.16.4
+## Latest release — v3.16.5
+
+- Radar map opens zoomed in closer, UI sized to fit without overlap,
+  and the 1h/12h toggle fixed (1h = next 60 minutes in 5-minute steps)
 
 - Trucker planner: choose start time (now or any time) and average
   speed (60–110 km/h); arrival weather, sleep-stop ETA and distance

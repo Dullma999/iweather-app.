@@ -1,0 +1,3 @@
+New in v3.16.5:
+- Fixed the map 1h/12h toggle: 1h now shows the next 60 minutes, 12h the next 12 hours.
+- Map opens zoomed in closer; radar text and controls sized to fit without overlapping.
