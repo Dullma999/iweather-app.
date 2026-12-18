@@ -130,12 +130,13 @@ class MainActivity:ComponentActivity(){
  LaunchedEffect(query){results=emptyList();searchError=""; if(query.length>=2){delay(450);try{results=withContext(Dispatchers.IO){Data.search(query)}}catch(e:CancellationException){throw e}catch(e:Exception){searchError="Search unavailable"}}}
  val c=data?.optJSONObject("current"); val d=data?.optJSONObject("daily"); val h=data?.optJSONObject("hourly"); val code=c?.optInt("weather_code",-1)?:-1; val day=c?.optInt("is_day",1)==1
  val todayIdx=run{ val dates=d?.optJSONArray("time"); val today=c?.optString("time")?.take(10); val found=(0 until (dates?.length()?:0)).firstOrNull{dates!!.optString(it)==today}; found ?: 0 }
- Box(Modifier.fillMaxSize()){Sky(code,day,c?.optInt("cloud_cover",50)?:50);
+ Column(Modifier.fillMaxSize()){
+ Box(Modifier.weight(1f).fillMaxWidth()){Sky(code,day,c?.optInt("cloud_cover",50)?:50);
  HorizontalPager(state=pagerState,modifier=Modifier.fillMaxSize(),key={ i -> cityList[i].let { "${it.lat},${it.lon}" } }) { page ->
  if(page != pagerState.currentPage) {
    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){ Text(cityList[page].name,color=Color.White,fontSize=30.sp) }
  } else {
-  CompositionLocalProvider(LocalContentColor provides Color.White) { Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal=16.dp),horizontalAlignment=Alignment.CenterHorizontally){
+  CompositionLocalProvider(LocalContentColor provides Color.White) { Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,bottom=24.dp),horizontalAlignment=Alignment.CenterHorizontally){
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){CircleBtn("☷︎"){search=true};Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){CircleBtn("↻︎"){refresh++};CircleBtn("↗︎"){val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}}}}
 Spacer(Modifier.height(36.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={requestGps()}){Text("➤︎ Showing ${place.name.substringBefore(",")} — tap to use your location",color=Color.White.copy(alpha=.85f),fontSize=13.sp)} }
  if(gps!=null&&place.lat==gps!!.lat&&place.lon==gps!!.lon) Text("➤︎ HOME",fontSize=12.sp,letterSpacing=1.2.sp,color=Color.White.copy(alpha=.75f),fontFamily=FontFamily.SansSerif)
@@ -151,7 +152,7 @@ Spacer(Modifier.height(36.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
    AnimatedContent(targetState=hourlyMode,transitionSpec={fadeIn(tween(320)) togetherWith fadeOut(tween(180))},label="hourlyMode"){mode->Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(22.dp)){for(i in start until min(start+24,times?.length()?:0)){Column(horizontalAlignment=Alignment.CenterHorizontally){Text(if(i==start)"Now" else times!!.optString(i).takeLast(5));when(mode){1->{WxIcon("❄︎",22);Text("${h.num("precipitation_probability",i)}%",color=Color(0xFF7FC4FF),fontSize=15.sp);Text("%.1f mm".format(h.optJSONArray("precipitation")?.optDouble(i,0.0)?:0.0),fontSize=13.sp)}2->{WxIcon("≋︎",22);Text("${h.num("wind_speed_10m",i)} $speedUnit",fontSize=16.sp);Text("gust ${h.num("wind_gusts_10m",i)}",color=Color.White.copy(alpha=.7f),fontSize=12.sp)}else->{WxIcon(Data.symbol(h.num("weather_code",i)),24);Text("${h.num("precipitation_probability",i)}%",color=Color(0xFF7FC4FF),fontSize=12.sp);Text("${h.num("temperature_2m",i)}°",fontSize=20.sp)}}}}}}}
  if(d!=null){Glass("10-DAY FORECAST · TAP A DAY FOR DETAILS"){val lows=(todayIdx until todayIdx+10).map{d.num("temperature_2m_min",it)};val highs=(todayIdx until todayIdx+10).map{d.num("temperature_2m_max",it)};val low=lows.min();val range=(highs.max()-low).coerceAtLeast(1);for(i in todayIdx until todayIdx+10){val date=d.optJSONArray("time")?.optString(i);Row(Modifier.fillMaxWidth().clickable{selectedDay=i}.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text(if(i==todayIdx)"Today" else runCatching{LocalDate.parse(date ?: "").dayOfWeek.getDisplayName(TextStyle.SHORT,Locale.ENGLISH)}.getOrDefault("—"),Modifier.width(62.dp));Column(Modifier.width(42.dp),horizontalAlignment=Alignment.CenterHorizontally){WxIcon(Data.symbol(d.num("weather_code",i)),21);val ch=d.num("precipitation_probability_max",i);if(ch>=20)Text("$ch%",color=Color(0xFF7FC4FF),fontSize=11.sp)};Text("${lows[i-todayIdx]}°",Modifier.width(40.dp),color=Color.White.copy(alpha=.65f));Canvas(Modifier.weight(1f).height(8.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),5.dp.toPx(),StrokeCap.Round);drawLine(Brush.horizontalGradient(listOf(Color(0xFF5AC8FA),Color(0xFF7ED6A5),Color(0xFFFFD60A))),Offset(size.width*(lows[i-todayIdx]-low)/range,mid),Offset(size.width*(highs[i-todayIdx]-low)/range,mid),5.dp.toPx(),StrokeCap.Round);if(i==todayIdx&&c!=null){val cur=c.optDouble("temperature_2m").roundToInt();val fx=size.width*(cur-low).toFloat()/range;drawCircle(Color.White,4.5.dp.toPx(),Offset(fx.coerceIn(5f,size.width-5f),mid));drawCircle(Color.Black.copy(alpha=.35f),4.5.dp.toPx(),Offset(fx.coerceIn(5f,size.width-5f),mid),style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))}};Text("${highs[i-todayIdx]}°",Modifier.padding(start=10.dp).width(40.dp));Text("›",color=Color.White.copy(alpha=.6f),fontSize=20.sp)};if(i<todayIdx+9) HorizontalDivider(color=Color.White.copy(alpha=.15f))}}}
  if(c!=null){
-  Glass("PRECIPITATION MAP") { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=Color.White.copy(alpha=.82f)); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,c.optDouble("temperature_2m").roundToInt(),Data.symbol(code,day)){showRadar=true}; Text("Tap Expand: Precipitation/Temperature/Air Quality/Wind/Snow layers + 12h forecast · v3.17.0",fontSize=12.sp,color=Color.White.copy(alpha=.8f)) }
+  Glass("PRECIPITATION MAP") { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=Color.White.copy(alpha=.82f)); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,c.optDouble("temperature_2m").roundToInt(),Data.symbol(code,day)){showRadar=true}; Text("Tap Expand: Precipitation/Temperature/Air Quality/Wind/Snow layers + 12h forecast · v3.17.1",fontSize=12.sp,color=Color.White.copy(alpha=.8f)) }
   if(h!=null) WinterCard(h,c)
   val aqi=air?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)
   Glass("AIR QUALITY",onClick={selectedMetric="air";metricDay=todayIdx}) {if(aqi!=null&&!aqi.isNaN()){Text("${aqi.roundToInt()}",fontSize=36.sp);Text(when{aqi<=50->"Good";aqi<=100->"Moderate";aqi<=150->"Unhealthy for sensitive groups";else->"Unhealthy"},fontSize=19.sp,fontWeight=FontWeight.SemiBold);Spacer(Modifier.height(8.dp));Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF75DCA3),Color(0xFFF4D96B),Color(0xFFFF7D8E),Color(0xFFB76BDE)))))}else Text("Air quality currently unavailable")}
@@ -159,11 +160,12 @@ Spacer(Modifier.height(36.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
   Glass("MOON PHASE",onClick={selectedMetric="moon";metricDay=todayIdx}) { MoonCard() }
  }
  if(c!=null&&d!=null){val idx=(0 until (h?.optJSONArray("time")?.length()?:0)).firstOrNull{h!!.optJSONArray("time").optString(it).take(13)==c.optString("time").take(13)}?:0; val cards=listOf("FEELS LIKE" to "${c.optDouble("apparent_temperature").roundToInt()}°","HUMIDITY" to "${c.optInt("relative_humidity_2m")}%","WIND" to "${c.optInt("wind_speed_10m")} $speedUnit\nGusts ${c.optInt("wind_gusts_10m")} $speedUnit · ${c.optInt("wind_direction_10m")}°","UV INDEX" to "${h?.num("uv_index",idx)?:0}\nDaily max ${d.num("uv_index_max",todayIdx)}","SUNRISE" to (d.optJSONArray("sunrise")?.optString(todayIdx)?.takeLast(5)?:"—"),"SUNSET" to (d.optJSONArray("sunset")?.optString(todayIdx)?.takeLast(5)?:"—"),"PRECIPITATION" to "${d.optJSONArray("precipitation_sum")?.optDouble(todayIdx)} mm today","VISIBILITY" to "${(h?.num("visibility",idx)?:0)/1000.0} km","PRESSURE" to "${c.optInt("surface_pressure")} hPa","CLOUD COVER" to "${c.optInt("cloud_cover")}%","DEW POINT" to "${h?.num("dew_point_2m",idx)?:0}°","RAIN CHANCE" to "${d.num("precipitation_probability_max",todayIdx)}% today"); for(pair in cards.chunked(2)){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){for(item in pair){Box(Modifier.weight(1f)){Glass(item.first,onClick={selectedMetric=when(item.first){"FEELS LIKE"->"feels";"HUMIDITY"->"humidity";"WIND"->"wind";"UV INDEX"->"uv";"SUNRISE","SUNSET"->"sun";"PRECIPITATION"->"precipitation";"VISIBILITY"->"visibility";"PRESSURE"->"pressure";"CLOUD COVER"->"cloud";"DEW POINT"->"dew";"RAIN CHANCE"->"chance";else->null};metricDay=todayIdx}){Text(item.second,fontSize=22.sp,modifier=Modifier.heightIn(min=65.dp))}}}}}}
- Spacer(Modifier.height(96.dp))
+ Spacer(Modifier.height(24.dp))
  Text("Weather data: Open-Meteo · Model forecasts",fontSize=12.sp,color=Color.White.copy(alpha=.7f),modifier=Modifier.padding(12.dp))
  } } } }
+ }
  // iOS-style bottom toolbar: map | page dots | list, plus utility pills.
- Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha=.28f)).systemBarsPadding().padding(horizontal=18.dp,vertical=8.dp)){
+ Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.42f)).navigationBarsPadding().padding(horizontal=18.dp,vertical=8.dp)){
   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
    CircleBtn("⌖︎"){showRadar=true}
    Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){cityList.forEach{city->Box(Modifier.size(if(city.lat==place.lat&&city.lon==place.lon)8.dp else 6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=if(city.lat==place.lat&&city.lon==place.lon)1f else .35f)).clickable{choose(city)})}}
@@ -208,7 +210,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
 @Composable fun WindCompass(direction:Float){Canvas(Modifier.size(112.dp)){val center=Offset(size.width/2,size.height/2);drawCircle(Color.White.copy(alpha=.09f),size.minDimension*.47f);drawCircle(Color.White.copy(alpha=.45f),size.minDimension*.44f,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()));for(i in 0..35){val a=i*Math.PI/18;val r=size.minDimension*.41f;val outer=size.minDimension*.46f;drawLine(Color.White.copy(alpha=.35f),Offset(center.x+(r*cos(a)).toFloat(),center.y+(r*sin(a)).toFloat()),Offset(center.x+(outer*cos(a)).toFloat(),center.y+(outer*sin(a)).toFloat()),1f)};val rad=(direction-90)*Math.PI/180;drawLine(Color.White,center,Offset(center.x+(size.minDimension*.35*cos(rad)).toFloat(),center.y+(size.minDimension*.35*sin(rad)).toFloat()),5.dp.toPx(),StrokeCap.Round)} }
 @Composable fun Sky(code:Int,day:Boolean,cloudCover:Int=50){
  val phase by rememberInfiniteTransition(label="sky").animateFloat(0f,1f,infiniteRepeatable(tween(45000,easing=LinearEasing)),label="motion")
- val fast by rememberInfiniteTransition(label="fx").animateFloat(0f,1f,infiniteRepeatable(tween(6000,easing=LinearEasing)),label="particles")
+ val fast by rememberInfiniteTransition(label="fx").animateFloat(0f,1f,infiniteRepeatable(tween(24000,easing=LinearEasing)),label="particles")
  val rain=code in 51..67||code in 80..82;val thunder=code in 95..99;val snow=code in 71..77||code in 85..86;val fog=code==45||code==48
  Canvas(Modifier.fillMaxSize()){
   // Background follows the actual weather, like the reference: clear blue,
@@ -239,6 +241,22 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   for(i in 0 until cloudCount){val x=((i*.173f+phase*(.035f+(i%3)*.025f))%1.35f-.15f)*size.width;val y=(.10f+(i%7)*.055f)*size.height;val r=size.width*(.24f+(i%3)*.07f);drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha=if(day).16f else .10f),Color.Transparent),Offset(x,y),r),topLeft=Offset(x-r,y-r*.25f),size=androidx.compose.ui.geometry.Size(r*2,r*.5f))}
   if(fog)for(i in 0..7){val y=size.height*(.18f+i*.1f)+sin(phase*6.283f+i)*8f;drawRect(Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.20f),Color.Transparent)),topLeft=Offset(0f,y),size=androidx.compose.ui.geometry.Size(size.width,size.height*.045f))}
   if(thunder&&(fast in .48f.. .52f||fast in .86f.. .89f))drawRect(Color.White.copy(alpha=.18f))
- if(rain||snow||thunder)for(i in 0..89){val drift=if(snow)sin(fast*6.283f+i*1.7f)*14f else 0f;val x=((i*.618033f)%1f)*size.width+drift;val speed=if(snow).35f else 2.2f;val y=((i*.371f+fast*speed)%1f)*size.height;if(snow)drawCircle(Color.White.copy(alpha=.85f),2.5f+(i%4),Offset(x,y)) else drawLine(Color(0xFFDBE9FF).copy(alpha=.55f),Offset(x,y),Offset(x-7,y+34),2f)}
+ if(rain||snow||thunder)for(i in 0..119){
+   val seed=(i*.618033f)%1f; val seedY=(i*.371f)%1f
+   if(snow){
+     val cycles=3+(i%3) // full screen falls per 24s loop: 8s, 6s or 4.8s each
+     val y=((seedY+fast*cycles)%1f)*size.height
+     val sway=sin((fast*(2+(i%2))+seed)*6.283f)*(10f+(i%4)*5f)
+     val x=seed*size.width+sway
+     val r=(1.4f+(i%4)*.65f).dp.toPx(); val a=.35f+(i%5)*.13f
+     drawCircle(Color.White.copy(alpha=a*.35f),r*2.1f,Offset(x,y))
+     drawCircle(Color.White.copy(alpha=a),r,Offset(x,y))
+   } else {
+     val cycles=14+(i%5)
+     val y=((seedY+fast*cycles)%1f)*size.height
+     val x=seed*size.width
+     drawLine(Color(0xFFDBE9FF).copy(alpha=.30f+(i%4)*.09f),Offset(x,y),Offset(x-6f,y+30f+(i%3)*8f),1.6f,StrokeCap.Round)
+   }
+ }
  }
 }

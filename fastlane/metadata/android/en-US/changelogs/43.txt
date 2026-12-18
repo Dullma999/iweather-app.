@@ -1,0 +1,3 @@
+New in v3.17.1:
+- Bottom toolbar is now anchored at the bottom of the screen instead of floating over the cards.
+- Smoother snowfall and rain animation on the main screen — flakes drift and fall continuously without jumping.

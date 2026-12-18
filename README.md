@@ -2,7 +2,7 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.17.0
+## Latest release — v3.17.1
 
 - Visual overhaul toward a calmer, more polished look: muted weather
   gradients with vignette, lighter glass cards, monochrome weather glyphs
