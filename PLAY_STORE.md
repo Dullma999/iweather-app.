@@ -47,3 +47,11 @@
 - **Category:** Weather
 - **Contact email:** (account owner's)
 - **Privacy policy URL:** above
+
+## 511 camera keys (maintainer, one-time)
+- [ ] Add GitHub Actions secrets `ON511_KEY` and `NB511_KEY`
+      (repo Settings → Secrets and variables → Actions)
+- [ ] In `.github/workflows/build.yml` add to BOTH compile steps:
+      `env: { ON511_KEY: "${{ secrets.ON511_KEY }}", NB511_KEY: "${{ secrets.NB511_KEY }}" }`
+      (keep existing PLAY_UPLOAD_* env on the bundle step)
+- Users never enter keys; a pasted key in Settings is only a fallback.

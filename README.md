@@ -2,7 +2,7 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.18.1
+## Latest release — v3.18.2
 
 - Settings screen (⚙): units °C/°F, alerts, route planner, driving mode,
   highway cameras, share card/text, and About — header and bottom bar cleaned up
@@ -21,8 +21,9 @@ A free and open-source Android weather app. The background matches the actual we
 - Highway cameras section: nearest official public cameras, nearest first.
   Free keyless feeds load automatically: Toronto (City of Toronto Open
   Data), British Columbia (DriveBC), California (Caltrans) and London UK
-  (TfL JamCams). Ontario 511 / New Brunswick 511 join once a free 511
-  developer key is pasted in. No fake images where no feed covers you.
+  (TfL JamCams). Ontario 511 / New Brunswick 511 keys are built into
+  the app (CI secrets, never committed) — users never enter a key.
+  No fake images where no feed covers you.
 - Route planner: saved routes with one-tap weather recheck, and severe
   alerts along the route (Environment Canada / NWS)
 - Pull to refresh, last-updated time, offline cache kept per saved city
@@ -118,3 +119,22 @@ release AAB bundle; release APKs are attached to GitHub Releases.
 
 MIT — see [LICENSE](LICENSE). Map library: Leaflet (BSD-2-Clause),
 bundled in `WeatherClone/app/src/main/assets/`.
+
+## 511 camera keys (maintainer)
+
+Ontario/NB 511 keys live only in GitHub Actions secrets (`ON511_KEY`,
+`NB511_KEY`), passed to Gradle as env vars and compiled into
+`BuildConfig`. Add secrets: repo → Settings → Secrets and variables →
+Actions → New repository secret. In `.github/workflows/build.yml`, add
+to BOTH the "Compile APK" and "Compile Play bundle" steps:
+
+```yaml
+        env:
+          ON511_KEY: ${{ secrets.ON511_KEY }}
+          NB511_KEY: ${{ secrets.NB511_KEY }}
+```
+
+(plus the existing PLAY_UPLOAD_* env on the bundle step). Without the
+secrets the app still builds; 511 cameras just stay off and keyless
+feeds keep working. The 511 camera list is cached on-device for
+30 minutes (shared limit: 10 calls/60 s per key).

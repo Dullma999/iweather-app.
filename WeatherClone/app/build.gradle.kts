@@ -14,7 +14,7 @@ if (!debugKeystore.exists()) {
 }
 
 android { namespace = "com.skyglass.weather"; compileSdk = 36
- defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 36; versionCode = 45; versionName = "3.18.1" }
+ defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 36; versionCode = 46; versionName = "3.18.2" }
  // Play upload key: supplied through CI secrets / local env, never committed.
  // PLAY_UPLOAD_KEYSTORE = path to keystore file, PLAY_UPLOAD_STORE_PASSWORD,
  // PLAY_UPLOAD_KEY_ALIAS, PLAY_UPLOAD_KEY_PASSWORD. Without them the release
@@ -39,7 +39,13 @@ android { namespace = "com.skyglass.weather"; compileSdk = 36
    signingConfig = if (playKeystore != null) signingConfigs.getByName("playUpload") else signingConfigs.getByName("fixedDebug")
   }
  }
- buildFeatures { compose = true }
+ buildFeatures { compose = true; buildConfig = true }
+ // 511 camera keys: CI secrets -> env -> BuildConfig, never committed.
+ // Users never enter keys; empty default keeps keyless feeds working.
+ defaultConfig {
+  buildConfigField("String", "ON511_KEY", "\"" + (System.getenv("ON511_KEY") ?: "").replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
+  buildConfigField("String", "NB511_KEY", "\"" + (System.getenv("NB511_KEY") ?: "").replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
+ }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
 }

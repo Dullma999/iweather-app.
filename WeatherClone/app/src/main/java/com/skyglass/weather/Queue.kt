@@ -87,7 +87,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.18.1", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.18.2", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -469,11 +469,13 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
     var cams by remember { mutableStateOf<List<Cam>?>(null) }
     var error by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
-    val hasKey = onKey.isNotBlank() || nbKey.isNotBlank()
+    val effOnKey = BuildConfig.ON511_KEY.ifBlank { onKey.trim() }
+    val effNbKey = BuildConfig.NB511_KEY.ifBlank { nbKey.trim() }
+    val hasKey = effOnKey.isNotBlank() || effNbKey.isNotBlank()
     LaunchedEffect(place, refresh) {
         cams = null; error = ""
         try {
-            cams = withContext(Dispatchers.IO) { fetchCameras(place, onKey.trim(), nbKey.trim()) }
+            cams = withContext(Dispatchers.IO) { fetchCameras(ctx, place, effOnKey, effNbKey) }
         } catch (e: Exception) {
             error = "Could not load cameras: ${e.message}."
             cams = emptyList()
@@ -501,7 +503,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                         "Free public cameras load automatically where authorities publish them " +
                         "without a key: Toronto, British Columbia (DriveBC), California (Caltrans) " +
                         "and London, UK (TfL). Ontario 511 and New Brunswick 511 highway cameras " +
-                        "need a free developer key — paste one below to add them. No fake images, " +
+                        "are included in the app when the developer key is built in. No fake images, " +
                         "ever: if no public feed covers your area, this list stays empty.",
                         fontSize = 15.sp, lineHeight = 22.sp
                     )
@@ -538,7 +540,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
             } else if (list.isEmpty()) {
                 Text(
                     if (error.isNotEmpty()) error
-                    else "No public cameras near here yet. Free feeds currently cover Toronto, BC, California and London UK; Ontario/NB highways need a free 511 key (below).",
+                    else "No public cameras near here yet. Feeds cover Ontario/NB 511, Toronto, BC, California and London UK where published.",
                     color = Color.White, fontSize = 16.sp, lineHeight = 23.sp
                 )
             } else {
@@ -552,7 +554,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "Sources: City of Toronto Open Data · DriveBC (BC Ministry of Transportation) · " +
-                    "Caltrans · Transport for London (TfL) · Ontario 511 / New Brunswick 511 (with your key).",
+                    "Caltrans · Transport for London (TfL) · Ontario 511 · New Brunswick 511.",
                     color = Color.White.copy(alpha = .6f), fontSize = 12.sp, lineHeight = 17.sp
                 )
             }
@@ -569,7 +571,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.18.1")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.18.2")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }
@@ -591,11 +593,23 @@ private fun CamImage(url: String, refresh: Int) {
 }
 
 // Camera feeds: keyless official public feeds (Toronto, DriveBC, Caltrans,
-// TfL) merged nearest-first with Ontario/NB 511 when the user pastes a key.
-fun fetchCameras(place: Place, onKey: String, nbKey: String): List<Cam> {
+// TfL) merged nearest-first with Ontario/NB 511. 511 keys are built into
+// the app (BuildConfig from CI secrets) so users never enter a key; a
+// user-pasted key in Settings is only a fallback. The 511 camera list is
+// cached on-device for 30 minutes to respect the shared 10 calls/60s limit.
+fun fetchCameras(ctx: android.content.Context, place: Place, onKey: String, nbKey: String): List<Cam> {
     val out = mutableListOf<Cam>()
-    fun load(url: String, source: String) {
-        val arr = Data.getArray(url)
+    fun load511(cacheName: String, url: String, source: String) {
+        val prefs = Data.prefs(ctx)
+        val file = java.io.File(ctx.filesDir, cacheName)
+        val age = System.currentTimeMillis() - prefs.getLong(cacheName + "_ts", 0L)
+        val text = if (file.exists() && age in 0 until 30 * 60 * 1000L) file.readText()
+        else Data.getText(url).also {
+            runCatching { file.writeText(it) }
+            prefs.edit().putLong(cacheName + "_ts", System.currentTimeMillis()).apply()
+        }
+        val arr = if (text.trimStart().startsWith("[")) org.json.JSONArray(text)
+                  else org.json.JSONArray().put(org.json.JSONObject(text))
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val lat = o.optDouble("Latitude", Double.NaN)
@@ -612,8 +626,8 @@ fun fetchCameras(place: Place, onKey: String, nbKey: String): List<Cam> {
             if (img.isNotBlank()) out += Cam(name, lat, lon, img, source)
         }
     }
-    if (onKey.isNotBlank()) runCatching { load("https://511on.ca/api/v2/get/cameras?key=$onKey&format=json", "Ontario 511") }
-    if (nbKey.isNotBlank()) runCatching { load("https://511.gnb.ca/api/v2/get/cameras?key=$nbKey&format=json", "New Brunswick 511") }
+    if (onKey.isNotBlank()) runCatching { load511("cam511_on.json", "https://511on.ca/api/v2/get/cameras?key=$onKey&format=json", "Ontario 511") }
+    if (nbKey.isNotBlank()) runCatching { load511("cam511_nb.json", "https://511.gnb.ca/api/v2/get/cameras?key=$nbKey&format=json", "New Brunswick 511") }
     // Keyless official public feeds, region-gated so we don't download the
     // whole world on every open. Each verified live 2026-12-18.
     // Toronto (City of Toronto Open Data, 336 cameras)
