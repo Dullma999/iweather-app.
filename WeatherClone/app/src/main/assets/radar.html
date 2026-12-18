@@ -9,25 +9,25 @@ html,body{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-se
 #map{position:fixed;top:0;left:0;right:0;bottom:0;background:#dfe8f2}
 .leaflet-control-attribution{font-size:9px!important;background:rgba(20,39,76,.75)!important;color:#fff!important}
 .leaflet-control-attribution a{color:#cfe2ff!important}
-#status{position:fixed;left:8px;bottom:86px;z-index:1000;color:#fff;background:rgba(20,39,76,.75);border-radius:8px;padding:4px 8px;font-size:11px;pointer-events:none;max-width:85%}
-#srcbtn{position:fixed;top:8px;left:8px;z-index:1000;border:0;border-radius:9px;padding:8px 10px;color:#fff;background:rgba(24,58,102,.92);font-size:12px}
-#layerpick{position:fixed;top:8px;right:8px;z-index:1000;border:0;border-radius:9px;padding:8px;color:#fff;background:rgba(24,58,102,.95);font-size:13px;font-weight:bold}
-#legend{position:fixed;left:8px;top:64px;z-index:1000;color:#fff;background:rgba(20,39,76,.82);border-radius:10px;padding:8px 9px;font-size:11px;display:none}
+#status{position:fixed;left:10px;bottom:150px;z-index:2000;color:#fff;background:rgba(20,39,76,.85);border-radius:10px;padding:7px 11px;font-size:14px;pointer-events:none;max-width:85%}
+#srcbtn{position:fixed;top:10px;left:10px;z-index:2000;border:0;border-radius:12px;padding:12px 14px;color:#fff;background:rgba(24,58,102,.95);font-size:15px}
+#layerpick{position:fixed;top:10px;right:10px;z-index:2000;border:0;border-radius:12px;padding:13px 14px;color:#fff;background:rgba(24,58,102,.97);font-size:17px;font-weight:bold}
+#legend{position:fixed;left:10px;top:78px;z-index:2000;color:#fff;background:rgba(20,39,76,.88);border-radius:14px;padding:13px 15px;font-size:15px;display:none}
 #legend .ttl{font-weight:bold;margin-bottom:5px}
-#legend .row{display:flex;align-items:center;gap:6px;margin:2px 0}
-#legend .sw{width:14px;height:10px;border-radius:3px;display:inline-block}
-#bar{position:fixed;bottom:26px;left:8px;right:8px;z-index:1000;display:none;flex-direction:column;gap:6px;background:rgba(20,39,76,.9);padding:9px 10px;border-radius:14px;color:#fff;font-size:12px}
+#legend .row{display:flex;align-items:center;gap:9px;margin:5px 0}
+#legend .sw{width:26px;height:16px;border-radius:4px;display:inline-block}
+#bar{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:10px;right:10px;z-index:2000;display:none;flex-direction:column;gap:10px;background:rgba(16,34,66,.95);padding:15px 16px;border-radius:18px;color:#fff;font-size:16px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
 #bar .top{display:flex;align-items:center;gap:8px}
-#bar .ttl{font-weight:bold;font-size:13px}
-#stamp{flex:1;text-align:center}
-#play{border:0;border-radius:8px;padding:7px 12px;color:#fff;background:#426bb1;font-size:14px}
+#bar .ttl{font-weight:bold;font-size:18px}
+#stamp{flex:1;text-align:center;font-size:16px;font-weight:bold}
+#play{border:0;border-radius:12px;padding:12px 20px;color:#fff;background:#426bb1;font-size:20px}
 .tgl{display:flex;background:rgba(255,255,255,.15);border-radius:8px;overflow:hidden}
-.tgl button{border:0;padding:6px 10px;color:#cfe2ff;background:transparent;font-size:12px}
+.tgl button{border:0;padding:12px 18px;color:#cfe2ff;background:transparent;font-size:17px;font-weight:bold}
 .tgl button.on{background:#3e9be9;color:#fff;font-weight:bold}
-#bar input{width:100%}
-#ticks{display:flex;justify-content:space-between;font-size:10px;color:#cfe2ff}
-.bubble{background:#fff;color:#123;border-radius:14px;padding:3px 9px;font-weight:bold;font-size:14px;box-shadow:0 1px 5px rgba(0,0,0,.4);white-space:nowrap}
-.glab{color:#fff;font-size:10px;font-weight:bold;text-shadow:0 1px 3px #000;text-align:center;pointer-events:none}
+#bar input{width:100%;height:34px;accent-color:#3e9be9}
+#ticks{display:flex;justify-content:space-between;font-size:14px;color:#cfe2ff;font-weight:bold}
+.bubble{background:#fff;color:#123;border-radius:18px;padding:7px 14px;font-weight:bold;font-size:18px;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap}
+.glab{color:#fff;font-size:13px;font-weight:bold;text-shadow:0 1px 3px #000;text-align:center;pointer-events:none}
 </style>
 </head>
 <body>
@@ -43,7 +43,7 @@ html,body{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-se
 <option value="clouds">☁ Clouds</option>
 </select>
 <div id="legend"></div>
-<div id="status">v3.16.1 · Loading…</div>
+<div id="status">v3.16.2 · Loading…</div>
 <div id="bar">
  <div class="top"><span class="ttl">Forecast</span><button id="play">▶</button><span id="stamp">—</span>
  <span class="tgl"><button id="m1">1h</button><button id="m12" class="on">12h</button></span></div>
@@ -52,7 +52,7 @@ html,body{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-se
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.16.1 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.16.2 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
@@ -67,7 +67,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   ];
   var srcIndex=0, baseLayer=null, tileErrors=0, tilesLoaded=0, overlay=null, gridGroup=null;
   var map=L.map('map',{zoomControl:!preview,dragging:!preview,scrollWheelZoom:!preview,doubleClickZoom:!preview,touchZoom:!preview,attributionControl:true});
-  map.setView([lat,lon],7);
+  map.setView([lat,lon],preview?7:8);
   function setBase(i){
     srcIndex=i;
     if(baseLayer) map.removeLayer(baseLayer);
@@ -82,7 +82,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   document.getElementById('srcbtn').addEventListener('click',function(){setBase((srcIndex+1)%sources.length);});
   // Temperature bubble at the selected location.
   if(tempP!==null&&tempP!==''){
-    L.marker([lat,lon],{icon:L.divIcon({className:'',html:'<div class="bubble">'+tempP+'° '+symP+'</div>',iconSize:[64,26],iconAnchor:[32,13]})}).addTo(map);
+    L.marker([lat,lon],{icon:L.divIcon({className:'',html:'<div class="bubble">'+tempP+'° '+symP+'</div>',iconSize:[92,38],iconAnchor:[46,19]})}).addTo(map);
   } else {
     L.circleMarker([lat,lon],{radius:6,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
   }
@@ -232,7 +232,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   window.addEventListener('orientationchange',window.__skyglassResize);
   [100,400,1000,2000].forEach(function(ms){ setTimeout(function(){
     window.__skyglassResize();
-    if(preview) map.setView([lat,lon],7);
+    if(preview) map.setView([lat,lon],preview?7:8);
   },ms); });
 
   if(preview){
