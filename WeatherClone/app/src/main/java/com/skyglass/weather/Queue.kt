@@ -36,7 +36,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.JavascriptInterface
+import org.json.JSONArray
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
@@ -87,7 +93,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.18.2", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.18.3", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -469,13 +475,20 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
     var cams by remember { mutableStateOf<List<Cam>?>(null) }
     var error by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
+    var target by remember { mutableStateOf(place) }
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Place>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var mapMode by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Cam?>(null) }
+    val scope = rememberCoroutineScope()
     val effOnKey = BuildConfig.ON511_KEY.ifBlank { onKey.trim() }
     val effNbKey = BuildConfig.NB511_KEY.ifBlank { nbKey.trim() }
     val hasKey = effOnKey.isNotBlank() || effNbKey.isNotBlank()
-    LaunchedEffect(place, refresh) {
-        cams = null; error = ""
+    LaunchedEffect(target, refresh) {
+        cams = null; error = ""; selected = null
         try {
-            cams = withContext(Dispatchers.IO) { fetchCameras(ctx, place, effOnKey, effNbKey) }
+            cams = withContext(Dispatchers.IO) { fetchCameras(ctx, target, effOnKey, effNbKey) }
         } catch (e: Exception) {
             error = "Could not load cameras: ${e.message}."
             cams = emptyList()
@@ -492,11 +505,35 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                 TextButton(onClick = onDismiss) { Text("Done") }
             }
             Text(
-                "Nearest official public highway cameras to ${place.name.substringBefore(",")}. " +
+                "Nearest official public highway cameras to ${target.name.substringBefore(",")}. " +
                 "Images are stills from public traffic feeds and update every few minutes.",
                 color = Color.White.copy(alpha = .75f), fontSize = 13.sp, lineHeight = 19.sp
             )
             Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(query, { query = it }, label = { Text("Search city or road area") },
+                    placeholder = { Text("e.g. Moncton, Kingston, Hwy 401") }, singleLine = true,
+                    modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = {
+                    if (query.isNotBlank()) { searching = true
+                        scope.launch { results = withContext(Dispatchers.IO) {
+                            runCatching { Data.search(query.trim()) }.getOrDefault(emptyList()) }
+                            searching = false } }
+                }) { Text(if (searching) "…" else "Search") }
+            }
+            if (target != place) TextButton(onClick = { target = place; results = emptyList(); query = "" }) {
+                Text("📍 Back to cameras near ${place.name.substringBefore(",")}") }
+            for (r in results) {
+                TextButton(onClick = { target = r; results = emptyList() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("📷 ${r.name}", Modifier.fillMaxWidth()) }
+            }
+            Row {
+                FilterChip(selected = !mapMode, onClick = { mapMode = false }, label = { Text("List") })
+                Spacer(Modifier.width(8.dp))
+                FilterChip(selected = mapMode, onClick = { mapMode = true }, label = { Text("🗺 Map — tap a pin") })
+            }
+            Spacer(Modifier.height(8.dp))
             if (!hasKey) {
                 Glass("COVERAGE") {
                     Text(
@@ -543,9 +580,26 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                     else "No public cameras near here yet. Feeds cover Ontario/NB 511, Toronto, BC, California and London UK where published.",
                     color = Color.White, fontSize = 16.sp, lineHeight = 23.sp
                 )
+            } else if (mapMode) {
+                CamMap(target, list.take(80), refresh) { selected = it }
+                Spacer(Modifier.height(10.dp))
+                val sel = selected
+                if (sel != null) {
+                    Glass("${sel.source} · ${distKm(target.lat, target.lon, sel.lat, sel.lon).roundToInt()} KM AWAY") {
+                        Text(sel.name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(8.dp))
+                        CamImage(sel.imageUrl, refresh)
+                    }
+                } else {
+                    Text("Tap a blue pin on the exact road to see that camera live.",
+                        color = Color.White.copy(alpha = .75f), fontSize = 14.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Sources: City of Toronto Open Data · DriveBC · Caltrans · TfL · Ontario 511 · New Brunswick 511.",
+                    color = Color.White.copy(alpha = .6f), fontSize = 12.sp, lineHeight = 17.sp)
             } else {
                 for (cam in list.take(30)) {
-                    Glass("${cam.source} · ${distKm(place.lat, place.lon, cam.lat, cam.lon).roundToInt()} KM AWAY") {
+                    Glass("${cam.source} · ${distKm(target.lat, target.lon, cam.lat, cam.lon).roundToInt()} KM AWAY") {
                         Text(cam.name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(8.dp))
                         CamImage(cam.imageUrl, refresh)
@@ -562,6 +616,56 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
     }
 }
 
+@android.annotation.SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, onSelect: (Cam) -> Unit) {
+    val json = remember(cams, refresh) {
+        val arr = JSONArray()
+        for (c in cams) arr.put(JSONObject().put("name", c.name).put("lat", c.lat)
+            .put("lon", c.lon).put("img", c.imageUrl).put("source", c.source))
+        arr.toString()
+    }
+    val camsNow by rememberUpdatedState(cams)
+    val selectNow by rememberUpdatedState(onSelect)
+    AndroidView(
+        factory = { ctx ->
+            WebView(ctx).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = false
+                settings.textZoom = 100
+                settings.allowFileAccess = true
+                settings.userAgentString = "GlassSkyWeather/3.18.3 (+https://github.com/Dullma999/iweather-app.)"
+                addJavascriptInterface(object {
+                    @JavascriptInterface fun onCam(i: Int) {
+                        camsNow.getOrNull(i)?.let { c ->
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { selectNow(c) }
+                        }
+                    }
+                }, "Android")
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String) {
+                        view.evaluateJavascript("window.setCams && window.setCams($json)", null)
+                    }
+                }
+                setBackgroundColor(0xFF10141C.toInt())
+                layoutParams = android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+        },
+        update = { view ->
+            val key = "${target.lat},${target.lon},$refresh,${cams.size}"
+            if (view.tag != key) {
+                view.tag = key
+                view.loadUrl("file:///android_asset/cameras.html?lat=${target.lat}&lon=${target.lon}")
+            }
+        },
+        modifier = Modifier.fillMaxWidth().height(440.dp).clip(RoundedCornerShape(16.dp))
+    )
+}
+
 @Composable
 private fun CamImage(url: String, refresh: Int) {
     val bmp by produceState<android.graphics.Bitmap?>(null, url, refresh) {
@@ -571,7 +675,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.18.2")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.18.3")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }
