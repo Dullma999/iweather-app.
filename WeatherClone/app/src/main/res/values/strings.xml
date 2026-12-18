@@ -1,0 +1,13 @@
+<resources>
+<string name="app_name">GlassSky Weather</string>
+<string name="widget_weather_desc">Current conditions, responsive to size</string>
+<string name="widget_hourly_desc">Next 6 hours</string>
+<string name="widget_daily_desc">5-day forecast</string>
+<string name="widget_radar_desc">Precipitation radar thumbnail</string>
+<string name="widget_camera_desc">Favourite highway camera</string>
+<string name="widget_driving_desc">Driving conditions and alerts</string>
+<string name="widget_compact_desc">Compact temperature</string>
+<string name="shortcut_cameras">Cameras</string>
+<string name="shortcut_driving">Driving mode</string>
+<string name="shortcut_radar">Radar</string>
+</resources>

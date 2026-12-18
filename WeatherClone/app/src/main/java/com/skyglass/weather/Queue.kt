@@ -48,6 +48,8 @@ import org.json.JSONObject
 import java.net.URL
 import kotlin.math.*
 
+fun prefsWidgetStyle(ctx: Context): String = Data.prefs(ctx).getString("widget_style", "glass") ?: "glass"
+
 // ---------- Settings ----------
 @Composable
 fun SettingsDialog(
@@ -80,12 +82,25 @@ fun SettingsDialog(
                     Text("Severe weather + rain-starting notifications", Modifier.weight(1f), fontSize = 16.sp)
                     Switch(checked = alertsOn, onCheckedChange = { onAlerts() })
                 }
-                Text("Environment Canada + US National Weather Service, checked when the app opens/refreshes", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                Text("Environment Canada + US National Weather Service, checked in the background about every 2 hours and on open/refresh", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
             }
             Glass("TRUCKER TOOLS") {
                 TextButton(onClick = onRoute) { Text("🚛 Route & sleep-stop planner", fontSize = 17.sp) }
                 TextButton(onClick = onDriving) { Text("🧭 Driving mode (GPS speed + weather)", fontSize = 17.sp) }
                 TextButton(onClick = onCameras) { Text("📷 Highway cameras near you", fontSize = 17.sp) }
+            }
+            Glass("WIDGETS") {
+                var widgetStyle by remember { mutableStateOf(prefsWidgetStyle(ctx)) }
+                Text("Style: " + widgetStyle, fontSize = 16.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((key, label) in listOf("glass" to "Glass", "transparent" to "Transparent", "solid" to "Solid")) {
+                        FilterChip(selected = widgetStyle == key, onClick = { widgetStyle = key;
+                            Data.prefs(ctx).edit().putString("widget_style", key).apply()
+                            WeatherWidget.renderAll(ctx)
+                        }, label = { Text(label) })
+                    }
+                }
+                Text("Widgets: conditions, hourly, 10-day, radar, favourite camera, driving and compact. Long-press a widget to resize; each widget can pick its own city when added.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
             }
             Glass("SHARE") {
                 TextButton(onClick = onShareCard) { Text("Share weather card image", fontSize = 17.sp) }
@@ -93,7 +108,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.18.4", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.19.0", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -608,9 +623,21 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                     color = Color.White, fontSize = 16.sp, lineHeight = 23.sp
                 )
             } else {
-                for (cam in list.take(30)) {
+                val favs = prefs.getStringSet("cam_favs", emptySet())!!.toMutableSet()
+                val sortedList = list.sortedByDescending { cam -> favs.any { it.split("|").getOrNull(3) == cam.imageUrl } }
+                for (cam in sortedList.take(30)) {
+                    val favEntry = "${cam.name}|${cam.lat}|${cam.lon}|${cam.imageUrl}|${cam.source}"
+                    var isFav by remember(cam.imageUrl) { mutableStateOf(favs.any { it.split("|").getOrNull(3) == cam.imageUrl }) }
                     Glass("${cam.source} · ${distKm(target.lat, target.lon, cam.lat, cam.lon).roundToInt()} KM AWAY") {
-                        Text(cam.name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(cam.name, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                            TextButton(onClick = {
+                                val now = Data.prefs(ctx).getStringSet("cam_favs", emptySet())!!.toMutableSet()
+                                if (isFav) now.removeAll { it.split("|").getOrNull(3) == cam.imageUrl } else now.add(favEntry)
+                                Data.prefs(ctx).edit().putStringSet("cam_favs", now).apply()
+                                isFav = !isFav
+                            }) { Text(if (isFav) "★" else "☆", fontSize = 22.sp) }
+                        }
                         Spacer(Modifier.height(8.dp))
                         CamImage(cam.imageUrl, refresh)
                     }
@@ -647,7 +674,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.18.4 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.19.0 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -698,7 +725,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.18.4")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.0")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }

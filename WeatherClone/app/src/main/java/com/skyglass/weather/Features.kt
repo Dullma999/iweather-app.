@@ -77,7 +77,7 @@ object Alerts {
   nm.createNotificationChannel(NotificationChannel("weather_alerts","Weather alerts",NotificationManager.IMPORTANCE_HIGH).apply{description="Severe weather and rain-starting alerts"})
   val intent=PendingIntent.getActivity(ctx,0,Intent(ctx,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
   val n=NotificationCompat.Builder(ctx,"weather_alerts")
-   .setSmallIcon(android.R.drawable.stat_sys_warning)
+   .setSmallIcon(R.drawable.ic_stat_cloud).setColor(0xFF4DA3FF.toInt())
    .setContentTitle(title).setContentText(text)
    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
    .setContentIntent(intent).setAutoCancel(true).build()

@@ -2,9 +2,14 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.18.4
+## Latest release — v3.19.0
 
-Camera search (any city/road area) and a camera map — tap a pin on the exact road to see it live.
+Background alert notifications, responsive transparent widgets (hourly,
+10-day, radar, camera, driving, compact; per-widget city), road conditions
+from 511 incidents, camera favourites, driving score/winter index, sun
+glare, lightning and smoke cards, compare cities, rest/fuel stops, border
+crossings, historical day, aurora (NOAA), earthquakes (USGS), marine,
+tides (CHS), weather diary, voice forecast and app shortcuts.
 
 - Settings screen (⚙): units °C/°F, alerts, route planner, driving mode,
   highway cameras, share card/text, and About — header and bottom bar cleaned up

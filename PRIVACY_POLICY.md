@@ -5,6 +5,13 @@ _Last updated: December 18, 2026_
 GlassSky Weather is a free, open-source Android weather app. It has no
 accounts, no ads, and no tracking or analytics of any kind.
 
+## Background checks
+
+If you turn on alert notifications, the app checks Environment Canada /
+NWS alerts, rain-starting and your saved routes in the background about
+every two hours and posts a notification for new alerts. Saved cities,
+stops, routes, camera favourites and diary entries stay on your device.
+
 ## What data the app uses
 
 - **Location (optional).** If you tap "Use my location" and grant the
@@ -35,9 +42,14 @@ accounts, no ads, and no tracking or analytics of any kind.
     section; your place's coordinates are used on-device to sort nearest
     first): City of Toronto Open Data, DriveBC (BC), Caltrans (California)
     and Transport for London (TfL) load without a key. Ontario 511 / New
-    Brunswick 511 camera images load only if you paste your own free 511
-    developer key; the key is stored only on your device —
-    https://511on.ca · https://511.gnb.ca
+    Brunswick 511 camera images and incident/road-condition data load with
+    the developer key built into the app (or a key you paste, stored only
+    on your device) — https://511on.ca · https://511.gnb.ca
+  - NOAA Space Weather (aurora forecast) — https://www.swpc.noaa.gov
+  - USGS (earthquakes near the place you view) — https://www.usgs.gov
+  - Canadian Hydrographic Service IWLS (tide predictions) —
+    https://www.dfo-mpo.gc.ca
+  - Open-Meteo archive/marine models (historical day, waves)
 
   These services receive the coordinates in the request and your IP address,
   as with any internet request. Their own privacy policies apply to that

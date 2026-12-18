@@ -1,0 +1,14 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+<shortcut android:shortcutId="cameras" android:enabled="true" android:icon="@drawable/ic_stat_cloud" android:shortcutShortLabel="@string/shortcut_cameras" android:shortcutLongLabel="@string/shortcut_cameras">
+<intent android:action="android.intent.action.VIEW" android:targetPackage="com.skyglass.weather" android:targetClass="com.skyglass.weather.MainActivity"><extra android:name="open" android:value="cameras"/></intent>
+<categories android:name="android.shortcut.conversation"/>
+</shortcut>
+<shortcut android:shortcutId="driving" android:enabled="true" android:icon="@drawable/ic_stat_cloud" android:shortcutShortLabel="@string/shortcut_driving" android:shortcutLongLabel="@string/shortcut_driving">
+<intent android:action="android.intent.action.VIEW" android:targetPackage="com.skyglass.weather" android:targetClass="com.skyglass.weather.MainActivity"><extra android:name="open" android:value="driving"/></intent>
+<categories android:name="android.shortcut.conversation"/>
+</shortcut>
+<shortcut android:shortcutId="radar" android:enabled="true" android:icon="@drawable/ic_stat_cloud" android:shortcutShortLabel="@string/shortcut_radar" android:shortcutLongLabel="@string/shortcut_radar">
+<intent android:action="android.intent.action.VIEW" android:targetPackage="com.skyglass.weather" android:targetClass="com.skyglass.weather.MainActivity"><extra android:name="open" android:value="radar"/></intent>
+<categories android:name="android.shortcut.conversation"/>
+</shortcut>
+</shortcuts>
