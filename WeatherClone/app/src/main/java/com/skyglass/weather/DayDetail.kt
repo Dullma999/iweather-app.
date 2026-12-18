@@ -210,11 +210,11 @@ fun DayDetailDialog(
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
                 )
                 DetailCard {
-                    DetailRow("Precipitation", "%.1f mm".format(daily.dbl("precipitation_sum", dayIdx)))
+                    DetailRow("Precipitation", Units.precipMm(daily.dbl("precipitation_sum", dayIdx), Units.imperial(androidx.compose.ui.platform.LocalContext.current)))
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
-                    DetailRow("Rain", "%.1f mm".format(daily.dbl("rain_sum", dayIdx)))
+                    DetailRow("Rain", Units.precipMm(daily.dbl("rain_sum", dayIdx), Units.imperial(androidx.compose.ui.platform.LocalContext.current)))
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
-                    DetailRow("Snowfall", "%.1f cm".format(daily.dbl("snowfall_sum", dayIdx)))
+                    DetailRow("Snowfall", Units.snowCm(daily.dbl("snowfall_sum", dayIdx), Units.imperial(androidx.compose.ui.platform.LocalContext.current)))
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
                     DetailRow("Hours with precipitation", "${daily.num("precipitation_hours", dayIdx)} h")
                 }
@@ -262,9 +262,9 @@ fun DayDetailDialog(
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
                     DetailRow("UV index max", "${daily.num("uv_index_max", dayIdx)}")
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
-                    DetailRow("Wind max", "${daily.num("wind_speed_10m_max", dayIdx)} km/h")
+                    DetailRow("Wind max", "${daily.num("wind_speed_10m_max", dayIdx)} ${if(Units.imperial(androidx.compose.ui.platform.LocalContext.current))"mph" else "km/h"}")
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
-                    DetailRow("Gusts max", "${daily.num("wind_gusts_10m_max", dayIdx)} km/h")
+                    DetailRow("Gusts max", "${daily.num("wind_gusts_10m_max", dayIdx)} ${if(Units.imperial(androidx.compose.ui.platform.LocalContext.current))"mph" else "km/h"}")
                 }
 
                 Text(

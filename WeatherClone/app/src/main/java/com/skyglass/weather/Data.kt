@@ -6,13 +6,29 @@ import java.net.HttpURLConnection
 import java.net.URLEncoder
 
 data class Place(val name:String,val lat:Double,val lon:Double)
+
+/** Display-unit conversions. Forecast temp/wind come pre-converted from
+ *  Open-Meteo when imperial; precip (mm), snow (cm), visibility (m),
+ *  pressure (hPa) and distances (km) are always metric in the data, so
+ *  every display site formats through here. */
+object Units {
+ fun imperial(c:Context)=Data.prefs(c).getBoolean("imperial",false)
+ fun precipMm(v:Double,imp:Boolean)=if(imp)"%.2f in".format(java.util.Locale.US,v/25.4) else "%.1f mm".format(java.util.Locale.US,v)
+ fun snowCm(v:Double,imp:Boolean)=if(imp)"%.1f in".format(java.util.Locale.US,v/2.54) else "%.1f cm".format(java.util.Locale.US,v)
+ fun distKm(v:Double,imp:Boolean)=if(imp)"${kotlin.math.round(v*0.621371).toInt()} mi" else "${kotlin.math.round(v).toInt()} km"
+ fun visKm(v:Double,imp:Boolean)=if(imp)"%.1f mi".format(java.util.Locale.US,v*0.621371) else if(v<10)"%.1f km".format(java.util.Locale.US,v) else "${kotlin.math.round(v).toInt()} km"
+ fun pressureHpa(v:Double,imp:Boolean)=if(imp)"%.2f inHg".format(java.util.Locale.US,v*0.02953) else "${kotlin.math.round(v).toInt()} hPa"
+ fun speedKmh(v:Double,imp:Boolean)=if(imp)"${kotlin.math.round(v*0.621371).toInt()} mph" else "${kotlin.math.round(v).toInt()} km/h"
+ fun waveM(v:Double,imp:Boolean)=if(imp)"%.1f ft".format(java.util.Locale.US,v*3.28084) else "%.1f m".format(java.util.Locale.US,v)
+ fun tempC(v:Double,imp:Boolean)="${kotlin.math.round(if(imp)v*9/5+32 else v).toInt()}°"
+}
 object Data {
- fun get(url:String):JSONObject { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=12000; c.readTimeout=12000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.19.6 (+https://github.com/Dullma999/iweather-app.)"); c.setRequestProperty("Accept","application/geo+json,application/json"); try { return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() } }
- fun getArray(url:String):org.json.JSONArray { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.19.6"); try { val t=c.inputStream.bufferedReader().use { it.readText() }; return if(t.trimStart().startsWith("[")) org.json.JSONArray(t) else org.json.JSONArray().put(JSONObject(t)) } finally { c.disconnect() } }
+ fun get(url:String):JSONObject { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=12000; c.readTimeout=12000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.19.7 (+https://github.com/Dullma999/iweather-app.)"); c.setRequestProperty("Accept","application/geo+json,application/json"); try { return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() } }
+ fun getArray(url:String):org.json.JSONArray { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.19.7"); try { val t=c.inputStream.bufferedReader().use { it.readText() }; return if(t.trimStart().startsWith("[")) org.json.JSONArray(t) else org.json.JSONArray().put(JSONObject(t)) } finally { c.disconnect() } }
  fun forecast(p:Place,imperial:Boolean=false)=get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=10&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
  fun airQuality(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi,uv_index,grass_pollen,birch_pollen,ragweed_pollen&past_days=1&forecast_days=10&timezone=auto")
  fun search(q:String):List<Place> { val a=get("https://geocoding-api.open-meteo.com/v1/search?name=${URLEncoder.encode(q,"UTF-8")}&count=10&language=en").optJSONArray("results") ?: return emptyList(); return (0 until a.length()).map { val x=a.getJSONObject(it); Place(listOf(x.optString("name"),x.optString("admin1"),x.optString("country")).filter { it.isNotBlank() }.distinct().joinToString(", "),x.getDouble("latitude"),x.getDouble("longitude")) } }
- fun getText(url:String):String { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.19.6"); try { return c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() } }
+ fun getText(url:String):String { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.19.7"); try { return c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() } }
  fun prefs(c:Context)=c.getSharedPreferences("weather",0)
  fun place(c:Context):Place { val p=prefs(c); var name=p.getString("name","Brampton")!!; if(name=="My Location"){ val cached=p.getString("gps_city","")?.split("|"); if(cached!=null&&cached.size==3&&cached[0].isNotBlank()) name="My Location (${cached[0]})" }; return Place(name,p.getString("lat","43.7315")!!.toDouble(),p.getString("lon","-79.7624")!!.toDouble()) }
  fun save(c:Context,p:Place){ prefs(c).edit().putString("name",p.name).putString("lat",p.lat.toString()).putString("lon",p.lon.toString()).remove("cache").apply() }

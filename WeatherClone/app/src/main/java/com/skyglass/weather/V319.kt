@@ -192,7 +192,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
                 val road = e.optString("RoadwayName").ifBlank { e.optString("roadwayName") }
                 val desc = e.optString("Description").ifBlank { e.optString("description") }
                 val type = e.optString("EventType").ifBlank { e.optString("eventType") }
-                items += dist to "• ${dist.roundToInt()} km · $label ${listOf(road, type).filter { it.isNotBlank() }.joinToString(" · ")}${if (desc.isNotBlank()) " — " + desc.take(140) else ""}"
+                items += dist to "• ${Units.distKm(dist,imperial)} · $label ${listOf(road, type).filter { it.isNotBlank() }.joinToString(" · ")}${if (desc.isNotBlank()) " — " + desc.take(140) else ""}"
             }
             out += items.sortedBy { it.first }.take(6).map { it.second }
         }
@@ -212,7 +212,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         }
         if (out.isEmpty()) out += if (onKey.isBlank() && nbKey.isBlank())
             "511 incident feed needs the built-in developer key (not in this build)."
-        else "No reported incidents/closures within 150 km (Ontario/NB 511)."
+        else "No reported incidents/closures within ${Units.distKm(150.0,imperial)} (Ontario/NB 511)."
         out
     }
 
@@ -261,9 +261,9 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     if (savedCities.size >= 2) AsyncLines("COMPARE CITIES", savedCities.map { it.name }.joinToString(), "Saved cities side by side") {
         savedCities.take(6).map { p ->
             runCatching {
-                val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&forecast_days=1")
+                val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&forecast_days=1")
                 val cur = j.optJSONObject("current"); val dy = j.optJSONObject("daily")
-                "${p.name.substringBefore(",")}: ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)} · H:${dy?.num("temperature_2m_max", 0)}° L:${dy?.num("temperature_2m_min", 0)}° · wind ${cur?.optDouble("wind_speed_10m")?.roundToInt()} km/h"
+                "${p.name.substringBefore(",")}: ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)} · H:${dy?.num("temperature_2m_max", 0)}° L:${dy?.num("temperature_2m_min", 0)}° · wind ${cur?.optDouble("wind_speed_10m")?.roundToInt()} $speedUnit"
             }.getOrDefault("${p.name.substringBefore(",")}: unavailable")
         }
     }
@@ -288,9 +288,9 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         stops.take(6).mapNotNull { entry ->
             val a = entry.split("|"); if (a.size != 3) return@mapNotNull null
             runCatching {
-                val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${a[1]}&longitude=${a[2]}&timezone=auto&current=temperature_2m,weather_code&daily=temperature_2m_min,snowfall_sum,precipitation_sum,wind_gusts_10m_max&forecast_days=2")
+                val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${a[1]}&longitude=${a[2]}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&current=temperature_2m,weather_code&daily=temperature_2m_min,snowfall_sum,precipitation_sum,wind_gusts_10m_max&forecast_days=2")
                 val cur = j.optJSONObject("current"); val dy = j.optJSONObject("daily")
-                "${a[0].substringBefore(",")}: now ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)} · overnight low ${dy?.num("temperature_2m_min", 0)}° · snow ${"%.1f".format(dy?.optJSONArray("snowfall_sum")?.optDouble(0) ?: 0.0)} cm · gusts ${dy?.num("wind_gusts_10m_max", 0)} km/h"
+                "${a[0].substringBefore(",")}: now ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)} · overnight low ${dy?.num("temperature_2m_min", 0)}° · snow ${Units.snowCm(dy?.optJSONArray("snowfall_sum")?.optDouble(0) ?: 0.0, imperial)} · gusts ${dy?.num("wind_gusts_10m_max", 0)} $speedUnit"
             }.getOrDefault("${a[0].substringBefore(",")}: unavailable")
         }
     }
@@ -308,9 +308,9 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         ).sortedBy { distKm(place.lat, place.lon, it.lat, it.lon) }.take(4)
         crossings.map { p ->
             runCatching {
-                val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&current=temperature_2m,weather_code,wind_gusts_10m&forecast_days=1")
+                val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&current=temperature_2m,weather_code,wind_gusts_10m&forecast_days=1")
                 val cur = j.optJSONObject("current")
-                "${p.name} (${distKm(place.lat, place.lon, p.lat, p.lon).roundToInt()} km): ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)}, gusts ${cur?.optDouble("wind_gusts_10m")?.roundToInt()} km/h"
+                "${p.name} (${Units.distKm(distKm(place.lat, place.lon, p.lat, p.lon),imperial)}): ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)}, gusts ${cur?.optDouble("wind_gusts_10m")?.roundToInt()} $speedUnit"
             }.getOrDefault("${p.name}: unavailable")
         } + "Weather only — border wait times need CBSA/CBP feeds (not included)."
     }
@@ -318,9 +318,9 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     // Historical day (Open-Meteo archive)
     AsyncLines("ON THIS DAY LAST YEAR", place.lat to place.lon, "Last year on this date") {
         val date = LocalDate.now().minusYears(1)
-        val j = Data.get("https://archive-api.open-meteo.com/v1/archive?latitude=${place.lat}&longitude=${place.lon}&start_date=$date&end_date=$date&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,weather_code&timezone=auto")
+        val j = Data.get("https://archive-api.open-meteo.com/v1/archive?latitude=${place.lat}&longitude=${place.lon}&start_date=$date&end_date=$date&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,weather_code&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}")
         val dy = j.optJSONObject("daily")
-        listOf("${place.name.substringBefore(",")} on $date: H:${dy?.num("temperature_2m_max", 0)}° L:${dy?.num("temperature_2m_min", 0)}° · precip ${"%.1f".format(dy?.optJSONArray("precipitation_sum")?.optDouble(0) ?: 0.0)} mm · snow ${"%.1f".format(dy?.optJSONArray("snowfall_sum")?.optDouble(0) ?: 0.0)} cm (Open-Meteo archive/ERA5)")
+        listOf("${place.name.substringBefore(",")} on $date: H:${dy?.num("temperature_2m_max", 0)}° L:${dy?.num("temperature_2m_min", 0)}° · precip ${Units.precipMm(dy?.optJSONArray("precipitation_sum")?.optDouble(0) ?: 0.0, imperial)} · snow ${Units.snowCm(dy?.optJSONArray("snowfall_sum")?.optDouble(0) ?: 0.0, imperial)} (Open-Meteo archive/ERA5)")
     }
 
     // Aurora (NOAA OVATION) + Kp
@@ -351,11 +351,11 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Earthquakes (USGS)
-    AsyncLines("EARTHQUAKES · USGS (7 DAYS, 800 KM)", place.lat to place.lon, "M3+ quakes within 800 km") {
+    AsyncLines("EARTHQUAKES · USGS (7 DAYS, ${Units.distKm(800.0,imperial).uppercase()})", place.lat to place.lon, "M3+ quakes within ${Units.distKm(800.0,imperial)}") {
         val start = LocalDate.now().minusDays(7)
         val j = Data.get("https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=$start&latitude=${place.lat}&longitude=${place.lon}&maxradiuskm=800&minmagnitude=3&orderby=time&limit=5")
         val feats = j.optJSONArray("features")
-        if (feats == null || feats.length() == 0) listOf("No magnitude 3+ earthquakes within 800 km in the last 7 days (USGS).")
+        if (feats == null || feats.length() == 0) listOf("No magnitude 3+ earthquakes within ${Units.distKm(800.0,imperial)} in the last 7 days (USGS).")
         else (0 until feats.length()).map { i ->
             val pr = feats.optJSONObject(i)?.optJSONObject("properties")
             "M${"%.1f".format(pr?.optDouble("mag") ?: 0.0)} — ${pr?.optString("place")}"
@@ -369,7 +369,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             val cur = j.optJSONObject("current") ?: throw Exception("no marine data")
             val wh = cur.optDouble("wave_height", Double.NaN)
             if (wh.isNaN()) throw Exception("no marine data")
-            listOf("Nearest sea point: waves ${"%.1f".format(wh)} m from ${cur.optDouble("wave_direction").roundToInt()}°, period ${"%.0f".format(cur.optDouble("wave_period"))} s (Open-Meteo marine model). Inland places may show the closest coastal model point — treat as coastal reference only.")
+            listOf("Nearest sea point: waves ${Units.waveM(wh,imperial)} from ${cur.optDouble("wave_direction").roundToInt()}°, period ${"%.0f".format(cur.optDouble("wave_period"))} s (Open-Meteo marine model). Inland places may show the closest coastal model point — treat as coastal reference only.")
         }.getOrDefault(listOf("No marine model data for this location (inland)."))
     }
 
@@ -389,19 +389,19 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
                 val dist = distKm(place.lat, place.lon, s.optDouble("latitude"), s.optDouble("longitude"))
                 if (dist < bestDist) { bestDist = dist; bestId = s.optString("id"); bestName = s.optString("officialName") }
             }
-            if (bestDist > 300) listOf("No Canadian tide station within 300 km (nearest $bestName, ${bestDist.roundToInt()} km).")
+            if (bestDist > 300) listOf("No Canadian tide station within ${Units.distKm(300.0,imperial)} (nearest $bestName, ${Units.distKm(bestDist,imperial)}).")
             else {
                 val from = java.time.Instant.now().toString()
                 val to = java.time.Instant.now().plusSeconds(86400).toString()
                 val arr = Data.getArray("https://api-iwls.dfo-mpo.gc.ca/api/v1/stations/$bestId/data?time-series-code=wlp-hilo&from=$from&to=$to")
                 val vals = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-                val lines = mutableListOf("$bestName (${bestDist.roundToInt()} km) — next tides (CHS predictions, UTC):")
+                val lines = mutableListOf("$bestName (${Units.distKm(bestDist,imperial)}) — next tides (CHS predictions, UTC):")
                 for (i in vals.indices.take(6)) {
                     val v = vals[i].optDouble("value")
                     val prev = vals.getOrNull(i - 1)?.optDouble("value") ?: v
                     val next = vals.getOrNull(i + 1)?.optDouble("value") ?: v
                     val kind = if (v >= prev && v >= next) "High" else "Low"
-                    lines += "$kind ${vals[i].optString("eventDate").substring(11, 16)} UTC · ${"%.2f".format(v)} m"
+                    lines += "$kind ${vals[i].optString("eventDate").substring(11, 16)} UTC · ${Units.waveM(v,imperial)}"
                 }
                 if (lines.size == 1) lines += "No tide predictions returned for the next 24 h."
                 lines

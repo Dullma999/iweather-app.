@@ -174,9 +174,31 @@ private fun MetricSection(
     todayIdx: Int,
     dayLabel: String
 ) {
-    val values = hours.map { hourly.dbl(def.field, it) * def.scale }
-    fun fmt(v: Double) = if (def.decimals == 0) "${v.roundToInt()}${def.unit}"
-    else "%.1f%s".format(v, def.unit)
+    val imp = Units.imperial(androidx.compose.ui.platform.LocalContext.current)
+    // Raw data: precip mm, visibility m, pressure hPa (wind/temp already in chosen units from API).
+    val conv = when {
+        !imp -> 1.0
+        metric == "precipitation" -> 1.0 / 25.4
+        metric == "visibility" -> 0.621371
+        metric == "pressure" -> 0.02953
+        else -> 1.0
+    }
+    val unit = when {
+        !imp -> def.unit
+        metric == "precipitation" -> " in"
+        metric == "visibility" -> " mi"
+        metric == "pressure" -> " inHg"
+        metric == "wind" -> " mph"
+        else -> def.unit
+    }
+    val values = hours.map { hourly.dbl(def.field, it) * def.scale * conv }
+    fun fmt(v: Double) = when {
+        imp && metric == "precipitation" -> "%.2f%s".format(v, unit)
+        imp && metric == "pressure" -> "%.2f%s".format(v, unit)
+        imp && metric == "visibility" -> "%.1f%s".format(v, unit)
+        def.decimals == 0 -> "${v.roundToInt()}$unit"
+        else -> "%.1f%s".format(v, unit)
+    }
 
     if (values.isEmpty()) {
         Text("No hourly data for this day.", color = Color.White)
@@ -190,20 +212,20 @@ private fun MetricSection(
 
     // Headline value: current reading for today, otherwise the day's range.
     val headline = when {
-        metric == "precipitation" -> "%.1f mm".format(daily.dbl("precipitation_sum", dayIdx))
+        metric == "precipitation" -> Units.precipMm(daily.dbl("precipitation_sum", dayIdx), imp)
         metric == "chance" -> "${daily.num("precipitation_probability_max", dayIdx)}%"
         dayIdx == todayIdx && metric == "humidity" -> "${current.optInt("relative_humidity_2m")}%"
-        dayIdx == todayIdx && metric == "pressure" -> "${current.optInt("surface_pressure")} hPa"
-        dayIdx == todayIdx && metric == "wind" -> "${current.optDouble("wind_speed_10m").roundToInt()} km/h"
+        dayIdx == todayIdx && metric == "pressure" -> Units.pressureHpa(current.optDouble("surface_pressure"), imp)
+        dayIdx == todayIdx && metric == "wind" -> "${current.optDouble("wind_speed_10m").roundToInt()}${unit}"
         dayIdx == todayIdx && metric == "feels" -> "${current.optDouble("apparent_temperature").roundToInt()}°"
         dayIdx == todayIdx && metric == "cloud" -> "${current.optInt("cloud_cover")}%"
         else -> "${fmt(minV)} – ${fmt(maxV)}"
     }
     val sub = when (metric) {
         "precipitation" -> "Total precipitation for the day" +
-            if (daily.dbl("snowfall_sum", dayIdx) > 0) " · %.1f cm snow".format(daily.dbl("snowfall_sum", dayIdx)) else ""
+            if (daily.dbl("snowfall_sum", dayIdx) > 0) " · ${Units.snowCm(daily.dbl("snowfall_sum", dayIdx), imp)} snow" else ""
         "chance" -> "$dayLabel's chance of precipitation"
-        "wind" -> "Gusts up to ${daily.num("wind_gusts_10m_max", dayIdx)} km/h"
+        "wind" -> "Gusts up to ${daily.num("wind_gusts_10m_max", dayIdx)}${unit}"
         "uv" -> "Daily max ${daily.num("uv_index_max", dayIdx)}"
         "humidity" -> "Dew point ${fmt(values.first())} range ${fmt(minV)}–${fmt(maxV)}"
         else -> "Range ${fmt(minV)} to ${fmt(maxV)}"
@@ -217,7 +239,7 @@ private fun MetricSection(
         values = values,
         minV = if (metric in listOf("humidity", "cloud", "chance")) 0.0 else minV - pad,
         maxV = if (metric in listOf("humidity", "cloud", "chance")) 100.0 else maxV + pad,
-        unit = def.unit.trim(),
+        unit = unit.trim(),
         labels = hours.map { hourly.str("time", it).takeLast(5) }
     )
 
@@ -247,8 +269,8 @@ private fun MetricSection(
             "$dayLabel, ${def.title.lowercase()} ranges from ${fmt(minV)} at $minHour to ${fmt(maxV)} at $maxHour, averaging ${fmt(avg)}." +
                 when (metric) {
                     "pressure" -> " Pressure is ${if (values.last() >= values.first()) "rising" else "falling"} through the day."
-                    "wind" -> " Gusts reach up to ${daily.num("wind_gusts_10m_max", dayIdx)} km/h."
-                    "visibility" -> if (minV >= 10) " Visibility stays clear all day." else " Visibility drops at its lowest around $minHour."
+                    "wind" -> " Gusts reach up to ${daily.num("wind_gusts_10m_max", dayIdx)}${unit}."
+                    "visibility" -> if (minV >= if (imp) 6.2 else 10.0) " Visibility stays clear all day." else " Visibility drops at its lowest around $minHour."
                     "uv" -> if (maxV < 3) " UV stays low for the rest of the day." else " UV peaks around $maxHour."
                     else -> ""
                 },

@@ -119,6 +119,7 @@ fun rainStartingInMinutes(p:Place):Int?{
 
 // ---------- Winter extras ----------
 @Composable fun WinterCard(h:JSONObject,c:JSONObject){
+ val imp=Units.imperial(androidx.compose.ui.platform.LocalContext.current)
  val times=h.optJSONArray("time"); val now=c.optString("time").take(13)
  val start=(0 until (times?.length()?:0)).firstOrNull{times!!.optString(it).take(13)==now}?:0
  var snow24=0.0; var freezeHours=0; var snowHours=0
@@ -128,8 +129,8 @@ fun rainStartingInMinutes(p:Place):Int?{
   if(code in listOf(56,57,66,67)) freezeHours++
   if(code in 71..77||code in 85..86) snowHours++
  }
- InfoTile("WINTER · NEXT 24 HOURS","Snow ${"%.1f".format(snow24)} cm"+if(freezeHours>0)" · ⚠ freezing rain" else "",defaultExpanded=true){
-  Text("Snowfall: ${"%.1f".format(snow24)} cm${if(snowHours>0)" over ~$snowHours h" else ""}",fontSize=18.sp)
+ InfoTile("WINTER · NEXT 24 HOURS","Snow ${Units.snowCm(snow24,imp)}"+if(freezeHours>0)" · ⚠ freezing rain" else "",defaultExpanded=true){
+  Text("Snowfall: ${Units.snowCm(snow24,imp)}${if(snowHours>0)" over ~$snowHours h" else ""}",fontSize=18.sp)
   Text(when{freezeHours>=3->"⚠ Freezing-rain risk: HIGH ($freezeHours h forecast) — icy roads likely"
             freezeHours>0->"⚠ Freezing-rain risk: possible ($freezeHours h forecast)"
             else->"Freezing-rain risk: none forecast"},fontSize=16.sp,
@@ -194,7 +195,7 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
  fun planWith(s:Place,d:Place){
   busy=true; result="Planning route…"
   Thread{
-   val txt=runCatching{ planRoute(s,d,hours.roundToInt(),speed.toDouble(),startEpochSec()) }.getOrElse{"Route failed: ${it.message}. Check connection and try again."}
+   val txt=runCatching{ planRoute(s,d,hours.roundToInt(),speed.toDouble(),startEpochSec(),imperial) }.getOrElse{"Route failed: ${it.message}. Check connection and try again."}
    android.os.Handler(android.os.Looper.getMainLooper()).post{ result=txt; busy=false }
   }.start()
  }
@@ -210,7 +211,7 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
    OutlinedTextField(destQ,{destQ=it;dest=null},label={Text("Destination city")},singleLine=true,modifier=Modifier.fillMaxWidth())
    for(p in destRes.take(4)) TextButton(onClick={dest=p;destQ=p.name;destRes=emptyList()}){Text(p.name,color=Color.White)}
    Spacer(Modifier.height(8.dp))
-   Text("Driving today: ${hours.roundToInt()} hours (~${(hours*speed).roundToInt()} km)",color=Color.White,fontSize=16.sp)
+   Text("Driving today: ${hours.roundToInt()} hours (~${Units.distKm((hours*speed).toDouble(),imperial)})",color=Color.White,fontSize=16.sp)
    Slider(hours,{hours=it},valueRange=1f..14f,steps=12)
    Text("Average speed: ${if(imperial) "${(speed*0.621371).roundToInt()} mph" else "${speed.roundToInt()} km/h"}",color=Color.White,fontSize=16.sp)
    Slider(speed,{speed=it;prefs.edit().putFloat("route_speed_kmh",it).apply()},valueRange=60f..110f,steps=9)
@@ -251,7 +252,7 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
     busy=true; result="Planning route…"
     // IO work; state updated on main via withContext in a fresh scope.
     Thread{
-     val txt=runCatching{ planRoute(s,d,hours.roundToInt(),speed.toDouble(),startEpochSec()) }.getOrElse{"Route failed: ${it.message}. Check connection and try again."}
+     val txt=runCatching{ planRoute(s,d,hours.roundToInt(),speed.toDouble(),startEpochSec(),imperial) }.getOrElse{"Route failed: ${it.message}. Check connection and try again."}
      android.os.Handler(android.os.Looper.getMainLooper()).post{ result=txt; busy=false }
     }.start()
    },enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(busy)"Planning…" else "Plan route & tonight's stop")}
@@ -261,7 +262,7 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
  }
 }
 
-private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,startSec:Long):String{
+private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,startSec:Long,imperial:Boolean=false):String{
  val route=Data.get("https://router.project-osrm.org/route/v1/driving/${start.lon},${start.lat};${dest.lon},${dest.lat}?overview=full&geometries=geojson")
  val r0=route.optJSONArray("routes")?.optJSONObject(0) ?: throw Exception("no route found")
  val totalKm=r0.optDouble("distance")/1000.0
@@ -290,7 +291,7 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
  val fc=Data.getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&hourly=temperature_2m,precipitation,snowfall,wind_gusts_10m,weather_code&forecast_days=3&timeformat=unixtime&timezone=auto")
  val nowSec=startSec
  val sb=StringBuilder()
- sb.appendLine("${start.name.substringBefore(",")} → ${dest.name.substringBefore(",")}: ${totalKm.roundToInt()} km, ~${"%.1f".format(totalKm/speedKmh)} h driving at ${speedKmh.roundToInt()} km/h average")
+ sb.appendLine("${start.name.substringBefore(",")} → ${dest.name.substringBefore(",")}: ${Units.distKm(totalKm,imperial)}, ~${"%.1f".format(totalKm/speedKmh)} h driving at ${Units.speedKmh(speedKmh,imperial)} average")
  sb.appendLine("Depart ${java.text.SimpleDateFormat("EEE h:mm a",java.util.Locale.ENGLISH).format(java.util.Date(startSec*1000))} · Sleep-stop ETA ${java.text.SimpleDateFormat("EEE h:mm a",java.util.Locale.ENGLISH).format(java.util.Date((startSec+(sleepKm/speedKmh*3600).toLong())*1000))}")
  sb.appendLine()
  sampleKms.forEachIndexed{idx,km->
@@ -306,12 +307,12 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
   val code=h.optJSONArray("weather_code")?.optInt(ti,-1)?:-1
   val whenStr=java.text.SimpleDateFormat("EEE h:mm a",java.util.Locale.ENGLISH).format(java.util.Date(arrive*1000))
   val flags=mutableListOf<String>()
-  if(gust>=60) flags+="⚠ gusts ${gust.roundToInt()} km/h — high-profile vehicle caution"
+  if(gust>=60) flags+="⚠ gusts ${Units.speedKmh(gust,imperial)} — high-profile vehicle caution"
   if(code in listOf(56,57,66,67)) flags+="⚠ freezing rain"
-  if(snow>0.2) flags+="❄ snow ${"%.1f".format(snow)} cm/h"
+  if(snow>0.2) flags+="❄ snow ${Units.snowCm(snow,imperial)}/h"
   if(precip>2.5) flags+="🌧 heavy rain"
-  val tag=when{km==sleepKm->"🛏 SLEEP STOP";km==0.0->"Start";km==totalKm->"Destination";else->"${km.roundToInt()} km"}
-  sb.appendLine("$tag · $whenStr · ${temp.roundToInt()}° ${Data.condition(code)} · gust ${gust.roundToInt()} km/h${if(flags.isEmpty())"" else "\n   "+flags.joinToString(" · ")}")
+  val tag=when{km==sleepKm->"🛏 SLEEP STOP";km==0.0->"Start";km==totalKm->"Destination";else->Units.distKm(km,imperial)}
+  sb.appendLine("$tag · $whenStr · ${Units.tempC(temp,imperial)} ${Data.condition(code)} · gust ${Units.speedKmh(gust,imperial)}${if(flags.isEmpty())"" else "\n   "+flags.joinToString(" · ")}")
  }
  // Tonight at the sleep stop.
  val sleepIdx=sampleKms.indexOf(sleepKm)
@@ -330,12 +331,12 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
    maxGust=max(maxGust,h.optJSONArray("wind_gusts_10m")?.optDouble(i,0.0)?:0.0)
   }
   sb.appendLine()
-  sb.appendLine("🛏 Tonight near ${city.ifBlank{"your stop point"}} (~${sleepKm.roundToInt()} km in): low ${minT.roundToInt()}°, rain ${"%.1f".format(precipSum)} mm, snow ${"%.1f".format(snowSum)} cm, gusts to ${maxGust.roundToInt()} km/h overnight.")
+  sb.appendLine("🛏 Tonight near ${city.ifBlank{"your stop point"}} (~${Units.distKm(sleepKm,imperial)} in): low ${Units.tempC(minT,imperial)}, rain ${Units.precipMm(precipSum,imperial)}, snow ${Units.snowCm(snowSum,imperial)}, gusts to ${Units.speedKmh(maxGust,imperial)} overnight.")
   if(maxGust>=60) sb.appendLine("⚠ Strong gusts overnight — park nose into the wind if you can.")
  }
  // Severe alerts along the route (sampled points, EC + NWS).
  runCatching{
-  val alertPts=sampleKms.filterIndexed{i,_->i%2==0}.take(6).map{km->val pt=pointAt(km);Place("${km.roundToInt()} km",pt.first,pt.second)}
+  val alertPts=sampleKms.filterIndexed{i,_->i%2==0}.take(6).map{km->val pt=pointAt(km);Place(Units.distKm(km,imperial),pt.first,pt.second)}
   val routeAlerts=Alerts.fetchFor(alertPts)
   sb.appendLine()
   if(routeAlerts.isEmpty()) sb.appendLine("Alerts along route: none active at sampled points (Environment Canada / NWS).")
@@ -345,6 +346,6 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
   }
  }
  sb.appendLine()
- sb.appendLine("Estimate at ${speedKmh.roundToInt()} km/h average from your chosen start time · Routing: OSRM/OpenStreetMap · Weather: Open-Meteo")
+ sb.appendLine("Estimate at ${Units.speedKmh(speedKmh,imperial)} average from your chosen start time · Routing: OSRM/OpenStreetMap · Weather: Open-Meteo")
  return sb.toString()
 }

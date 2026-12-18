@@ -108,7 +108,8 @@ open class WeatherWidget : AppWidgetProvider() {
                 }
                 "driving" -> {
                     val alerts = prefs.getStringSet("notified_ids_v2", emptySet())!!.size
-                    extra = "Wind ${current?.optDouble("wind_speed_10m")?.roundToInt() ?: "—"} km/h · gusts ${current?.optDouble("wind_gusts_10m")?.roundToInt() ?: "—"} km/h\nTap for driving mode, cameras & alerts"
+                    val su = if (prefs.getBoolean("imperial", false)) "mph" else "km/h"
+                    extra = "Wind ${current?.optDouble("wind_speed_10m")?.roundToInt() ?: "—"} $su · gusts ${current?.optDouble("wind_gusts_10m")?.roundToInt() ?: "—"} $su\nTap for driving mode, cameras & alerts"
                 }
                 "compact" -> extra = ""
                 "radar" -> extra = "Live precipitation radar — tap to open map"
@@ -189,7 +190,7 @@ class CompactWidget : WeatherWidget() { override val mode = "compact" }
 class WeatherWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
     override fun doWork(): Result = try {
         val place = Data.place(applicationContext)
-        val data = Data.forecast(place)
+        val data = Data.forecast(place, Units.imperial(applicationContext))
         if (place == Data.place(applicationContext)) {
             Data.prefs(applicationContext).edit().putString("cache", data.toString())
                 .putString("cache_${place.lat},${place.lon}", data.toString()).apply()

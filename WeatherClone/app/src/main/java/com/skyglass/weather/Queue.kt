@@ -78,7 +78,7 @@ fun SettingsDialog(
                     Text(if (imperial) "°F · mph" else "°C · km/h", Modifier.weight(1f), fontSize = 18.sp)
                     Switch(checked = imperial, onCheckedChange = { onUnits() })
                 }
-                Text("Switch on for Fahrenheit and mph", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                Text("Switch on for Fahrenheit, mph, inches and miles", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
             }
             Glass("ALERTS") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -150,7 +150,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.19.6", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.19.7", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -204,7 +204,7 @@ fun DrivingBar(placeName: String, temp: Int?, cond: String, wind: Int?, speedUni
                 if (wind != null) append("  ·  wind $wind $speedUnit")
                 if (alertCount > 0) append("  ·  ⚠ $alertCount alert${if (alertCount > 1) "s" else ""}")
             },
-            Modifier.weight(1f), color = wx.fg, fontSize = 14.sp, maxLines = 1
+            Modifier.weight(1f), color = wx.fg, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
         Text("Driving ›", color = wx.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
@@ -395,7 +395,7 @@ fun QueueCards(
             if (parts.isNotEmpty()) pollenNote = "Pollen: " + parts.joinToString(" · ")
         }
     }
-    InfoTile("INSIGHTS", (precipNote ?: "Feels ${feels.roundToInt()}° · visibility ${if(visKm.isNaN())"—" else visKm.roundToInt().toString()+" km"}")) {
+    InfoTile("INSIGHTS", (precipNote ?: "Feels ${feels.roundToInt()}° · visibility ${if(visKm.isNaN())"—" else Units.visKm(visKm,imperial)}")) {
         val lines = mutableListOf<String>()
         lines += when {
             feelsDiff <= -2 -> "Feels ${-feelsDiff}° colder than the thermometer — wind is stripping heat."
@@ -409,10 +409,10 @@ fun QueueCards(
         }
         precipNote?.let { lines += it + "." }
         if (!visKm.isNaN()) lines += when {
-            visKm < 0.2 -> "⚠ Dense fog — visibility under 200 m. Slow down, low beams."
-            visKm < 1.0 -> "⚠ Fog — visibility about ${"%.1f".format(visKm)} km."
-            visKm < 5.0 -> "Reduced visibility, about ${"%.1f".format(visKm)} km."
-            else -> "Visibility good, about ${visKm.roundToInt()} km."
+            visKm < 0.2 -> "⚠ Dense fog — visibility under ${if(imperial)"0.1 mi" else "200 m"}. Slow down, low beams."
+            visKm < 1.0 -> "⚠ Fog — visibility about ${Units.visKm(visKm,imperial)}."
+            visKm < 5.0 -> "Reduced visibility, about ${Units.visKm(visKm,imperial)}."
+            else -> "Visibility good, about ${Units.visKm(visKm,imperial)}."
         }
         if (gustKmh >= 60) lines += "⚠ Gusts ${gustNow.roundToInt()} $speedUnit — high-profile vehicle caution."
         else if (gustKmh >= 40) lines += "Gusts ${gustNow.roundToInt()} $speedUnit — noticeable push on a high-profile vehicle."
@@ -423,7 +423,7 @@ fun QueueCards(
             else -> " — low."
         }
         pollenNote?.let { lines += it }
-        if (pressTrend != null) lines += "Pressure ${pressNow.roundToInt()} hPa, " + when {
+        if (pressTrend != null) lines += "Pressure ${Units.pressureHpa(pressNow,imperial)}, " + when {
             pressTrend >= 2 -> "rising fast — clearing likely."
             pressTrend >= 0.7 -> "rising — improving."
             pressTrend <= -2 -> "falling fast — stormy change possible."
@@ -452,7 +452,7 @@ fun QueueCards(
             if (maxV <= 0.0) {
                 Text("No precipitation forecast in the next 24 hours.", fontSize = 16.sp)
             } else {
-                Text("Rain mm/h (blue) · Snow cm/h (dark/light) · peak ${"%.1f".format(maxV)}/h", fontSize = 13.sp, color = LocalWx.current.dim)
+                Text(if(imperial)"Rain in/h (blue) · Snow in/h (dark/light)" else "Rain mm/h (blue) · Snow cm/h (dark/light)", fontSize = 13.sp, color = LocalWx.current.dim)
                 Spacer(Modifier.height(8.dp))
                 val wx = LocalWx.current
                 Canvas(Modifier.fillMaxWidth().height(110.dp)) {
@@ -476,8 +476,8 @@ fun QueueCards(
                 }
                 val totalRain = precipVals.sum(); val totalSnow = snowVals.sum()
                 Text(
-                    "Totals: rain ${"%.1f".format(totalRain)} mm" +
-                        if (totalSnow > 0) " · snow ${"%.1f".format(totalSnow)} cm" else "",
+                    "Totals: rain ${Units.precipMm(totalRain,imperial)}" +
+                        if (totalSnow > 0) " · snow ${Units.snowCm(totalSnow,imperial)}" else "",
                     fontSize = 15.sp
                 )
             }
@@ -639,7 +639,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                 if (list == null) Text("Loading cameras around map centre…", color = Color.White, fontSize = 14.sp)
                 val sel = selected
                 if (sel != null) {
-                    Glass("${sel.source} · ${distKm(target.lat, target.lon, sel.lat, sel.lon).roundToInt()} KM AWAY") {
+                    Glass("${sel.source} · ${Units.distKm(distKm(target.lat, target.lon, sel.lat, sel.lon), Units.imperial(ctx)).uppercase()} AWAY") {
                         Text(sel.name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(8.dp))
                         CamImage(sel.imageUrl, refresh)
@@ -672,7 +672,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                 for (cam in sortedList.take(30)) {
                     val favEntry = "${cam.name}|${cam.lat}|${cam.lon}|${cam.imageUrl}|${cam.source}"
                     var isFav by remember(cam.imageUrl) { mutableStateOf(favs.any { it.split("|").getOrNull(3) == cam.imageUrl }) }
-                    Glass("${cam.source} · ${distKm(target.lat, target.lon, cam.lat, cam.lon).roundToInt()} KM AWAY") {
+                    Glass("${cam.source} · ${Units.distKm(distKm(target.lat, target.lon, cam.lat, cam.lon), Units.imperial(ctx)).uppercase()} AWAY") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(cam.name, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                             TextButton(onClick = {
@@ -718,7 +718,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.19.6 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.19.7 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -769,7 +769,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.6")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.7")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }

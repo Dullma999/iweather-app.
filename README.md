@@ -2,12 +2,17 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.19.6
+## Latest release — v3.19.7
 
-Tile defaults fixed: only Precipitation, Winter, Road Conditions and
-Winter Driving Index open by default. A one-time reset on upgrade collapses
-every other info tile that earlier builds had left saved expanded; after
-that, your own expand/collapse taps are remembered as before.
+Imperial units fully converted (tester feedback): with °F/mph on, snow and
+precipitation show in inches, distances and visibility in miles, pressure
+in inHg, waves/tides in feet — across cards, tiles, detail sheets, route
+planner, cameras, road conditions, compare/border/rest-stop cards,
+Explain my day, widgets and the map legend. Header buttons/pills no longer
+overlap at large font scales or narrow widths.
+
+Tile defaults (v3.19.6): only Precipitation, Winter, Road Conditions and
+Winter Driving Index open by default; a one-time reset collapses the rest.
 
 Masonry tile layout (v3.19.5): info tiles pack into whichever column is
 shorter, so tall tiles no longer leave empty gaps beside them, and all tile

@@ -25,7 +25,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boolean=false, temp:Int?=null, symbol:String="") {
-    var loadedFor by remember { mutableStateOf<Pair<Double,Double>?>(null) }
+    var loadedFor by remember { mutableStateOf<Triple<Double,Double,Boolean>?>(null) }
     AndroidView(
         factory={ ctx ->
             WebView(ctx).apply {
@@ -44,7 +44,7 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                 settings.loadWithOverviewMode=false
                 settings.textZoom=100
                 settings.allowFileAccess=true
-                settings.userAgentString="GlassSkyWeather/3.19.6 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString="GlassSkyWeather/3.19.7 (+https://github.com/Dullma999/iweather-app.)"
                 webViewClient=object : WebViewClient() {
                     override fun onPageFinished(view:WebView, url:String) {
                         view.evaluateJavascript("window.__skyglassResize&&window.__skyglassResize()",null)
@@ -70,10 +70,11 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
             }
         },
         update={ view ->
+            val imp=Units.imperial(view.context)
             val last=loadedFor
-            if(last==null || kotlin.math.abs(last.first-lat)>0.01 || kotlin.math.abs(last.second-lon)>0.01) {
-                loadedFor=lat to lon
-                view.loadUrl("file:///android_asset/radar.html?lat=$lat&lon=$lon&preview=${if(preview) 1 else 0}&temp=${temp?:""}&sym="+android.net.Uri.encode(symbol))
+            if(last==null || kotlin.math.abs(last.first-lat)>0.01 || kotlin.math.abs(last.second-lon)>0.01 || last.third!=imp) {
+                loadedFor=Triple(lat,lon,imp)
+                view.loadUrl("file:///android_asset/radar.html?lat=$lat&lon=$lon&preview=${if(preview) 1 else 0}&imp=${if(imp) 1 else 0}&temp=${temp?:""}&sym="+android.net.Uri.encode(symbol))
             }
         },
         modifier=modifier

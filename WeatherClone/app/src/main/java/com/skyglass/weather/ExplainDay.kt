@@ -47,8 +47,8 @@ private fun daySummary(
     if (d != null) {
         sb.append("Today: high ${d.num("temperature_2m_max", todayIdx)}$deg, low ${d.num("temperature_2m_min", todayIdx)}$deg, ")
         sb.append("${Data.condition(d.num("weather_code", todayIdx))}, ")
-        sb.append("precipitation ${d.optJSONArray("precipitation_sum")?.optDouble(todayIdx, 0.0) ?: 0.0} mm, ")
-        sb.append("snow ${d.optJSONArray("snowfall_sum")?.optDouble(todayIdx, 0.0) ?: 0.0} cm, ")
+        sb.append("precipitation ${Units.precipMm(d.optJSONArray("precipitation_sum")?.optDouble(todayIdx, 0.0) ?: 0.0, imperial)}, ")
+        sb.append("snow ${Units.snowCm(d.optJSONArray("snowfall_sum")?.optDouble(todayIdx, 0.0) ?: 0.0, imperial)}, ")
         sb.append("precip chance ${d.num("precipitation_probability_max", todayIdx)}%, ")
         sb.append("max gusts ${d.num("wind_gusts_10m_max", todayIdx)} $speedUnit, ")
         sb.append("sunrise ${d.optJSONArray("sunrise")?.optString(todayIdx)?.takeLast(5)}, ")
@@ -63,8 +63,8 @@ private fun daySummary(
         sb.append("Next hours: ")
         for (i in start until min(start + 12, times?.length() ?: 0) step 3) {
             sb.append("${times?.optString(i)?.takeLast(5)} ${hv2(h, "temperature_2m", i).roundToInt()}$deg ")
-            sb.append("${Data.condition(h.num("weather_code", i))} precip ${hv2(h, "precipitation", i)}mm ")
-            sb.append("snow ${hv2(h, "snowfall", i)}cm gusts ${hv2(h, "wind_gusts_10m", i).roundToInt()} $speedUnit; ")
+            sb.append("${Data.condition(h.num("weather_code", i))} precip ${Units.precipMm(hv2(h, "precipitation", i), imperial)} ")
+            sb.append("snow ${Units.snowCm(hv2(h, "snowfall", i), imperial)} gusts ${hv2(h, "wind_gusts_10m", i).roundToInt()} $speedUnit; ")
         }
         // Freezing rain / visibility flags from real hourly values.
         var freeze = 0; var minVis = Double.MAX_VALUE
@@ -73,7 +73,7 @@ private fun daySummary(
             val v = hv2(h, "visibility", i); if (!v.isNaN() && v < minVis) minVis = v
         }
         if (freeze > 0) sb.append("Freezing rain forecast in $freeze of the next 24 hours. ")
-        if (minVis != Double.MAX_VALUE) sb.append("Lowest visibility next 24h: ${(minVis / 1000).roundToInt()} km. ")
+        if (minVis != Double.MAX_VALUE) sb.append("Lowest visibility next 24h: ${Units.visKm(minVis / 1000, imperial)}. ")
     }
     if (rainSoon != null) sb.append("Rain starting in about $rainSoon minutes. ")
     if (alerts.isNotEmpty()) sb.append("Active alerts: " + alerts.joinToString("; ") { "${it.title} (${it.area}, ${it.source})" } + ". ")
@@ -110,7 +110,7 @@ private fun roadLines(ctx: android.content.Context, place: Place): List<String> 
             if (dist > 150) continue
             val road = e.optString("RoadwayName").ifBlank { e.optString("roadwayName") }
             val type = e.optString("EventType").ifBlank { e.optString("eventType") }
-            out += dist to "${dist.roundToInt()} km $label ${listOf(road, type).filter { it.isNotBlank() }.joinToString(" ")}"
+            out += dist to "${Units.distKm(dist, Units.imperial(ctx))} $label ${listOf(road, type).filter { it.isNotBlank() }.joinToString(" ")}"
         }
     }
     runCatching { load("511on.ca", BuildConfig.ON511_KEY.ifBlank { prefs.getString("key_511on", "") ?: "" }, "Ontario 511") }
