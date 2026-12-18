@@ -1,0 +1,2 @@
+New in v3.16.3:
+- Trucker route & sleep-stop planner: start now or pick any start time, and choose your average speed (60-110 km/h). Arrival weather and sleep-stop ETA use your choices and are remembered.

@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -150,7 +151,23 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
  j.optString("city").ifBlank{j.optString("locality")}.ifBlank{j.optString("principalSubdivision")}
 }.getOrDefault("")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable fun RouteDialog(onDismiss:()->Unit){
+ val ctx=LocalContext.current; val prefs=remember{Data.prefs(ctx)}
+ val imperial=remember{prefs.getBoolean("imperial",false)}
+ var speed by remember{mutableFloatStateOf(prefs.getFloat("route_speed_kmh",90f))}
+ var startNow by remember{mutableStateOf(prefs.getBoolean("route_start_now",true))}
+ var startHour by remember{mutableIntStateOf(prefs.getInt("route_start_hour",8))}
+ var startMinute by remember{mutableIntStateOf(prefs.getInt("route_start_minute",0))}
+ var showTimePicker by remember{mutableStateOf(false)}
+ fun startEpochSec():Long{
+  if(startNow) return System.currentTimeMillis()/1000
+  val cal=java.util.Calendar.getInstance()
+  cal.set(java.util.Calendar.HOUR_OF_DAY,startHour); cal.set(java.util.Calendar.MINUTE,startMinute); cal.set(java.util.Calendar.SECOND,0)
+  if(cal.timeInMillis<=System.currentTimeMillis()) cal.add(java.util.Calendar.DAY_OF_YEAR,1)
+  return cal.timeInMillis/1000
+ }
+ fun fmtClock(epochSec:Long):String=java.text.SimpleDateFormat("EEE h:mm a",java.util.Locale.ENGLISH).format(java.util.Date(epochSec*1000))
  var startQ by remember{mutableStateOf("")}; var destQ by remember{mutableStateOf("")}
  var start by remember{mutableStateOf<Place?>(null)}; var dest by remember{mutableStateOf<Place?>(null)}
  var startRes by remember{mutableStateOf(emptyList<Place>())}; var destRes by remember{mutableStateOf(emptyList<Place>())}
@@ -161,22 +178,34 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
  Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
   Column(Modifier.fillMaxSize().background(Color(0xFF141B33)).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)){
    Row(Modifier.fillMaxWidth()){Text("🚛 Route & sleep-stop planner",Modifier.weight(1f),color=Color.White,fontSize=20.sp);TextButton(onClick=onDismiss){Text("Done")}}
-   Text("Weather along your highway route and where you'll likely reach to sleep tonight. Estimate at ~90 km/h average.",color=Color.White.copy(alpha=.75f),fontSize=13.sp)
+   Text("Weather along your highway route and where you'll likely reach to sleep. Pick your start time and average speed — estimates use those.",color=Color.White.copy(alpha=.75f),fontSize=13.sp)
    Spacer(Modifier.height(12.dp))
    OutlinedTextField(startQ,{startQ=it;start=null},label={Text("Start city")},singleLine=true,modifier=Modifier.fillMaxWidth())
    for(p in startRes.take(4)) TextButton(onClick={start=p;startQ=p.name;startRes=emptyList()}){Text(p.name,color=Color.White)}
    OutlinedTextField(destQ,{destQ=it;dest=null},label={Text("Destination city")},singleLine=true,modifier=Modifier.fillMaxWidth())
    for(p in destRes.take(4)) TextButton(onClick={dest=p;destQ=p.name;destRes=emptyList()}){Text(p.name,color=Color.White)}
    Spacer(Modifier.height(8.dp))
-   Text("Driving today: ${hours.roundToInt()} hours (~${(hours*90).roundToInt()} km)",color=Color.White,fontSize=16.sp)
+   Text("Driving today: ${hours.roundToInt()} hours (~${(hours*speed).roundToInt()} km)",color=Color.White,fontSize=16.sp)
    Slider(hours,{hours=it},valueRange=1f..14f,steps=12)
+   Text("Average speed: ${if(imperial) "${(speed*0.621371).roundToInt()} mph" else "${speed.roundToInt()} km/h"}",color=Color.White,fontSize=16.sp)
+   Slider(speed,{speed=it;prefs.edit().putFloat("route_speed_kmh",it).apply()},valueRange=60f..110f,steps=9)
+   Text("Start time",color=Color.White,fontSize=16.sp)
+   Row{
+    FilterChip(selected=startNow,onClick={startNow=true;prefs.edit().putBoolean("route_start_now",true).apply()},label={Text("Start now")})
+    Spacer(Modifier.width(8.dp))
+    FilterChip(selected=!startNow,onClick={showTimePicker=true},label={Text(if(startNow)"Choose time…" else "🕐 ${fmtClock(startEpochSec())}")})
+   }
+   if(showTimePicker){
+    val tpState=rememberTimePickerState(initialHour=startHour,initialMinute=startMinute,is24Hour=false)
+    AlertDialog(onDismissRequest={showTimePicker=false},title={Text("Driving start time")},text={TimePicker(state=tpState)},confirmButton={TextButton(onClick={startHour=tpState.hour;startMinute=tpState.minute;startNow=false;prefs.edit().putBoolean("route_start_now",false).putInt("route_start_hour",startHour).putInt("route_start_minute",startMinute).apply();showTimePicker=false}){Text("Set start time")}},dismissButton={TextButton(onClick={showTimePicker=false}){Text("Cancel")}})
+   }
    Button(onClick={
     val s=start; val d=dest
     if(s==null||d==null){result="Pick a start and destination from the search results first.";return@Button}
     busy=true; result="Planning route…"
     // IO work; state updated on main via withContext in a fresh scope.
     Thread{
-     val txt=runCatching{ planRoute(s,d,hours.roundToInt()) }.getOrElse{"Route failed: ${it.message}. Check connection and try again."}
+     val txt=runCatching{ planRoute(s,d,hours.roundToInt(),speed.toDouble(),startEpochSec()) }.getOrElse{"Route failed: ${it.message}. Check connection and try again."}
      android.os.Handler(android.os.Looper.getMainLooper()).post{ result=txt; busy=false }
     }.start()
    },enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(busy)"Planning…" else "Plan route & tonight's stop")}
@@ -186,7 +215,7 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
  }
 }
 
-private fun planRoute(start:Place,dest:Place,driveHours:Int):String{
+private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,startSec:Long):String{
  val route=Data.get("https://router.project-osrm.org/route/v1/driving/${start.lon},${start.lat};${dest.lon},${dest.lat}?overview=full&geometries=geojson")
  val r0=route.optJSONArray("routes")?.optJSONObject(0) ?: throw Exception("no route found")
  val totalKm=r0.optDouble("distance")/1000.0
@@ -205,7 +234,7 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int):String{
   val idx=pts.indexOfFirst{it.third>=t}.let{if(it<0)pts.lastIndex else it}
   return pts[idx].first to pts[idx].second
  }
- val sleepKm=min(driveHours*90.0,totalKm)
+ val sleepKm=min(driveHours*speedKmh,totalKm)
  val sampleKms=(mutableListOf(0.0).apply{
   var k=100.0; while(k<totalKm){add(k);k+=100.0}
   add(sleepKm); add(totalKm)
@@ -213,15 +242,16 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int):String{
  val lats=sampleKms.joinToString(","){pointAt(it).first.toString()}
  val lons=sampleKms.joinToString(","){pointAt(it).second.toString()}
  val fc=Data.getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&hourly=temperature_2m,precipitation,snowfall,wind_gusts_10m,weather_code&forecast_days=3&timeformat=unixtime&timezone=auto")
- val nowSec=System.currentTimeMillis()/1000
+ val nowSec=startSec
  val sb=StringBuilder()
- sb.appendLine("${start.name.substringBefore(",")} → ${dest.name.substringBefore(",")}: ${totalKm.roundToInt()} km, ~${"%.1f".format(totalKm/90.0)} h driving")
+ sb.appendLine("${start.name.substringBefore(",")} → ${dest.name.substringBefore(",")}: ${totalKm.roundToInt()} km, ~${"%.1f".format(totalKm/speedKmh)} h driving at ${speedKmh.roundToInt()} km/h average")
+ sb.appendLine("Depart ${java.text.SimpleDateFormat("EEE h:mm a",java.util.Locale.ENGLISH).format(java.util.Date(startSec*1000))} · Sleep-stop ETA ${java.text.SimpleDateFormat("EEE h:mm a",java.util.Locale.ENGLISH).format(java.util.Date((startSec+(sleepKm/speedKmh*3600).toLong())*1000))}")
  sb.appendLine()
  sampleKms.forEachIndexed{idx,km->
   val loc=fc.optJSONObject(idx)?:return@forEachIndexed
   val h=loc.optJSONObject("hourly")?:return@forEachIndexed
   val times=h.optJSONArray("time")?:return@forEachIndexed
-  val arrive=nowSec+(km/90.0*3600).toLong()
+  val arrive=nowSec+(km/speedKmh*3600).toLong()
   var ti=0; for(i in 0 until times.length()) if(times.optLong(i)<=arrive) ti=i
   val temp=h.optJSONArray("temperature_2m")?.optDouble(ti,0.0)?:0.0
   val precip=h.optJSONArray("precipitation")?.optDouble(ti,0.0)?:0.0
@@ -244,7 +274,7 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int):String{
  val loc=fc.optJSONObject(sleepIdx); val h=loc?.optJSONObject("hourly")
  if(h!=null){
   val times=h.optJSONArray("time")
-  val arrive=nowSec+(sleepKm/90.0*3600).toLong()
+  val arrive=nowSec+(sleepKm/speedKmh*3600).toLong()
   var ti=0; for(i in 0 until (times?.length()?:0)) if(times!!.optLong(i)<=arrive) ti=i
   var minT=Double.MAX_VALUE; var precipSum=0.0; var snowSum=0.0; var maxGust=0.0
   for(i in ti until min(ti+10,times?.length()?:0)){
@@ -258,6 +288,6 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int):String{
   if(maxGust>=60) sb.appendLine("⚠ Strong gusts overnight — park nose into the wind if you can.")
  }
  sb.appendLine()
- sb.appendLine("Estimate at ~90 km/h average · Routing: OSRM/OpenStreetMap · Weather: Open-Meteo")
+ sb.appendLine("Estimate at ${speedKmh.roundToInt()} km/h average from your chosen start time · Routing: OSRM/OpenStreetMap · Weather: Open-Meteo")
  return sb.toString()
 }
