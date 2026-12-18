@@ -1,3 +1,3 @@
 New in v3.15.0:
-- Fresh installs now ask for location and show your own city by default instead of Brantford. If permission is denied, a banner offers to enable it.
+- Fresh installs now ask for location and show your own city by default instead of the Brampton fallback. If permission is denied, a banner offers to enable it.
 - Includes v3.14.0: city name for current location and Rain/Satellite/Clouds map layers.

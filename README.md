@@ -2,11 +2,11 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.15.0
+## Latest release — v3.15.1
 
 - Current location now shows the actual city name (reverse geocoded)
 - Fresh installs ask for location first and default to your own city
-  instead of Brantford; existing saved places are unchanged
+  instead of the Brampton fallback; existing saved places are unchanged
 - Map layer selector: Rain radar, Satellite (infrared) and Clouds
   (NASA MODIS true colour), each with the timeline where available
 

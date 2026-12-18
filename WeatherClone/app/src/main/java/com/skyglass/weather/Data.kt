@@ -12,7 +12,7 @@ object Data {
  fun airQuality(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi&past_days=1&forecast_days=10&timezone=auto")
  fun search(q:String):List<Place> { val a=get("https://geocoding-api.open-meteo.com/v1/search?name=${URLEncoder.encode(q,"UTF-8")}&count=10&language=en").optJSONArray("results") ?: return emptyList(); return (0 until a.length()).map { val x=a.getJSONObject(it); Place(listOf(x.optString("name"),x.optString("admin1"),x.optString("country")).filter { it.isNotBlank() }.distinct().joinToString(", "),x.getDouble("latitude"),x.getDouble("longitude")) } }
  fun prefs(c:Context)=c.getSharedPreferences("weather",0)
- fun place(c:Context):Place { val p=prefs(c); return Place(p.getString("name","Brantford")!!,p.getString("lat","43.1394")!!.toDouble(),p.getString("lon","-80.2644")!!.toDouble()) }
+ fun place(c:Context):Place { val p=prefs(c); return Place(p.getString("name","Brampton")!!,p.getString("lat","43.7315")!!.toDouble(),p.getString("lon","-79.7624")!!.toDouble()) }
  fun save(c:Context,p:Place){ prefs(c).edit().putString("name",p.name).putString("lat",p.lat.toString()).putString("lon",p.lon.toString()).remove("cache").apply() }
  fun condition(code:Int)=when(code){0->"Clear";1->"Mostly clear";2->"Partly cloudy";3->"Overcast";45,48->"Fog";in 51..57->"Drizzle";in 61..67,in 80..82->"Rain";in 71..77,85,86->"Snow";in 95..99->"Thunderstorms";else->"Unknown"}
  fun symbol(code:Int,day:Boolean=true)=when(code){0,1->if(day) "☀" else "☾";2->"⛅";3,45,48->"☁";in 71..77,85,86->"❄";in 95..99->"ϟ";else->"☂"}
