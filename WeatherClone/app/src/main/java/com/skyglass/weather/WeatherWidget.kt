@@ -56,7 +56,7 @@ open class WeatherWidget : AppWidgetProvider() {
             val place = Data.place(c)
             if (place.name == "My Location") {
                 val cached = prefs.getString("gps_city", "")?.split("|")
-                if (cached != null && cached.size == 3) return Place(cached[0], place.lat, place.lon)
+                if (cached != null && cached.size == 3 && cached[0].isNotBlank()) return Place("My Location (${cached[0]})", place.lat, place.lon)
             }
             return place
         }

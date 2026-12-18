@@ -108,7 +108,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.19.0", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.19.1", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -289,7 +289,7 @@ fun QueueCards(
         tempC in -2.0..1.0 && spread <= 1.5 -> 1
         else -> 0
     }
-    Glass("ROAD CONDITIONS · BLACK ICE") {
+    InfoTile("ROAD CONDITIONS · BLACK ICE", when(iceRisk){2->"⚠ Risk HIGH";1->"⚠ Risk possible";else->"Risk low"}) {
         Text(
             when (iceRisk) {
                 2 -> "⚠ Black ice risk: HIGH — near-freezing, moist air and recent precipitation. Bridges and shaded spots freeze first."
@@ -351,7 +351,7 @@ fun QueueCards(
             if (parts.isNotEmpty()) pollenNote = "Pollen: " + parts.joinToString(" · ")
         }
     }
-    Glass("INSIGHTS") {
+    InfoTile("INSIGHTS", (precipNote ?: "Feels ${feels.roundToInt()}° · visibility ${if(visKm.isNaN())"—" else visKm.roundToInt().toString()+" km"}")) {
         val lines = mutableListOf<String>()
         lines += when {
             feelsDiff <= -2 -> "Feels ${-feelsDiff}° colder than the thermometer — wind is stripping heat."
@@ -404,7 +404,7 @@ fun QueueCards(
         val precipVals = hours.map { hVal(h, "precipitation", it).let { v -> if (v.isNaN()) 0.0 else v } }
         val snowVals = hours.map { hVal(h, "snowfall", it).let { v -> if (v.isNaN()) 0.0 else v } }
         val maxV = max(precipVals.maxOrNull() ?: 0.0, snowVals.maxOrNull() ?: 0.0)
-        Glass("PRECIPITATION · NEXT 24 HOURS") {
+        InfoTile("PRECIPITATION · NEXT 24 HOURS", if(maxV<=0.0)"None forecast" else "Peak ${"%.1f".format(maxV)}/h · tap for graph") {
             if (maxV <= 0.0) {
                 Text("No precipitation forecast in the next 24 hours.", fontSize = 16.sp)
             } else {
@@ -450,7 +450,7 @@ fun QueueCards(
         fun fmt(m: Int) = "%d:%02d".format((m / 60) % 24, m % 60)
         val sr = mins(sunrise); val ss = mins(sunset)
         if (sr != null && ss != null) {
-            Glass("SUN · GOLDEN HOUR") {
+            InfoTile("SUN · GOLDEN HOUR", "Sunrise $sunrise · Sunset $sunset") {
                 Text("Sunrise $sunrise · Sunset $sunset", fontSize = 18.sp)
                 Text("Day length ${(ss - sr) / 60} h ${(ss - sr) % 60} min", fontSize = 15.sp, color = Color.White.copy(alpha = .85f))
                 Text(
@@ -674,7 +674,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.19.0 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.19.1 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -725,7 +725,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.0")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.1")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }

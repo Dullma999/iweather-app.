@@ -91,16 +91,18 @@ private fun hv(h: JSONObject, key: String, i: Int): Double =
     h.optJSONArray(key)?.optDouble(i, Double.NaN) ?: Double.NaN
 
 @Composable
-private fun AsyncLines(title: String, key: Any, load: () -> List<String>) {
+private fun AsyncLines(title: String, key: Any, summary: String = "Tap to view", load: () -> List<String>) {
+    InfoTile(title, summary) { AsyncLinesBody(key, load) }
+}
+@Composable
+private fun AsyncLinesBody(key: Any, load: () -> List<String>) {
     val lines by produceState<List<String>?>(null, key) {
         value = withContext(Dispatchers.IO) { runCatching { load() }.getOrDefault(listOf("Unavailable right now — check connection.")) }
     }
-    Glass(title) {
-        val l = lines
-        if (l == null) Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Loading…")
-        } else for (line in l) Text(line, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(vertical = 2.dp))
-    }
+    val l = lines
+    if (l == null) Row(verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Loading…")
+    } else for (line in l) Text(line, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(vertical = 2.dp))
 }
 
 // ---------- v3.19 cards ----------
@@ -136,7 +138,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         val best = next12[scores.indexOf(scores.max())]
         val worst = next12[scores.indexOf(scores.min())]
         val winter = 100 - scores.take(6).average().roundToInt()
-        Glass("WINTER DRIVING INDEX · DRIVING SCORE") {
+        InfoTile("WINTER DRIVING INDEX · DRIVING SCORE", "Risk "+when{winter>=55->"HIGH";winter>=30->"MODERATE";winter>=12->"LOW";else->"MINIMAL"}+" · score now ${scores.first()}/100") {
             Text("Winter driving risk (next 6 h): " + when {
                 winter >= 55 -> "HIGH"; winter >= 30 -> "MODERATE"; winter >= 12 -> "LOW"; else -> "MINIMAL"
             } + "  ·  score now ${scores.first()}/100", fontSize = 17.sp, fontWeight = FontWeight.Medium,
@@ -158,7 +160,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     if (d != null) {
         val sr = d.optJSONArray("sunrise")?.optString(todayIdx)?.takeLast(5) ?: ""
         val ss = d.optJSONArray("sunset")?.optString(todayIdx)?.takeLast(5) ?: ""
-        if (sr.isNotBlank() && ss.isNotBlank()) Glass("SUN GLARE") {
+        if (sr.isNotBlank() && ss.isNotBlank()) InfoTile("SUN GLARE", "Sunrise $sr · Sunset $ss") {
             Text("☀ Driving east near sunrise ($sr) or west near sunset ($ss): expect strong glare for about 45 min either side. Sunglasses + clean windshield.", fontSize = 15.sp, lineHeight = 22.sp)
         }
     }
@@ -167,7 +169,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     val capeVals = (idx until min(idx + 24, times?.length() ?: 0)).map { hv(h, "cape", it) }.filter { !it.isNaN() }
     if (capeVals.isNotEmpty()) {
         val capeMax = capeVals.max()
-        Glass("LIGHTNING RISK · NEXT 24 H") {
+        InfoTile("LIGHTNING RISK · NEXT 24 H", "CAPE max ${capeMax.roundToInt()} J/kg") {
             Text(when {
                 capeMax >= 2500 -> "⚠ High instability (CAPE ${capeMax.roundToInt()} J/kg) — strong thunderstorms possible."
                 capeMax >= 1000 -> "Moderate instability (CAPE ${capeMax.roundToInt()} J/kg) — thunderstorms possible."
@@ -179,7 +181,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
 
     // Wildfire smoke from PM2.5
     val pm25 = air?.optJSONObject("current")?.optDouble("pm2_5", Double.NaN)
-    if (pm25 != null && !pm25.isNaN()) Glass("WILDFIRE SMOKE · PM2.5") {
+    if (pm25 != null && !pm25.isNaN()) InfoTile("WILDFIRE SMOKE · PM2.5", "PM2.5 ${pm25.roundToInt()} µg/m³") {
         Text("PM2.5 ${pm25.roundToInt()} µg/m³ — " + when {
             pm25 >= 75 -> "⚠ heavy smoke likely; limit outdoor exertion, keep cab filter on recirculate."
             pm25 >= 35 -> "smoke/haze possible; sensitive people take care."
@@ -190,7 +192,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Road conditions (Ontario/NB 511 incidents & closures, same built-in keys)
-    AsyncLines("ROAD CONDITIONS · 511 INCIDENTS NEARBY", place.lat to place.lon) {
+    AsyncLines("ROAD CONDITIONS · 511 INCIDENTS NEARBY", place.lat to place.lon, "511 incidents & closures near you") {
         val out = mutableListOf<String>()
         val onKey = BuildConfig.ON511_KEY.ifBlank { prefs.getString("key_511on", "") ?: "" }
         val nbKey = BuildConfig.NB511_KEY.ifBlank { prefs.getString("key_511nb", "") ?: "" }
@@ -237,7 +239,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             ?.mapNotNull { val a = it.split("|"); if (a.size == 3) runCatching { Place(a[0], a[1].toDouble(), a[2].toDouble()) }.getOrNull() else null }
             ?: emptyList()).distinctBy { "${it.lat},${it.lon}" }
     }
-    if (savedCities.size >= 2) AsyncLines("COMPARE CITIES", savedCities.map { it.name }.joinToString()) {
+    if (savedCities.size >= 2) AsyncLines("COMPARE CITIES", savedCities.map { it.name }.joinToString(), "Saved cities side by side") {
         savedCities.take(6).map { p ->
             runCatching {
                 val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&forecast_days=1")
@@ -249,7 +251,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
 
     // Saved stops (rest / fuel) weather
     var stops by remember { mutableStateOf(prefs.getString("saved_stops", "")!!.split("\n").filter { it.isNotBlank() }) }
-    Glass("REST / FUEL STOPS") {
+    InfoTile("REST / FUEL STOPS", if(stops.isEmpty())"Save your regular stops" else "${stops.size} saved stop(s)") {
         if (stops.isEmpty()) Text("Save places you stop at to see tonight's weather there.", fontSize = 15.sp)
         for (entry in stops) {
             val a = entry.split("|")
@@ -263,7 +265,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             if (entry !in stops) { stops = stops + entry; prefs.edit().putString("saved_stops", stops.joinToString("\n")).apply() }
         }) { Text("☆ Save ${place.name.substringBefore(",")} as a stop") }
     }
-    if (stops.isNotEmpty()) AsyncLines("STOPS · TONIGHT", stops.joinToString()) {
+    if (stops.isNotEmpty()) AsyncLines("STOPS · TONIGHT", stops.joinToString(), "Tonight at your saved stops") {
         stops.take(6).mapNotNull { entry ->
             val a = entry.split("|"); if (a.size != 3) return@mapNotNull null
             runCatching {
@@ -275,7 +277,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Border crossings weather (preset real crossings)
-    AsyncLines("BORDER CROSSINGS", "border") {
+    AsyncLines("BORDER CROSSINGS", "border", "Weather at nearest crossings") {
         val crossings = listOf(
             Place("Windsor–Detroit (Ambassador)", 42.311, -83.074),
             Place("Sarnia–Port Huron (Blue Water)", 42.999, -82.427),
@@ -295,7 +297,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Historical day (Open-Meteo archive)
-    AsyncLines("ON THIS DAY LAST YEAR", place.lat to place.lon) {
+    AsyncLines("ON THIS DAY LAST YEAR", place.lat to place.lon, "Last year on this date") {
         val date = LocalDate.now().minusYears(1)
         val j = Data.get("https://archive-api.open-meteo.com/v1/archive?latitude=${place.lat}&longitude=${place.lon}&start_date=$date&end_date=$date&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,weather_code&timezone=auto")
         val dy = j.optJSONObject("daily")
@@ -303,7 +305,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Aurora (NOAA OVATION) + Kp
-    AsyncLines("AURORA FORECAST · NOAA", place.lat to place.lon) {
+    AsyncLines("AURORA FORECAST · NOAA", place.lat to place.lon, "Northern lights chance + Kp") {
         val kpArr = Data.getArray("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json")
         var kp = Double.NaN
         for (i in 0 until kpArr.length()) {
@@ -330,7 +332,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Earthquakes (USGS)
-    AsyncLines("EARTHQUAKES · USGS (7 DAYS, 800 KM)", place.lat to place.lon) {
+    AsyncLines("EARTHQUAKES · USGS (7 DAYS, 800 KM)", place.lat to place.lon, "M3+ quakes within 800 km") {
         val start = LocalDate.now().minusDays(7)
         val j = Data.get("https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=$start&latitude=${place.lat}&longitude=${place.lon}&maxradiuskm=800&minmagnitude=3&orderby=time&limit=5")
         val feats = j.optJSONArray("features")
@@ -342,7 +344,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Marine wind / waves (Open-Meteo marine; only where model has sea points)
-    AsyncLines("MARINE · WAVES & SEA WIND", place.lat to place.lon) {
+    AsyncLines("MARINE · WAVES & SEA WIND", place.lat to place.lon, "Waves at nearest sea point") {
         runCatching {
             val j = Data.get("https://marine-api.open-meteo.com/v1/marine?latitude=${place.lat}&longitude=${place.lon}&current=wave_height,wave_direction,wave_period&hourly=wave_height&forecast_days=2&timezone=auto")
             val cur = j.optJSONObject("current") ?: throw Exception("no marine data")
@@ -353,7 +355,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Tides (CHS IWLS Canada keyless; nearest station with hilo predictions)
-    AsyncLines("TIDES · NEAREST STATION (CHS)", place.lat to place.lon) {
+    AsyncLines("TIDES · NEAREST STATION (CHS)", place.lat to place.lon, "Next high/low tides") {
         runCatching {
             val stations = Data.getArray("https://api-iwls.dfo-mpo.gc.ca/api/v1/stations")
             var bestId = ""; var bestName = ""; var bestDist = 1e9
@@ -390,7 +392,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
 
     // Weather diary + voice readout
     var diary by remember { mutableStateOf(prefs.getString("weather_diary", "")!!.split("\n").filter { it.isNotBlank() }) }
-    Glass("WEATHER DIARY · VOICE") {
+    InfoTile("WEATHER DIARY · VOICE", if(diary.isEmpty())"Log stops · hear forecast" else diary.first()) {
         TextButton(onClick = {
             val entry = "${LocalDate.now()} ${place.name.substringBefore(",")}: ${c.optDouble("temperature_2m").roundToInt()}° ${Data.condition(c.optInt("weather_code"))}, wind ${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit"
             diary = (listOf(entry) + diary).take(30)
