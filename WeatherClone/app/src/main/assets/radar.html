@@ -5,28 +5,29 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="leaflet.css">
 <style>
-html,body{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-serif;overflow:hidden}
+html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box;background:#dfe8f2;font-family:sans-serif;overflow:hidden}
 #map{position:fixed;top:0;left:0;right:0;bottom:0;background:#dfe8f2}
 .leaflet-control-attribution{font-size:9px!important;background:rgba(20,39,76,.75)!important;color:#fff!important}
 .leaflet-control-attribution a{color:#cfe2ff!important}
-#status{position:fixed;left:10px;bottom:150px;z-index:2000;color:#fff;background:rgba(20,39,76,.85);border-radius:10px;padding:7px 11px;font-size:14px;pointer-events:none;max-width:85%}
-#srcbtn{position:fixed;top:10px;left:10px;z-index:2000;border:0;border-radius:12px;padding:12px 14px;color:#fff;background:rgba(24,58,102,.95);font-size:15px}
-#layerpick{position:fixed;top:10px;right:10px;z-index:2000;border:0;border-radius:12px;padding:13px 14px;color:#fff;background:rgba(24,58,102,.97);font-size:17px;font-weight:bold}
-#legend{position:fixed;left:10px;top:78px;z-index:2000;color:#fff;background:rgba(20,39,76,.88);border-radius:14px;padding:13px 15px;font-size:15px;display:none}
-#legend .ttl{font-weight:bold;margin-bottom:5px}
-#legend .row{display:flex;align-items:center;gap:9px;margin:5px 0}
-#legend .sw{width:26px;height:16px;border-radius:4px;display:inline-block}
-#bar{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:10px;right:10px;z-index:2000;display:none;flex-direction:column;gap:10px;background:rgba(16,34,66,.95);padding:15px 16px;border-radius:18px;color:#fff;font-size:16px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+#status{position:fixed;left:10px;bottom:210px;z-index:2000;color:#fff;background:rgba(20,39,76,.85);border-radius:10px;padding:9px 13px;font-size:16px;pointer-events:none;max-width:85%}
+#srcbtn{position:fixed;top:10px;left:10px;z-index:2000;border:0;border-radius:12px;padding:14px 16px;color:#fff;background:rgba(24,58,102,.95);font-size:17px;font-weight:bold}
+#layerpick{position:fixed;top:10px;right:10px;z-index:2000;border:0;border-radius:12px;padding:14px 18px;color:#fff;background:rgba(24,58,102,.97);font-size:20px;font-weight:bold}
+#legend{position:fixed;left:10px;top:86px;z-index:2000;color:#fff;background:rgba(20,39,76,.9);border-radius:14px;padding:15px 17px;font-size:17px;display:none}
+#legend .ttl{font-weight:bold;font-size:18px;margin-bottom:7px}
+#legend .row{display:flex;align-items:center;gap:10px;margin:7px 0}
+#legend .sw{width:22px;height:14px;min-width:22px;border-radius:4px;display:inline-block}
+#bar{position:fixed;bottom:calc(28px + env(safe-area-inset-bottom,0px));left:10px;right:10px;z-index:2000;display:none;flex-direction:column;gap:10px;background:rgba(16,34,66,.97);padding:16px;border-radius:18px;color:#fff;font-size:17px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
 #bar .top{display:flex;align-items:center;gap:8px}
-#bar .ttl{font-weight:bold;font-size:18px}
-#stamp{flex:1;text-align:center;font-size:16px;font-weight:bold}
-#play{border:0;border-radius:12px;padding:12px 20px;color:#fff;background:#426bb1;font-size:20px}
+#bar .ttl{font-weight:bold;font-size:20px}
+#stamp{flex:1;text-align:center;font-size:19px;font-weight:bold}
+#play{border:0;border-radius:12px;padding:12px 22px;color:#fff;background:#426bb1;font-size:26px}
 .tgl{display:flex;background:rgba(255,255,255,.15);border-radius:8px;overflow:hidden}
-.tgl button{border:0;padding:12px 18px;color:#cfe2ff;background:transparent;font-size:17px;font-weight:bold}
+.tgl button{border:0;padding:12px 20px;color:#cfe2ff;background:transparent;font-size:20px;font-weight:bold}
 .tgl button.on{background:#3e9be9;color:#fff;font-weight:bold}
-#bar input{width:100%;height:34px;accent-color:#3e9be9}
-#ticks{display:flex;justify-content:space-between;font-size:14px;color:#cfe2ff;font-weight:bold}
-.bubble{background:#fff;color:#123;border-radius:18px;padding:7px 14px;font-weight:bold;font-size:18px;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap}
+#bar input{width:100%;height:44px;accent-color:#3e9be9}
+#bar input::-webkit-slider-thumb{width:30px;height:30px}
+#ticks{display:flex;justify-content:space-between;font-size:16px;color:#cfe2ff;font-weight:bold}
+.bubble{background:#fff;color:#123;border-radius:20px;padding:9px 16px;font-weight:bold;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap}
 .glab{color:#fff;font-size:13px;font-weight:bold;text-shadow:0 1px 3px #000;text-align:center;pointer-events:none}
 </style>
 </head>
@@ -43,7 +44,7 @@ html,body{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-se
 <option value="clouds">☁ Clouds</option>
 </select>
 <div id="legend"></div>
-<div id="status">v3.16.3 · Loading…</div>
+<div id="status">v3.16.4 · Loading…</div>
 <div id="bar">
  <div class="top"><span class="ttl">Forecast</span><button id="play">▶</button><span id="stamp">—</span>
  <span class="tgl"><button id="m1">1h</button><button id="m12" class="on">12h</button></span></div>
@@ -52,7 +53,7 @@ html,body{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-se
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.16.3 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.16.4 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;

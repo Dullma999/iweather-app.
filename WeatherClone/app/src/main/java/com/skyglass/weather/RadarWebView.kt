@@ -36,12 +36,15 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                 // visible card, so the map centre, marker, attribution and
                 // status line all render below the clipped area and only the
                 // top-left Map button shows. Lay out at the real card size.
-                settings.useWideViewPort=false
+                // Full-screen: honour the viewport meta (width=device-width) so CSS
+                // px map to dp and UI text renders at real size. Without wide
+                // viewport the page lays out ~3x wider and scales down, making
+                // legend/bar text tiny. Preview card keeps the old behaviour.
+                settings.useWideViewPort=!preview
                 settings.loadWithOverviewMode=false
                 settings.textZoom=100
-                setInitialScale(100)
                 settings.allowFileAccess=true
-                settings.userAgentString="GlassSkyWeather/3.16.3 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString="GlassSkyWeather/3.16.4 (+https://github.com/Dullma999/iweather-app.)"
                 webViewClient=object : WebViewClient() {
                     override fun onPageFinished(view:WebView, url:String) {
                         view.evaluateJavascript("window.__skyglassResize&&window.__skyglassResize()",null)

@@ -2,11 +2,12 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.16.3
+## Latest release — v3.16.4
 
 - Trucker planner: choose start time (now or any time) and average
   speed (60–110 km/h); arrival weather, sleep-stop ETA and distance
   use your choices, remembered for next time
+- Map fix: forecast bar fully visible, much larger legend/layer/bar text
 - Animated rain, snow, clouds and fog on the main screen background
 - Bigger, clearer map controls: legend, layer picker and 1h/12h forecast bar
 - Moon/sun moved clear of the top buttons
