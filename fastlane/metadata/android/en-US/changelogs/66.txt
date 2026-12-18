@@ -1,1 +1,1 @@
-v3.20.7: realistic rain — many more short, thin, faint drops with depth layers and jitter, no bright white streaks; snow unchanged.
+v3.20.7: realistic rain (450 short thin faint drops, depth layers); snow/rain fall on sky behind opaque dark-navy cards, not inside boxes.

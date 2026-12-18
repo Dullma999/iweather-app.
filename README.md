@@ -6,7 +6,9 @@ A free and open-source Android weather app. The background matches the actual we
 
 Realistic rain: 450 short, thin, faint drops with depth layers and
 per-drop jitter (no bright white streaks), slant following real wind.
-Snow effect unchanged.
+Snow effect unchanged. Snow/rain particles fall on the sky behind
+the cards; cards are opaque dark navy so particles don't show through
+inside the boxes, like the reference.
 
 ## v3.20.6
 

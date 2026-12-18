@@ -56,13 +56,14 @@ val WxDark=WxTheme(false,Color.White,Color.White.copy(alpha=.78f),Color.White.co
 val LocalWx=compositionLocalOf{ WxDark }
 val LocalInGrid=compositionLocalOf{ false }
 fun wxThemeFor(code:Int,day:Boolean):WxTheme{
- val snow=code in 71..77||code in 85..86; val fog=code==45||code==48
- if(day&&(snow||fog)){
-  val ink=Color(0xFF12263F)
-  return WxTheme(true,ink,ink.copy(alpha=.80f),ink.copy(alpha=.66f),
-   Color.White.copy(alpha=.44f),ink.copy(alpha=.22f),ink.copy(alpha=.10f),
-   Color(0xFF0B5FA5),Color(0xFF8A5200),Color(0xFF146C2E),Color(0xFFB3261E))
- }
+ // Snow/rain/fog/thunder like the reference: particles fall on the sky
+ // BEHIND the cards, so cards are opaque dark navy and flakes/drops do
+ // not show through inside the boxes. White text on navy stays readable.
+ val precip=code in 51..67||code in 71..77||code in 80..86||code in 95..99||code==45||code==48
+ if(precip) return WxDark.copy(
+  card=Color(0xFF2C3A52).copy(alpha=.93f),
+  border=Color.White.copy(alpha=.10f),
+  chip=Color(0xFF2C3A52).copy(alpha=.85f))
  if(day) return WxDark.copy(card=Color.Black.copy(alpha=.20f),border=Color.White.copy(alpha=.20f))
  return WxDark
 }
@@ -440,7 +441,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    !day && code<=1 -> listOf(Color(0xFF03081C),Color(0xFF0B1838),Color(0xFF1C2E57))
    !day -> listOf(Color(0xFF0A1229),Color(0xFF1A2748),Color(0xFF2F3D63))
    fog -> listOf(Color(0xFF7C8896),Color(0xFF9AA6B2),Color(0xFFB8C1CA))
-   snow -> listOf(Color(0xFF54687F),Color(0xFF7E93A9),Color(0xFFA9BACB))
+   snow -> listOf(Color(0xFF3D4E63),Color(0xFF5A6E86),Color(0xFF7E93A9))
    rain -> listOf(Color(0xFF2A364E),Color(0xFF42536E),Color(0xFF5F728E))
    code==3 -> listOf(Color(0xFF31363F),Color(0xFF454D57),Color(0xFF5E6772))
    code==2 -> listOf(Color(0xFF33495F),Color(0xFF4E6A84),Color(0xFF6E8CA8))

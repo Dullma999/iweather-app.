@@ -190,7 +190,7 @@ fun DrivingBar(placeName: String, temp: Int?, cond: String, wind: Int?, speedUni
     val wx = LocalWx.current
     Row(
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .clip(RoundedCornerShape(14.dp)).background(if (wx.light) Color.White.copy(alpha = .48f) else Color.Black.copy(alpha = .35f))
+            .clip(RoundedCornerShape(14.dp)).background(if (wx.light) Color.White.copy(alpha = .48f) else Color(0xFF2C3A52).copy(alpha = .88f))
             .border(.5.dp, wx.border, RoundedCornerShape(14.dp))
             .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
