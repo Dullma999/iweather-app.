@@ -45,7 +45,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 <option value="clouds">☁ Clouds</option>
 </select>
 <div id="legend"></div>
-<div id="status">v3.19.7 · Loading…</div>
+<div id="status">v3.19.8 · Loading…</div>
 <div id="bar">
  <div class="top"><span class="ttl">Forecast</span><button id="play">▶</button><span id="stamp">—</span>
  <span class="tgl"><button id="m1">1h</button><button id="m12" class="on">12h</button></span></div>
@@ -54,7 +54,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.19.7 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.19.8 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;

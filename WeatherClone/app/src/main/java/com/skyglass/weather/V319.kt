@@ -45,7 +45,7 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
             val saved = prefs.getString("cities_ordered", null)?.split("\n")?.filter { it.isNotBlank() }
                 ?.mapNotNull { val a = it.split("|"); if (a.size == 3) runCatching { Place(a[0], a[1].toDouble(), a[2].toDouble()) }.getOrNull() else null }
                 ?: emptyList()
-            val places = (saved + Data.place(ctx)).distinctBy { "${it.lat},${it.lon}" }
+            val places = (listOf(Data.place(ctx)) + saved).map { Data.displayPlace(ctx, it) }.distinctBy { "${it.lat},${it.lon}" }
             Alerts.fetchFor(places).forEach {
                 if (Alerts.post(ctx, it.id, "⚠ " + it.title, it.area + " · " + it.source)) posted++
             }
@@ -174,9 +174,15 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         }
     }
 
-    // Road conditions (Ontario/NB 511 incidents & closures, same built-in keys)
-    AsyncLines("ROAD CONDITIONS · 511 INCIDENTS NEARBY", place.lat to place.lon, "511 incidents & closures near you", defaultExpanded = true) {
+    // Road conditions (Ontario/NB 511 incidents & closures, same built-in
+    // keys) — small tile by default (Prem's choice); summary shows the
+    // nearest incident/count from the last load, cached in prefs.
+    var roadSummary by remember(place.lat, place.lon) {
+        mutableStateOf(prefs.getString("road_summary", "511 incidents & closures near you") ?: "511 incidents & closures near you")
+    }
+    AsyncLines("ROAD CONDITIONS · 511 INCIDENTS NEARBY", place.lat to place.lon, roadSummary) {
         val out = mutableListOf<String>()
+        var incidentCount = 0; var nearestKm = Double.NaN
         val onKey = BuildConfig.ON511_KEY.ifBlank { prefs.getString("key_511on", "") ?: "" }
         val nbKey = BuildConfig.NB511_KEY.ifBlank { prefs.getString("key_511nb", "") ?: "" }
         fun load511(host: String, key: String, label: String) {
@@ -194,6 +200,8 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
                 val type = e.optString("EventType").ifBlank { e.optString("eventType") }
                 items += dist to "• ${Units.distKm(dist,imperial)} · $label ${listOf(road, type).filter { it.isNotBlank() }.joinToString(" · ")}${if (desc.isNotBlank()) " — " + desc.take(140) else ""}"
             }
+            incidentCount += items.size
+            items.minOfOrNull { it.first }?.let { if (nearestKm.isNaN() || it < nearestKm) nearestKm = it }
             out += items.sortedBy { it.first }.take(6).map { it.second }
         }
         runCatching { load511("511on.ca", onKey, "Ontario 511") }
@@ -210,6 +218,12 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             }
             if (bad.isNotEmpty()) { out += "Ontario road conditions (not bare/dry):"; out += bad.take(5) }
         }
+        roadSummary = when {
+            incidentCount > 0 -> "$incidentCount incident(s) within ${Units.distKm(150.0, imperial)} · nearest ${Units.distKm(nearestKm, imperial)}"
+            onKey.isBlank() && nbKey.isBlank() -> "511 incidents & closures near you"
+            else -> "No incidents within ${Units.distKm(150.0, imperial)}"
+        }
+        prefs.edit().putString("road_summary", roadSummary).apply()
         if (out.isEmpty()) out += if (onKey.isBlank() && nbKey.isBlank())
             "511 incident feed needs the built-in developer key (not in this build)."
         else "No reported incidents/closures within ${Units.distKm(150.0,imperial)} (Ontario/NB 511)."

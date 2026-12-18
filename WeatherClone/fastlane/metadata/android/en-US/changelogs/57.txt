@@ -1,0 +1,5 @@
+GlassSky Weather 3.19.8 — status bar fix
+• Top buttons and driving bar sit fully below the
+  status bar on all devices (no more overlap)
+• Alert banners show "My Location (City)"
+• Road Conditions is a small tile (tap to expand)

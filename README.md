@@ -2,7 +2,17 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.19.7
+## Latest release — v3.19.8
+
+Header/status-bar fix: the top circle buttons and driving bar now sit
+fully below the status bar on every device (status-bar inset is read at
+the screen root instead of inside the pager/pull-to-refresh, where it was
+consumed and read as zero). Alert banners/notifications now show
+"My Location (City)" instead of plain "My Location". Road Conditions is
+now a small tile too (nearest incident/count in its summary); only
+Precipitation, Winter and Winter Driving Index open by default.
+
+## v3.19.7
 
 Imperial units fully converted (tester feedback): with °F/mph on, snow and
 precipitation show in inches, distances and visibility in miles, pressure
