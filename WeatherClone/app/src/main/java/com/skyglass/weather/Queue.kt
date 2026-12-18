@@ -150,7 +150,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.20.2", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.20.3", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -200,12 +200,13 @@ fun DrivingBar(placeName: String, temp: Int?, cond: String, wind: Int?, speedUni
         Text(
             buildString {
                 append(placeName)
-                if (temp != null) append("  $temp° $cond")
-                if (wind != null) append("  ·  wind $wind $speedUnit")
-                if (alertCount > 0) append("  ·  ⚠ $alertCount alert${if (alertCount > 1) "s" else ""}")
+                if (temp != null) append("  $temp°")
+                if (placeName.length < 18 && cond.isNotEmpty()) append(" $cond")
+                if (alertCount > 0) append("  ·  ⚠ $alertCount")
             },
             Modifier.weight(1f), color = wx.fg, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
+        Spacer(Modifier.width(10.dp))
         Text("Driving ›", color = wx.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
@@ -718,7 +719,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.2 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.20.3 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -769,7 +770,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.2")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.3")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }

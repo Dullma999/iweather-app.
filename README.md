@@ -2,16 +2,12 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.2
+## Latest release — v3.20.3
 
-Full-screen edge-to-edge sky restored, with the top circle icons fixed
-properly: the header buttons and driving bar now live outside the
-pager/pull-to-refresh (which consumed the window insets), padded by
-max(status-bar, display-cutout) inset + 8dp read at the screen root —
-so they sit fully below the time/icons on Samsung cutout devices while
-the sky still fills the whole screen. Duplicate map/list icons flanking
-the city title removed — clean centered title, page dots only in the
-bottom bar.
+Page dots pinned to the very bottom as an overlay — the black toolbar
+bar that sat behind the city title is gone, title clean on the sky.
+Driving bar shows "My Location (city)" with shortened text so nothing
+truncates into "Driving ›".
 
 ## v3.20.0
 

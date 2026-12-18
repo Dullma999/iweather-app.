@@ -1,0 +1,3 @@
+GlassSky Weather 3.20.3
+• Page dots pinned to the very bottom — no black bar behind the city title
+• Driving bar shows "My Location (city)" without truncation
