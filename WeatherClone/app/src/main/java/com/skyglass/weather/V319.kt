@@ -91,8 +91,8 @@ private fun hv(h: JSONObject, key: String, i: Int): Double =
     h.optJSONArray(key)?.optDouble(i, Double.NaN) ?: Double.NaN
 
 @Composable
-private fun AsyncLines(title: String, key: Any, summary: String = "Tap to view", load: () -> List<String>) {
-    InfoTile(title, summary) { AsyncLinesBody(key, load) }
+private fun AsyncLines(title: String, key: Any, summary: String = "Tap to view", defaultExpanded: Boolean = false, load: () -> List<String>) {
+    InfoTile(title, summary, defaultExpanded) { AsyncLinesBody(key, load) }
 }
 @Composable
 private fun AsyncLinesBody(key: Any, load: () -> List<String>) {
@@ -138,7 +138,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         val best = next12[scores.indexOf(scores.max())]
         val worst = next12[scores.indexOf(scores.min())]
         val winter = 100 - scores.take(6).average().roundToInt()
-        InfoTile("WINTER DRIVING INDEX · DRIVING SCORE", "Risk "+when{winter>=55->"HIGH";winter>=30->"MODERATE";winter>=12->"LOW";else->"MINIMAL"}+" · score now ${scores.first()}/100") {
+        InfoTile("WINTER DRIVING INDEX · DRIVING SCORE", "Risk "+when{winter>=55->"HIGH";winter>=30->"MODERATE";winter>=12->"LOW";else->"MINIMAL"}+" · score now ${scores.first()}/100", defaultExpanded = true) {
             Text("Winter driving risk (next 6 h): " + when {
                 winter >= 55 -> "HIGH"; winter >= 30 -> "MODERATE"; winter >= 12 -> "LOW"; else -> "MINIMAL"
             } + "  ·  score now ${scores.first()}/100", fontSize = 17.sp, fontWeight = FontWeight.Medium,
@@ -192,7 +192,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Road conditions (Ontario/NB 511 incidents & closures, same built-in keys)
-    AsyncLines("ROAD CONDITIONS · 511 INCIDENTS NEARBY", place.lat to place.lon, "511 incidents & closures near you") {
+    AsyncLines("ROAD CONDITIONS · 511 INCIDENTS NEARBY", place.lat to place.lon, "511 incidents & closures near you", defaultExpanded = true) {
         val out = mutableListOf<String>()
         val onKey = BuildConfig.ON511_KEY.ifBlank { prefs.getString("key_511on", "") ?: "" }
         val nbKey = BuildConfig.NB511_KEY.ifBlank { prefs.getString("key_511nb", "") ?: "" }

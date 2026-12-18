@@ -2,7 +2,13 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.19.1
+## Latest release — v3.19.2
+
+Precipitation, Winter, Road Conditions and Winter Driving Index cards are
+open by default again (collapse is remembered). New one-tap "Explain my
+day" button: a free built-in explanation of the full day generated
+on-device from live forecast/alerts/road data — no key, nothing sent
+anywhere.
 
 Background alert notifications, responsive transparent widgets (hourly,
 10-day, radar, camera, driving, compact; per-widget city), road conditions
@@ -145,3 +151,4 @@ to BOTH the "Compile APK" and "Compile Play bundle" steps:
 secrets the app still builds; 511 cameras just stay off and keyless
 feeds keep working. The 511 camera list is cached on-device for
 30 minutes (shared limit: 10 calls/60 s per key).
+

@@ -112,7 +112,7 @@ fun rainStartingInMinutes(p:Place):Int?{
   if(code in listOf(56,57,66,67)) freezeHours++
   if(code in 71..77||code in 85..86) snowHours++
  }
- InfoTile("WINTER · NEXT 24 HOURS","Snow ${"%.1f".format(snow24)} cm"+if(freezeHours>0)" · ⚠ freezing rain" else ""){
+ InfoTile("WINTER · NEXT 24 HOURS","Snow ${"%.1f".format(snow24)} cm"+if(freezeHours>0)" · ⚠ freezing rain" else "",defaultExpanded=true){
   Text("Snowfall: ${"%.1f".format(snow24)} cm${if(snowHours>0)" over ~$snowHours h" else ""}",fontSize=18.sp)
   Text(when{freezeHours>=3->"⚠ Freezing-rain risk: HIGH ($freezeHours h forecast) — icy roads likely"
             freezeHours>0->"⚠ Freezing-rain risk: possible ($freezeHours h forecast)"

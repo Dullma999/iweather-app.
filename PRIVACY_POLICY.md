@@ -78,3 +78,10 @@ https://github.com/Dullma999/iweather-app./issues
 
 If this policy changes, the updated version will be published at this same
 address with a new "last updated" date.
+
+
+## "Explain my day"
+
+The "Explain my day" explanation is generated on your device from
+forecast, alert and road data already shown in the app. Nothing is
+sent to any AI service.
