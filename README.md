@@ -2,7 +2,13 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.6
+## Latest release — v3.20.7
+
+Realistic rain: 450 short, thin, faint drops with depth layers and
+per-drop jitter (no bright white streaks), slant following real wind.
+Snow effect unchanged.
+
+## v3.20.6
 
 Snow/rain effect like the reference: many soft blurred flakes of varying
 size and depth drifting slowly over a muted blue-grey sky (fine slanted
