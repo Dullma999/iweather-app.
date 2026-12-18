@@ -9,12 +9,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -269,12 +263,10 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  Column(Modifier.fillMaxWidth().padding(bottom=10.dp).background(wx.card,RoundedCornerShape(20.dp))
   .border(.5.dp,wx.border,RoundedCornerShape(20.dp)).clickable{onTap()}.padding(16.dp)){
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){
-   AnimatedContent(targetState=mode,modifier=Modifier.weight(1f),
-    transitionSpec={(slideInHorizontally(tween(340)){if(targetState>initialState)it/3 else -it/3}+fadeIn(tween(340)))
-     togetherWith (slideOutHorizontally(tween(240)){if(targetState>initialState)-it/3 else it/3}+fadeOut(tween(200)))},
-    label="hourlyTitle"){m->
-    Column{Text(titles[m].first,fontSize=17.sp,fontWeight=FontWeight.SemiBold,color=wx.fg,fontFamily=FontFamily.SansSerif)
-     Text(titles[m].second,fontSize=13.sp,color=wx.dim,fontFamily=FontFamily.SansSerif)}}
+   key(mode){val titleIn=remember{Animatable(0f)};LaunchedEffect(mode){titleIn.snapTo(0f);titleIn.animateTo(1f,tween(340,easing=FastOutSlowInEasing))}
+    Column(Modifier.weight(1f).graphicsLayer{alpha=titleIn.value;translationX=(1f-titleIn.value)*36f}){
+     Text(titles[mode].first,fontSize=17.sp,fontWeight=FontWeight.SemiBold,color=wx.fg,fontFamily=FontFamily.SansSerif)
+     Text(titles[mode].second,fontSize=13.sp,color=wx.dim,fontFamily=FontFamily.SansSerif)}}
    // Segmented pill with sliding highlight.
    val segW=44.dp
    val slideX by animateDpAsState(segW*mode,spring(dampingRatio=.82f,stiffness=420f),label="segSlide")
@@ -289,15 +281,12 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    }
   }
   Spacer(Modifier.height(12.dp))
-  AnimatedContent(targetState=mode,
-   transitionSpec={(slideInHorizontally(tween(380)){if(targetState>initialState)it/4 else -it/4}+fadeIn(tween(380)))
-    togetherWith (slideOutHorizontally(tween(260)){if(targetState>initialState)-it/4 else it/4}+fadeOut(tween(220)))},
-   label="hourlyBody"){m->
+  key(mode){val m=mode
    // Grow-in progress so bars / gust line animate on every switch.
-   var grow by remember(m){mutableFloatStateOf(0f)}
-   LaunchedEffect(m){grow=0f;animate(0f,1f,tween(650,easing=FastOutSlowInEasing)){v,_ -> grow=v}}
+   val growAnim=remember{Animatable(0f)}; val grow=growAnim.value
+   LaunchedEffect(m){growAnim.snapTo(0f);growAnim.animateTo(1f,tween(650,easing=FastOutSlowInEasing))}
    val colW=56.dp
-   Column(Modifier.horizontalScroll(rememberScrollState())){
+   Column(Modifier.horizontalScroll(rememberScrollState()).graphicsLayer{alpha=.25f+.75f*grow;translationX=(1f-grow)*48f}){
     Row{for(k in 0 until count){val i=start+k
      Box(Modifier.width(colW),contentAlignment=Alignment.Center){
       Text(if(k==0)"Now" else times!!.optString(i).takeLast(5),
@@ -379,8 +368,8 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   Text("${Units.precipMm(total,imperial)} expected in the next 60 minutes",
    fontSize=13.sp,color=wx.dim,fontFamily=FontFamily.SansSerif)
   Spacer(Modifier.height(12.dp))
-  var grow by remember(vals){mutableFloatStateOf(0f)}
-  LaunchedEffect(vals){grow=0f;animate(0f,1f,tween(700,easing=FastOutSlowInEasing)){v,_ -> grow=v}}
+  val growAnim=remember(vals){Animatable(0f)}; val grow=growAnim.value
+  LaunchedEffect(vals){growAnim.snapTo(0f);growAnim.animateTo(1f,tween(700,easing=FastOutSlowInEasing))}
   Canvas(Modifier.fillMaxWidth().height(64.dp)){
    val maxV=max(vals.maxOrNull()?:0.0,0.2)
    val bars=60; val bw=size.width/bars
