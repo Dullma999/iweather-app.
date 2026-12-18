@@ -1,0 +1,3 @@
+GlassSky Weather 3.19.9
+• Removed Border Crossings, Marine, Earthquakes, Weather Diary and Tides tiles
+• Header buttons sit fully below the status bar

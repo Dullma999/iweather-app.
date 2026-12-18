@@ -10,7 +10,7 @@ accounts, no ads, and no tracking or analytics of any kind.
 If you turn on alert notifications, the app checks Environment Canada /
 NWS alerts, rain-starting and your saved routes in the background about
 every two hours and posts a notification for new alerts. Saved cities,
-stops, routes, camera favourites and diary entries stay on your device.
+stops, routes and camera favourites stay on your device.
 
 ## What data the app uses
 
@@ -46,10 +46,7 @@ stops, routes, camera favourites and diary entries stay on your device.
     the developer key built into the app (or a key you paste, stored only
     on your device) — https://511on.ca · https://511.gnb.ca
   - NOAA Space Weather (aurora forecast) — https://www.swpc.noaa.gov
-  - USGS (earthquakes near the place you view) — https://www.usgs.gov
-  - Canadian Hydrographic Service IWLS (tide predictions) —
-    https://www.dfo-mpo.gc.ca
-  - Open-Meteo archive/marine models (historical day, waves)
+  - Open-Meteo archive model (historical day)
 
   These services receive the coordinates in the request and your IP address,
   as with any internet request. Their own privacy policies apply to that

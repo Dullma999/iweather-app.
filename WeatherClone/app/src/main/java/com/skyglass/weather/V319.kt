@@ -1,7 +1,6 @@
 package com.skyglass.weather
 
 import android.content.Context
-import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -309,26 +308,6 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         }
     }
 
-    // Border crossings weather (preset real crossings)
-    AsyncLines("BORDER CROSSINGS", "border", "Weather at nearest crossings") {
-        val crossings = listOf(
-            Place("Windsor–Detroit (Ambassador)", 42.311, -83.074),
-            Place("Sarnia–Port Huron (Blue Water)", 42.999, -82.427),
-            Place("Niagara–Buffalo (Peace Bridge)", 42.906, -78.904),
-            Place("Cornwall–Massena (Seaway)", 45.000, -74.738),
-            Place("Lansdowne–Alexandria Bay (Thousand Islands)", 44.352, -75.983),
-            Place("Woodstock–Houlton NB", 46.135, -67.768),
-            Place("St. Stephen–Calais NB", 45.190, -67.281)
-        ).sortedBy { distKm(place.lat, place.lon, it.lat, it.lon) }.take(4)
-        crossings.map { p ->
-            runCatching {
-                val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&current=temperature_2m,weather_code,wind_gusts_10m&forecast_days=1")
-                val cur = j.optJSONObject("current")
-                "${p.name} (${Units.distKm(distKm(place.lat, place.lon, p.lat, p.lon),imperial)}): ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)}, gusts ${cur?.optDouble("wind_gusts_10m")?.roundToInt()} $speedUnit"
-            }.getOrDefault("${p.name}: unavailable")
-        } + "Weather only — border wait times need CBSA/CBP feeds (not included)."
-    }
-
     // Historical day (Open-Meteo archive)
     AsyncLines("ON THIS DAY LAST YEAR", place.lat to place.lon, "Last year on this date") {
         val date = LocalDate.now().minusYears(1)
@@ -362,91 +341,6 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
                 else -> " — quiet."
             }
         )
-    }
-
-    // Earthquakes (USGS)
-    AsyncLines("EARTHQUAKES · USGS (7 DAYS, ${Units.distKm(800.0,imperial).uppercase()})", place.lat to place.lon, "M3+ quakes within ${Units.distKm(800.0,imperial)}") {
-        val start = LocalDate.now().minusDays(7)
-        val j = Data.get("https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=$start&latitude=${place.lat}&longitude=${place.lon}&maxradiuskm=800&minmagnitude=3&orderby=time&limit=5")
-        val feats = j.optJSONArray("features")
-        if (feats == null || feats.length() == 0) listOf("No magnitude 3+ earthquakes within ${Units.distKm(800.0,imperial)} in the last 7 days (USGS).")
-        else (0 until feats.length()).map { i ->
-            val pr = feats.optJSONObject(i)?.optJSONObject("properties")
-            "M${"%.1f".format(pr?.optDouble("mag") ?: 0.0)} — ${pr?.optString("place")}"
-        }
-    }
-
-    // Marine wind / waves (Open-Meteo marine; only where model has sea points)
-    AsyncLines("MARINE · WAVES & SEA WIND", place.lat to place.lon, "Waves at nearest sea point") {
-        runCatching {
-            val j = Data.get("https://marine-api.open-meteo.com/v1/marine?latitude=${place.lat}&longitude=${place.lon}&current=wave_height,wave_direction,wave_period&hourly=wave_height&forecast_days=2&timezone=auto")
-            val cur = j.optJSONObject("current") ?: throw Exception("no marine data")
-            val wh = cur.optDouble("wave_height", Double.NaN)
-            if (wh.isNaN()) throw Exception("no marine data")
-            listOf("Nearest sea point: waves ${Units.waveM(wh,imperial)} from ${cur.optDouble("wave_direction").roundToInt()}°, period ${"%.0f".format(cur.optDouble("wave_period"))} s (Open-Meteo marine model). Inland places may show the closest coastal model point — treat as coastal reference only.")
-        }.getOrDefault(listOf("No marine model data for this location (inland)."))
-    }
-
-    // Tides (CHS IWLS Canada keyless; nearest station with hilo predictions)
-    AsyncLines("TIDES · NEAREST STATION (CHS)", place.lat to place.lon, "Next high/low tides") {
-        runCatching {
-            val stations = Data.getArray("https://api-iwls.dfo-mpo.gc.ca/api/v1/stations")
-            var bestId = ""; var bestName = ""; var bestDist = 1e9
-            for (i in 0 until stations.length()) {
-                val s = stations.optJSONObject(i) ?: continue
-                if (!s.optBoolean("operating", true)) continue
-                val series = s.optJSONArray("timeSeries")
-                var hasHilo = false
-                for (k in 0 until (series?.length() ?: 0))
-                    if (series!!.optJSONObject(k)?.optString("code") == "wlp-hilo") hasHilo = true
-                if (!hasHilo) continue
-                val dist = distKm(place.lat, place.lon, s.optDouble("latitude"), s.optDouble("longitude"))
-                if (dist < bestDist) { bestDist = dist; bestId = s.optString("id"); bestName = s.optString("officialName") }
-            }
-            if (bestDist > 300) listOf("No Canadian tide station within ${Units.distKm(300.0,imperial)} (nearest $bestName, ${Units.distKm(bestDist,imperial)}).")
-            else {
-                val from = java.time.Instant.now().toString()
-                val to = java.time.Instant.now().plusSeconds(86400).toString()
-                val arr = Data.getArray("https://api-iwls.dfo-mpo.gc.ca/api/v1/stations/$bestId/data?time-series-code=wlp-hilo&from=$from&to=$to")
-                val vals = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-                val lines = mutableListOf("$bestName (${Units.distKm(bestDist,imperial)}) — next tides (CHS predictions, UTC):")
-                for (i in vals.indices.take(6)) {
-                    val v = vals[i].optDouble("value")
-                    val prev = vals.getOrNull(i - 1)?.optDouble("value") ?: v
-                    val next = vals.getOrNull(i + 1)?.optDouble("value") ?: v
-                    val kind = if (v >= prev && v >= next) "High" else "Low"
-                    lines += "$kind ${vals[i].optString("eventDate").substring(11, 16)} UTC · ${Units.waveM(v,imperial)}"
-                }
-                if (lines.size == 1) lines += "No tide predictions returned for the next 24 h."
-                lines
-            }
-        }.getOrDefault(listOf("Tide data unavailable right now."))
-    }
-
-    // Weather diary + voice readout
-    var diary by remember { mutableStateOf(prefs.getString("weather_diary", "")!!.split("\n").filter { it.isNotBlank() }) }
-    InfoTile("WEATHER DIARY · VOICE", if(diary.isEmpty())"Log stops · hear forecast" else diary.first()) {
-        TextButton(onClick = {
-            val entry = "${LocalDate.now()} ${place.name.substringBefore(",")}: ${c.optDouble("temperature_2m").roundToInt()}° ${Data.condition(c.optInt("weather_code"))}, wind ${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit"
-            diary = (listOf(entry) + diary).take(30)
-            prefs.edit().putString("weather_diary", diary.joinToString("\n")).apply()
-        }) { Text("✎ Log tonight's stop here") }
-        for (e in diary.take(5)) Text(e, fontSize = 14.sp, color = LocalWx.current.dim)
-        var tts by remember { mutableStateOf<TextToSpeech?>(null) }
-        DisposableEffect(Unit) { onDispose { tts?.shutdown() } }
-        TextButton(onClick = {
-            val text = "${place.name.substringBefore(",")}, ${c.optDouble("temperature_2m").roundToInt()} degrees, ${Data.condition(c.optInt("weather_code"))}. " +
-                "High ${d?.num("temperature_2m_max", todayIdx)}, low ${d?.num("temperature_2m_min", todayIdx)}. " +
-                "Wind ${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit, gusts ${c.optDouble("wind_gusts_10m").roundToInt()}."
-            if (tts == null) {
-                tts = TextToSpeech(ctx) { status ->
-                    if (status == TextToSpeech.SUCCESS) {
-                        tts?.language = Locale.ENGLISH
-                        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "glasssky")
-                    }
-                }
-            } else tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "glasssky")
-        }) { Text("🔊 Hear forecast") }
     }
 
     // Camera favourites entry

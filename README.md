@@ -2,7 +2,15 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.19.8
+## Latest release — v3.19.9
+
+Removed Border Crossings, Marine, Earthquakes, Weather Diary and Tides
+tiles. Header buttons now get status-bar inset + 16dp top padding with
+a 44dp floor, applied directly on the button row, so they sit fully
+below the status bar (the previous 24dp floor was too small on Samsung
+devices with tall status-bar/cutout areas).
+
+## v3.19.8
 
 Header/status-bar fix: the top circle buttons and driving bar now sit
 fully below the status bar on every device (status-bar inset is read at
