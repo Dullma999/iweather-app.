@@ -131,6 +131,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     val ctx = LocalContext.current
     val prefs = remember { Data.prefs(ctx) }
     val idx = hourIndex(h, c)
+    TileGrid {
     val times = h.optJSONArray("time")
     fun tLabel(i: Int) = times?.optString(i)?.takeLast(5) ?: ""
 
@@ -160,17 +161,17 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             Text("Winter driving risk (next 6 h): " + when {
                 winter >= 55 -> "HIGH"; winter >= 30 -> "MODERATE"; winter >= 12 -> "LOW"; else -> "MINIMAL"
             } + "  ·  score now ${scores.first()}/100", fontSize = 17.sp, fontWeight = FontWeight.Medium,
-                color = if (winter >= 30) Color(0xFFFFC46B) else Color.White)
+                color = if (winter >= 30) LocalWx.current.warn else LocalWx.current.fg)
             Text("Best hour to drive: ${tLabel(best)} (${scores.max()}/100) · Worst: ${tLabel(worst)} (${scores.min()}/100)",
                 fontSize = 15.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 for (k in next12.indices step 2) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tLabel(next12[k]), fontSize = 11.sp, color = Color.White.copy(alpha = .7f))
+                    Text(tLabel(next12[k]), fontSize = 11.sp, color = LocalWx.current.dim)
                     Text("${scores[k]}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        color = when { scores[k] >= 80 -> Color(0xFF8FE3A8); scores[k] >= 55 -> Color(0xFFFFD9A0); else -> Color(0xFFFF9D9D) })
+                        color = when { scores[k] >= 80 -> LocalWx.current.good; scores[k] >= 55 -> LocalWx.current.warn; else -> LocalWx.current.bad })
                 }
             }
-            Text("From forecast wind gusts, precipitation, snow, visibility, freezing rain and temperature.", fontSize = 12.sp, color = Color.White.copy(alpha = .65f))
+            Text("From forecast wind gusts, precipitation, snow, visibility, freezing rain and temperature.", fontSize = 12.sp, color = LocalWx.current.dim)
         }
     }
 
@@ -206,7 +207,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             pm25 >= 12 -> "light haze possible."
             else -> "air is clean; no significant smoke."
         }, fontSize = 15.sp, lineHeight = 22.sp)
-        Text("Open-Meteo air quality (CAMS).", fontSize = 12.sp, color = Color.White.copy(alpha = .65f))
+        Text("Open-Meteo air quality (CAMS).", fontSize = 12.sp, color = LocalWx.current.dim)
     }
 
     // Road conditions (Ontario/NB 511 incidents & closures, same built-in keys)
@@ -416,7 +417,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             diary = (listOf(entry) + diary).take(30)
             prefs.edit().putString("weather_diary", diary.joinToString("\n")).apply()
         }) { Text("✎ Log tonight's stop here") }
-        for (e in diary.take(5)) Text(e, fontSize = 14.sp, color = Color.White.copy(alpha = .85f))
+        for (e in diary.take(5)) Text(e, fontSize = 14.sp, color = LocalWx.current.dim)
         var tts by remember { mutableStateOf<TextToSpeech?>(null) }
         DisposableEffect(Unit) { onDispose { tts?.shutdown() } }
         TextButton(onClick = {
@@ -436,7 +437,8 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
 
     // Camera favourites entry
     val favCount = remember { prefs.getStringSet("cam_favs", emptySet())!!.size }
-    Glass("CAMERA FAVOURITES", onClick = onCameras) {
+    Glass("CAMERA FAVOURITES", onClick = onCameras, modifier = Modifier.fillMaxWidth(.485f)) {
         Text(if (favCount > 0) "★ $favCount favourite camera(s) — tap to open Cameras" else "☆ Star cameras in the Cameras section for one-tap access", fontSize = 16.sp)
+    }
     }
 }

@@ -17,6 +17,7 @@ import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -149,7 +150,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.19.3", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.19.4", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -186,9 +187,11 @@ fun shareForecastText(ctx: Context, place: String, temp: Int, cond: String, hi: 
 // ---------- Top driving bar ----------
 @Composable
 fun DrivingBar(placeName: String, temp: Int?, cond: String, wind: Int?, speedUnit: String, alertCount: Int, onClick: () -> Unit) {
+    val wx = LocalWx.current
     Row(
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .35f))
+            .clip(RoundedCornerShape(14.dp)).background(if (wx.light) Color.White.copy(alpha = .48f) else Color.Black.copy(alpha = .35f))
+            .border(.5.dp, wx.border, RoundedCornerShape(14.dp))
             .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -201,9 +204,9 @@ fun DrivingBar(placeName: String, temp: Int?, cond: String, wind: Int?, speedUni
                 if (wind != null) append("  ·  wind $wind $speedUnit")
                 if (alertCount > 0) append("  ·  ⚠ $alertCount alert${if (alertCount > 1) "s" else ""}")
             },
-            Modifier.weight(1f), color = Color.White, fontSize = 14.sp, maxLines = 1
+            Modifier.weight(1f), color = wx.fg, fontSize = 14.sp, maxLines = 1
         )
-        Text("Driving ›", color = Color(0xFF7FC4FF), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text("Driving ›", color = wx.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -330,6 +333,7 @@ fun QueueCards(
         tempC in -2.0..1.0 && spread <= 1.5 -> 1
         else -> 0
     }
+    TileGrid {
     InfoTile("ROAD CONDITIONS · BLACK ICE", when(iceRisk){2->"⚠ Risk HIGH";1->"⚠ Risk possible";else->"Risk low"}) {
         Text(
             when (iceRisk) {
@@ -338,9 +342,9 @@ fun QueueCards(
                 else -> "Black ice risk: low right now."
             },
             fontSize = 16.sp, lineHeight = 22.sp,
-            color = if (iceRisk > 0) Color(0xFFFFC46B) else Color.White
+            color = if (iceRisk > 0) LocalWx.current.warn else LocalWx.current.fg
         )
-        Text("Estimate from forecast temperature, dew point and precipitation — always judge the road yourself.", fontSize = 12.sp, color = Color.White.copy(alpha = .65f))
+        Text("Estimate from forecast temperature, dew point and precipitation — always judge the road yourself.", fontSize = 12.sp, color = LocalWx.current.dim)
     }
 
     // Insights (little features)
@@ -449,25 +453,26 @@ fun QueueCards(
             if (maxV <= 0.0) {
                 Text("No precipitation forecast in the next 24 hours.", fontSize = 16.sp)
             } else {
-                Text("Rain mm/h (blue) · Snow cm/h (white) · peak ${"%.1f".format(maxV)}/h", fontSize = 13.sp, color = Color.White.copy(alpha = .75f))
+                Text("Rain mm/h (blue) · Snow cm/h (dark/light) · peak ${"%.1f".format(maxV)}/h", fontSize = 13.sp, color = LocalWx.current.dim)
                 Spacer(Modifier.height(8.dp))
+                val wx = LocalWx.current
                 Canvas(Modifier.fillMaxWidth().height(110.dp)) {
                     val n = hours.size
                     val slot = size.width / n
                     val base = size.height - 4f
-                    drawLine(Color.White.copy(alpha = .3f), Offset(0f, base), Offset(size.width, base), 1.5f)
+                    drawLine(wx.dim.copy(alpha = .5f), Offset(0f, base), Offset(size.width, base), 1.5f)
                     for (i in hours.indices) {
                         val x = i * slot + slot * 0.18f
                         val w = slot * 0.64f
                         val ph = (precipVals[i] / maxV).toFloat() * (size.height - 14f)
-                        if (ph > 0f) drawRect(Color(0xFF4DA3FF), Offset(x, base - ph), Size(w, ph))
+                        if (ph > 0f) drawRect(Color(0xFF1E7FD9), Offset(x, base - ph), Size(w, ph))
                         val sh = (snowVals[i] / maxV).toFloat() * (size.height - 14f)
-                        if (sh > 0f) drawRect(Color.White.copy(alpha = .9f), Offset(x + w * 0.25f, base - sh), Size(w * 0.5f, sh))
+                        if (sh > 0f) drawRect(wx.fg.copy(alpha = .85f), Offset(x + w * 0.25f, base - sh), Size(w * 0.5f, sh))
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     for (k in listOf(0, 6, 12, 18, 23)) {
-                        if (k < hours.size) Text(timeLabel(hours[k]), fontSize = 12.sp, color = Color.White.copy(alpha = .7f))
+                        if (k < hours.size) Text(timeLabel(hours[k]), fontSize = 12.sp, color = LocalWx.current.dim)
                     }
                 }
                 val totalRain = precipVals.sum(); val totalSnow = snowVals.sum()
@@ -493,22 +498,23 @@ fun QueueCards(
         if (sr != null && ss != null) {
             InfoTile("SUN · GOLDEN HOUR", "Sunrise $sunrise · Sunset $sunset") {
                 Text("Sunrise $sunrise · Sunset $sunset", fontSize = 18.sp)
-                Text("Day length ${(ss - sr) / 60} h ${(ss - sr) % 60} min", fontSize = 15.sp, color = Color.White.copy(alpha = .85f))
+                Text("Day length ${(ss - sr) / 60} h ${(ss - sr) % 60} min", fontSize = 15.sp, color = LocalWx.current.dim)
                 Text(
                     "Golden hour approx. ${fmt(sr)}–${fmt(sr + 60)} and ${fmt(ss - 60)}–${fmt(ss)}",
-                    fontSize = 15.sp, color = Color(0xFFFFD9A0)
+                    fontSize = 15.sp, color = LocalWx.current.warn
                 )
             }
         }
     }
 
     // Entry cards
-    Glass("HIGHWAY CAMERAS", onClick = onCameras) {
+    Glass("HIGHWAY CAMERAS", onClick = onCameras, modifier = Modifier.fillMaxWidth(.485f)) {
         Text("📷 Nearest free public highway cameras to ${place.name.substringBefore(",")}", fontSize = 16.sp)
-        Text("Official public feeds only · tap to view", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+        Text("Official public feeds only · tap to view", fontSize = 13.sp, color = LocalWx.current.dim)
     }
-    Glass("DRIVING MODE", onClick = onDriving) {
+    Glass("DRIVING MODE", onClick = onDriving, modifier = Modifier.fillMaxWidth(.485f)) {
         Text("🧭 GPS speed, weather and alerts — screen stays awake", fontSize = 16.sp)
+    }
     }
 }
 
@@ -715,7 +721,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.19.3 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.19.4 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -766,7 +772,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.3")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.4")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }

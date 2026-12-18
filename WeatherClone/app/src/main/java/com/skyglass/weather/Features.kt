@@ -133,7 +133,7 @@ fun rainStartingInMinutes(p:Place):Int?{
   Text(when{freezeHours>=3->"⚠ Freezing-rain risk: HIGH ($freezeHours h forecast) — icy roads likely"
             freezeHours>0->"⚠ Freezing-rain risk: possible ($freezeHours h forecast)"
             else->"Freezing-rain risk: none forecast"},fontSize=16.sp,
-       color=if(freezeHours>0)Color(0xFFFFC46B) else Color.White)
+       color=if(freezeHours>0)LocalWx.current.warn else LocalWx.current.fg)
  }
 }
 

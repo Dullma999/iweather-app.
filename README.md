@@ -2,9 +2,16 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.19.3
+## Latest release — v3.19.4
 
-Notification fix: background alert checks now run about every 30 minutes
+Readable in snow and fog: on light snowy/foggy daytime backgrounds the app
+now switches to dark text with darker glass borders (white text stays on
+dark night/storm skies, and other daytime cards get a darker glass so small
+words stay readable). Info tiles now sit two side by side in a grid instead
+of one long stack — tap a tile and it expands to full width. Precipitation,
+Winter, Road Conditions and Winter Driving Index stay open full width.
+
+Notification fix (v3.19.3): background alert checks now run about every 30 minutes
 (was 2 hours, and the old schedule could stick), an immediate check runs
 when alerts are turned on and on app launch, first launch asks to enable
 alerts, and Settings gains a "Send test notification" button, a
