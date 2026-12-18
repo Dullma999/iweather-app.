@@ -2,11 +2,19 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.0
+## Latest release — v3.20.1
 
-Status bar fixed for good: edge-to-edge is disabled, so Android places
-the app content below the status bar natively with a dark status bar
-matching the sky — no manual padding, no overlap on any device.
+Full-screen edge-to-edge sky restored, with the top circle icons fixed
+properly: the header buttons and driving bar now live outside the
+pager/pull-to-refresh (which consumed the window insets), padded by
+max(status-bar, display-cutout) inset + 8dp read at the screen root —
+so they sit fully below the time/icons on Samsung cutout devices while
+the sky still fills the whole screen.
+
+## v3.20.0
+
+Status bar overlap workaround: edge-to-edge disabled (superseded by
+v3.20.1, which restores full screen and fixes the icons instead).
 
 ## v3.19.8
 
