@@ -1,0 +1,1 @@
+Map polish: smaller, softer forecast grid points, smooth animated playback (values interpolate, no flicker), timestamp no longer clipped in the forecast bar, map opens zoomed to about 50 km across.

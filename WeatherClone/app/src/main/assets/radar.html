@@ -18,10 +18,10 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 #legend .sw{width:19px;height:12px;min-width:19px;border-radius:4px;display:inline-block}
 #bar{position:fixed;bottom:calc(28px + env(safe-area-inset-bottom,0px));left:10px;right:10px;z-index:2000;display:none;flex-direction:column;gap:7px;background:rgba(28,28,30,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:12px 14px;border-radius:20px;color:#fff;font-size:15px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
 #bar .top{display:flex;align-items:center;gap:8px}
-#bar .ttl{font-weight:bold;font-size:17px}
-#stamp{flex:1;text-align:center;font-size:16px;font-weight:bold;white-space:nowrap;overflow:hidden}
-#play{border:0;border-radius:50%;width:46px;height:46px;padding:0;color:#fff;background:#0a84ff;font-size:20px}
-.tgl{display:flex;background:rgba(255,255,255,.15);border-radius:8px;overflow:hidden}
+#bar .ttl{flex:none;font-weight:bold;font-size:16px}
+#stamp{flex:1;min-width:0;text-align:center;font-size:15px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#play{flex:none;border:0;border-radius:50%;width:46px;height:46px;padding:0;color:#fff;background:#0a84ff;font-size:20px}
+.tgl{flex:none;display:flex;background:rgba(255,255,255,.15);border-radius:8px;overflow:hidden}
 .tgl button{border:0;padding:10px 16px;color:rgba(255,255,255,.8);background:transparent;font-size:18px;font-weight:bold}
 .tgl button.on{background:#0a84ff;color:#fff;font-weight:bold}
 #bar input{width:100%;height:36px;accent-color:#0a84ff}
@@ -44,7 +44,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 <option value="clouds">☁ Clouds</option>
 </select>
 <div id="legend"></div>
-<div id="status">v3.16.7 · Loading…</div>
+<div id="status">v3.16.8 · Loading…</div>
 <div id="bar">
  <div class="top"><span class="ttl">Forecast</span><button id="play">▶</button><span id="stamp">—</span>
  <span class="tgl"><button id="m1">1h</button><button id="m12" class="on">12h</button></span></div>
@@ -53,7 +53,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.16.7 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.16.8 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
@@ -69,7 +69,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   ];
   var srcIndex=0, baseLayer=null, labelLayer=null, tileErrors=0, tilesLoaded=0, overlay=null, gridGroup=null;
   var map=L.map('map',{zoomControl:!preview,dragging:!preview,scrollWheelZoom:!preview,doubleClickZoom:!preview,touchZoom:!preview,attributionControl:true});
-  map.setView([lat,lon],10);
+  map.setView([lat,lon],11);
   function setBase(i){
     srcIndex=i;
     if(baseLayer) map.removeLayer(baseLayer);
@@ -97,7 +97,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
 
   var layer='precip', mode='12h', frameIndex=0, playing=false, timer=null;
   var radarFrames=[], satFrames=[], host='';
-  var grid=null; // {points:[{lat,lon}], times:[epoch], vars:{precip:[[..]],temp,snow,wind,gust,aqi}}
+  var grid=null, gridMarkers=null, gridLabels=null; // {points:[{lat,lon}], times:[epoch], vars:{precip:[[..]],temp,snow,wind,gust,aqi}}
   var range=document.getElementById('time'), stamp=document.getElementById('stamp'), playBtn=document.getElementById('play');
   var bar=document.getElementById('bar'), legend=document.getElementById('legend');
 
@@ -125,26 +125,44 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   }
   function clearOverlay(){
     if(overlay){ map.removeLayer(overlay); overlay=null; }
-    if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; }
+    if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
   }
   function showTiles(frames,i,isSat){
     if(!frames.length){ status.textContent='Layer loading…'; return; }
     frameIndex=(i+frames.length)%frames.length;
-    clearOverlay();
+    if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
     var url=host+frames[frameIndex].path+(isSat?'/256/{z}/{x}/{y}/0/0_0.png':'/256/{z}/{x}/{y}/2/1_1.png');
+    var old=overlay;
     overlay=L.tileLayer(url,{opacity:isSat?0.85:0.72,maxNativeZoom:7,maxZoom:17});
     overlay.addTo(map);
+    if(old){ var done=false; var drop=function(){ if(!done){done=true; map.removeLayer(old);} };
+      overlay.on('load',drop); setTimeout(drop,1200); }
     range.max=frames.length-1; range.value=frameIndex;
     stamp.textContent=fmtTime(frames[frameIndex].time);
   }
-  function showGrid(hourIdx){
-    if(!grid){ status.textContent='Forecast loading…'; return; }
-    frameIndex=Math.max(0,Math.min(12,hourIdx));
-    clearOverlay();
-    gridGroup=L.layerGroup();
+  function ensureGridMarkers(){
+    if(gridMarkers) return;
+    gridGroup=L.layerGroup(); gridMarkers=[]; gridLabels=[];
+    grid.points.forEach(function(p){
+      var c=L.circleMarker([p.lat,p.lon],{radius:14,color:'#fff',weight:8,opacity:0,fillColor:'#fff',fillOpacity:0});
+      c.addTo(gridGroup); gridMarkers.push(c);
+      var lab=null;
+      if(!preview){
+        lab=L.marker([p.lat,p.lon],{interactive:false,icon:L.divIcon({className:'glab',html:'',iconSize:[40,14],iconAnchor:[20,7]})});
+        lab.addTo(gridGroup);
+      }
+      gridLabels.push(lab);
+    });
+    gridGroup.addTo(map);
+  }
+  function showGrid(pos){
+    if(!grid){ status.textContent='Forecast loading\u2026'; return; }
+    if(overlay){ map.removeLayer(overlay); overlay=null; }
+    frameIndex=Math.max(0,Math.min(12,pos));
+    ensureGridMarkers();
     var varName={precip:'precip',temp:'temp',aqi:'aqi',wind:'wind',snow:'snow'}[layer];
-    // 12h mode: one step = 1 hour. 1h mode: one step = 5 minutes,
-    // interpolated between the current and next hourly forecast values.
+    // Fractional position interpolates values, so playback moves smoothly.
+    // 12h: 1 step = 1 hour. 1h: 1 step = 5 minutes.
     var nowSec=Date.now()/1000, tiFloat, stampEpoch;
     if(mode==='1h'){
       var elapsedMin=Math.max(0,(nowSec-grid.times[grid.startIdx])/60);
@@ -152,26 +170,29 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
       stampEpoch=nowSec+frameIndex*300;
     } else {
       tiFloat=grid.startIdx+frameIndex;
-      stampEpoch=grid.times[grid.startIdx+frameIndex];
+      stampEpoch=grid.times[grid.startIdx]+frameIndex*3600;
     }
     var ti=Math.floor(tiFloat), tiFrac=tiFloat-ti;
+    var showLab=!preview&&(layer==='temp'||layer==='aqi'||layer==='wind');
     grid.points.forEach(function(p,pi){
       var series=grid.vars[varName]&&grid.vars[varName][pi];
-      if(!series) return;
-      var v=series[ti]; if(v===null||v===undefined) return;
-      if(tiFrac>0&&series[ti+1]!==null&&series[ti+1]!==undefined) v=v+(series[ti+1]-v)*tiFrac;
-      var col=colorFor(layer,v);
-      if(col) L.circleMarker([p.lat,p.lon],{radius:36,stroke:false,fillColor:col,fillOpacity:layer==='temp'||layer==='aqi'?0.45:0.6}).addTo(gridGroup);
-      if(!preview&&(layer==='temp'||layer==='aqi'||layer==='wind')){
-        var lab=layer==='wind'?Math.round(v):Math.round(v)+'°';
-        if(layer==='aqi') lab=Math.round(v);
-        L.marker([p.lat,p.lon],{interactive:false,icon:L.divIcon({className:'glab',html:lab,iconSize:[40,14],iconAnchor:[20,7]})}).addTo(gridGroup);
+      var v=series?series[ti]:null;
+      if(v!==null&&v!==undefined&&tiFrac>0&&series[ti+1]!==null&&series[ti+1]!==undefined)
+        v=v+(series[ti+1]-v)*tiFrac;
+      var col=(v===null||v===undefined)?null:colorFor(layer,v);
+      var c=gridMarkers[pi];
+      if(col) c.setStyle({color:col,opacity:0.12,fillColor:col,fillOpacity:layer==='temp'||layer==='aqi'?0.28:0.38});
+      else c.setStyle({opacity:0,fillOpacity:0});
+      var lab=gridLabels[pi];
+      if(lab){
+        var el=lab.getElement();
+        var txt=showLab&&v!==null&&v!==undefined?(layer==='temp'?Math.round(v)+'\u00b0':String(Math.round(v))):'';
+        if(el&&el.textContent!==txt) el.textContent=txt;
       }
     });
-    gridGroup.addTo(map);
-    range.max=12; range.value=frameIndex;
+    range.max=12; range.value=Math.round(frameIndex);
     stamp.textContent=fmtTime(stampEpoch);
-    status.textContent='Forecast grid · Open-Meteo (sampled points, not radar)';
+    status.textContent='Forecast grid \u00b7 Open-Meteo (sampled points, not radar)';
   }
   function render(i){
     if(layer==='clouds') return;
@@ -222,8 +243,9 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     playBtn.textContent=playing?'❚❚':'▶';
     if(playing){ timer=setInterval(function(){
       var max=Number(range.max);
-      render(frameIndex>=max?0:frameIndex+1);
-    },900); }
+      var step=(layer==='sat'||(layer==='precip'&&mode==='1h'))?1:0.2;
+      render(frameIndex>=max?0:Math.min(max,frameIndex+step));
+    },layer==='sat'||(layer==='precip'&&mode==='1h')?900:220); }
     else if(timer){ clearInterval(timer); timer=null; }
   });
   range.addEventListener('input',function(){render(Number(range.value));});
@@ -232,7 +254,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   function loadGrid(){
     var pts=[],lats=[],lons=[];
     for(var i=-3;i<=3;i++) for(var j=-3;j<=3;j++){
-      var la=+(lat+i*0.18).toFixed(3), lo=+(lon+j*0.25).toFixed(3);
+      var la=+(lat+i*0.09).toFixed(3), lo=+(lon+j*0.125).toFixed(3);
       pts.push({lat:la,lon:lo}); lats.push(la); lons.push(lo);
     }
     var base='latitude='+lats.join(',')+'&longitude='+lons.join(',');
@@ -264,7 +286,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   window.addEventListener('orientationchange',window.__skyglassResize);
   [100,400,1000,2000].forEach(function(ms){ setTimeout(function(){
     window.__skyglassResize();
-    if(preview) map.setView([lat,lon],10);
+    if(preview) map.setView([lat,lon],11);
   },ms); });
 
   if(preview){
