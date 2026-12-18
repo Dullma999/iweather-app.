@@ -1,0 +1,6 @@
+GlassSky Weather 3.19.6 — tile defaults fixed
+• Only Precipitation, Winter, Road Conditions and Winter
+  Driving Index open by default
+• One-time reset collapses all other info tiles that
+  earlier builds left expanded
+• Your expand/collapse taps are remembered after that
