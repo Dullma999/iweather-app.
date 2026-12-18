@@ -2,7 +2,7 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.15.1
+## Latest release — v3.15.2
 
 - Current location now shows the actual city name (reverse geocoded)
 - Fresh installs ask for location first and default to your own city
