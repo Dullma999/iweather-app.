@@ -2,7 +2,7 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.18.0
+## Latest release — v3.18.1
 
 - Settings screen (⚙): units °C/°F, alerts, route planner, driving mode,
   highway cameras, share card/text, and About — header and bottom bar cleaned up
