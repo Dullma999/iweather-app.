@@ -6,33 +6,46 @@
 html,body,#map{height:100%;margin:0;background:#10141c}
 .leaflet-popup-content{font-family:sans-serif;font-size:14px;margin:10px}
 .leaflet-popup-content img{width:240px;max-width:70vw;border-radius:8px;display:block;margin-top:6px}
-.cam-pin{background:#0a84ff;border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.cam-pin{background:#0a84ff;border:3px solid #fff;border-radius:50%;width:22px;height:22px;box-shadow:0 1px 5px rgba(0,0,0,.7);pointer-events:auto;cursor:pointer}
+.leaflet-marker-icon{pointer-events:auto !important}
 </style></head><body><div id="map"></div>
 <script src="leaflet.js"></script>
 <script>
 var q=new URLSearchParams(location.search);
 var lat=parseFloat(q.get('lat')||'43.7'), lon=parseFloat(q.get('lon')||'-79.4');
-var map=L.map('map',{zoomControl:true,attributionControl:true}).setView([lat,lon],10);
+var map=L.map('map',{zoomControl:true,attributionControl:true,tap:true}).setView([lat,lon],10);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
- {attribution:'Esri, HERE, Garmin, © OpenStreetMap contributors',maxZoom:16}).addTo(map);
+ {attribution:'Esri, HERE, Garmin, \u00a9 OpenStreetMap contributors',maxZoom:16}).addTo(map);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
  {maxZoom:16}).addTo(map);
-L.circleMarker([lat,lon],{radius:7,color:'#fff',weight:2,fillColor:'#ffd60a',fillOpacity:1})
- .addTo(map).bindTooltip('You / searched place');
+var centre=L.circleMarker([lat,lon],{radius:7,color:'#fff',weight:2,fillColor:'#ffd60a',fillOpacity:1,interactive:false})
+ .addTo(map);
 var layer=L.layerGroup().addTo(map);
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-window.setCams=function(cams){
+window.setCams=function(cams,clat,clon,fit){
+  if(typeof clat==='number'&&typeof clon==='number'){lat=clat;lon=clon;centre.setLatLng([lat,lon]);}
   layer.clearLayers();
   var pts=[[lat,lon]];
   cams.forEach(function(c,i){
-    var icon=L.divIcon({className:'',html:'<div class="cam-pin"></div>',iconSize:[14,14],iconAnchor:[7,7]});
-    var m=L.marker([c.lat,c.lon],{icon:icon}).addTo(layer);
+    var icon=L.divIcon({className:'',html:'<div class="cam-pin"></div>',iconSize:[28,28],iconAnchor:[14,14]});
+    var m=L.marker([c.lat,c.lon],{icon:icon,interactive:true,bubblingMouseEvents:false,zIndexOffset:1000}).addTo(layer);
     var img=c.img+(c.img.indexOf('?')>=0?'&':'?')+'ts='+Math.floor(Date.now()/60000);
     m.bindPopup('<b>'+esc(c.name)+'</b><br>'+esc(c.source)+'<img src="'+esc(img)+'">');
-    m.on('click',function(){ if(window.Android&&Android.onCam) Android.onCam(i); });
+    m.on('click',function(){ m.openPopup(); if(window.Android&&Android.onCam) Android.onCam(i); });
     pts.push([c.lat,c.lon]);
   });
-  if(pts.length>1) map.fitBounds(pts,{padding:[30,30],maxZoom:12});
+  if(fit&&pts.length>1) map.fitBounds(pts,{padding:[30,30],maxZoom:12});
+  else if(fit) map.setView([lat,lon],10);
 };
+var centreTimer=null;
+function reportCentre(){
+  clearTimeout(centreTimer);
+  centreTimer=setTimeout(function(){
+    var c=map.getCenter();
+    if(window.Android&&Android.onCentre) Android.onCentre(c.lat,c.lng);
+  },700);
+}
+map.on('dragend',reportCentre);
+map.on('zoomend',reportCentre);
 window.__camResize=function(){ map.invalidateSize(); };
 </script></body></html>

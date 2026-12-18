@@ -1,0 +1,1 @@
+Camera map fixes: pins are tappable, dragging the map loads cameras around the map centre, and Refresh keeps your map area instead of jumping back to your location.
