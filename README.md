@@ -2,8 +2,10 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.16.5
+## Latest release — v3.16.6
 
+- Map restyled like iOS Weather radar: dark basemap, translucent panels,
+  iOS-blue accents, opens at ~50 km zoom (preview card and full screen)
 - Radar map opens zoomed in closer, UI sized to fit without overlap,
   and the 1h/12h toggle fixed (1h = next 60 minutes in 5-minute steps)
 

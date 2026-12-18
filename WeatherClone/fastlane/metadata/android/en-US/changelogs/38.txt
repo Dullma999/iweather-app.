@@ -1,0 +1,3 @@
+New in v3.16.6:
+- Map now looks like iOS Weather radar: dark basemap, translucent panels, blue accents.
+- Map opens at about 50 km zoom instead of showing ~200 km.
