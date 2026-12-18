@@ -22,6 +22,12 @@ accounts, no ads, and no tracking or analytics of any kind.
   - BigDataCloud (only to look up the city name for your location if the
     device geocoder is unavailable) — https://www.bigdatacloud.com
   - OpenStreetMap / OpenTopoMap / Esri (base map tiles)
+  - OSRM (route planning for the trucker route/sleep-stop feature;
+    start/destination coordinates only) — https://project-osrm.org
+  - Environment Canada (severe weather alerts for saved places) —
+    https://www.canada.ca/en/environment-climate-change.html
+  - US National Weather Service (alerts for US places) —
+    https://www.weather.gov
 
   These services receive the coordinates in the request and your IP address,
   as with any internet request. Their own privacy policies apply to that
@@ -37,6 +43,7 @@ accounts, no ads, and no tracking or analytics of any kind.
 ## Permissions
 
 - **Internet / network state** — to fetch weather, radar and map tiles.
+- **Notifications (optional)** — only if you turn on weather alerts.
 - **Coarse and fine location** — only used when you ask for weather at your
   current location. The app works fully without it by searching for a city.
 

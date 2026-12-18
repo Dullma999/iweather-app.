@@ -1,0 +1,262 @@
+package com.skyglass.weather
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.app.NotificationCompat
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.*
+
+// ---------- Severe weather alerts (Environment Canada + NWS, real feeds) ----------
+data class WxAlert(val id:String,val title:String,val area:String,val source:String)
+object Alerts {
+ fun fetchFor(places:List<Place>):List<WxAlert>{
+  val out=mutableListOf<WxAlert>()
+  for(p in places.distinctBy{"${it.lat},${it.lon}"}.take(8)){
+   // Environment Canada (MSC GeoMet OGC API, weather-alerts collection).
+   runCatching{
+    val bbox="${p.lon-0.4},${p.lat-0.4},${p.lon+0.4},${p.lat+0.4}"
+    val j=Data.get("https://api.weather.gc.ca/collections/weather-alerts/items?bbox=$bbox&f=json&limit=20")
+    val feats=j.optJSONArray("features")
+    for(i in 0 until (feats?.length()?:0)){
+     val f=feats!!.optJSONObject(i)?:continue
+     val pr=f.optJSONObject("properties")?:continue
+     val status=pr.optString("status_en",pr.optString("status",""))
+     if(status.contains("ended",true)||status.contains("cancel",true)) continue
+     val title=listOf("alert_name_en","name_en","event_en","title_en","alert_type_en","type_en").firstNotNullOfOrNull{pr.optString(it).ifBlank{null}} ?: "Weather alert"
+     val area=listOf("area_name_en","area_en","region_en","location_en").firstNotNullOfOrNull{pr.optString(it).ifBlank{null}} ?: p.name.substringBefore(",")
+     val id=f.optString("id").ifBlank{pr.optString("alert_id").ifBlank{"$title|$area"}}
+     out+=WxAlert("ec:$id","$title — ${p.name.substringBefore(",")}",area,"Environment Canada")
+    }
+   }
+   // US National Weather Service (point must be in the US; errors ignored).
+   runCatching{
+    val j=Data.get("https://api.weather.gov/alerts/active?point=${p.lat},${p.lon}")
+    val feats=j.optJSONArray("features")
+    for(i in 0 until (feats?.length()?:0)){
+     val pr=feats!!.optJSONObject(i)?.optJSONObject("properties")?:continue
+     val event=pr.optString("event").ifBlank{"Weather alert"}
+     out+=WxAlert("nws:"+pr.optString("id").ifBlank{"$event|${p.name}"},"$event — ${p.name.substringBefore(",")}",pr.optString("areaDesc"),"National Weather Service")
+    }
+   }
+  }
+  return out.distinctBy{it.id}
+ }
+ fun notify(ctx:Context,key:String,title:String,text:String){
+  val prefs=Data.prefs(ctx)
+  val seen=prefs.getStringSet("notified_ids",emptySet())!!.toMutableSet()
+  if(key in seen) return
+  seen.add(key); if(seen.size>200) seen.clear().also{seen.add(key)}
+  prefs.edit().putStringSet("notified_ids",seen).apply()
+  val nm=ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  nm.createNotificationChannel(NotificationChannel("weather_alerts","Weather alerts",NotificationManager.IMPORTANCE_HIGH).apply{description="Severe weather and rain-starting alerts"})
+  val intent=PendingIntent.getActivity(ctx,0,Intent(ctx,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
+  val n=NotificationCompat.Builder(ctx,"weather_alerts")
+   .setSmallIcon(android.R.drawable.stat_sys_warning)
+   .setContentTitle(title).setContentText(text)
+   .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+   .setContentIntent(intent).setAutoCancel(true).build()
+  runCatching{ nm.notify(key.hashCode(),n) }
+ }
+}
+
+// ---------- Rain starting soon (Open-Meteo minutely_15) ----------
+fun rainStartingInMinutes(p:Place):Int?{
+ val j=Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&current=precipitation&minutely_15=precipitation&forecast_days=1")
+ val cur=j.optJSONObject("current")?:return null
+ if(cur.optDouble("precipitation",0.0)>0.05) return null // already raining
+ val m=j.optJSONObject("minutely_15")?:return null
+ val times=m.optJSONArray("time")?:return null
+ val vals=m.optJSONArray("precipitation")?:return null
+ val now=cur.optString("time")
+ val start=(0 until times.length()).firstOrNull{times.optString(it)>=now}?:return null
+ for(i in start until min(start+5,times.length())){
+  if(vals.optDouble(i,0.0)>0.1) return (i-start)*15
+ }
+ return null
+}
+
+// ---------- Winter extras ----------
+@Composable fun WinterCard(h:JSONObject,c:JSONObject){
+ val times=h.optJSONArray("time"); val now=c.optString("time").take(13)
+ val start=(0 until (times?.length()?:0)).firstOrNull{times!!.optString(it).take(13)==now}?:0
+ var snow24=0.0; var freezeHours=0; var snowHours=0
+ for(i in start until min(start+24,times?.length()?:0)){
+  snow24+=h.optJSONArray("snowfall")?.optDouble(i,0.0)?:0.0
+  val code=h.num("weather_code",i)
+  if(code in listOf(56,57,66,67)) freezeHours++
+  if(code in 71..77||code in 85..86) snowHours++
+ }
+ Glass("❄ WINTER · NEXT 24 HOURS"){
+  Text("Snowfall: ${"%.1f".format(snow24)} cm${if(snowHours>0)" over ~$snowHours h" else ""}",fontSize=18.sp)
+  Text(when{freezeHours>=3->"⚠ Freezing-rain risk: HIGH ($freezeHours h forecast) — icy roads likely"
+            freezeHours>0->"⚠ Freezing-rain risk: possible ($freezeHours h forecast)"
+            else->"Freezing-rain risk: none forecast"},fontSize=16.sp,
+       color=if(freezeHours>0)Color(0xFFFFC46B) else Color.White)
+ }
+}
+
+// ---------- Share a weather card image ----------
+fun shareWeatherCard(ctx:Context,place:String,temp:Int,cond:String,hi:Int,lo:Int){
+ val bmp=Bitmap.createBitmap(1080,1080,Bitmap.Config.ARGB_8888)
+ val cv=Canvas(bmp)
+ val bg=Paint().apply{shader=LinearGradient(0f,0f,0f,1080f,0xFF1E5FB8.toInt(),0xFF7FB2E8.toInt(),Shader.TileMode.CLAMP)}
+ cv.drawRect(0f,0f,1080f,1080f,bg)
+ val white=Paint().apply{color=0xFFFFFFFF.toInt();isAntiAlias=true;textAlign=Paint.Align.CENTER}
+ white.textSize=64f; cv.drawText(place,540f,220f,white)
+ white.textSize=300f; white.isFakeBoldText=false; cv.drawText("$temp°",540f,560f,white)
+ white.textSize=72f; cv.drawText(cond,540f,680f,white)
+ white.textSize=56f; cv.drawText("H: $hi°   L: $lo°",540f,790f,white)
+ white.textSize=40f; white.alpha=200; cv.drawText("GlassSky Weather",540f,990f,white)
+ val dir=File(ctx.cacheDir,"shared").apply{mkdirs()}
+ val file=File(dir,"glasssky-card.png")
+ FileOutputStream(file).use{bmp.compress(Bitmap.CompressFormat.PNG,100,it)}
+ val uri=FileProvider.getUriForFile(ctx,ctx.packageName+".fileprovider",file)
+ val send=Intent(Intent.ACTION_SEND).apply{type="image/png";putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+ ctx.startActivity(Intent.createChooser(send,"Share weather"))
+}
+
+// ---------- Trucker route weather + sleep-stop planner ----------
+private fun haversineKm(aLat:Double,aLon:Double,bLat:Double,bLon:Double):Double{
+ val dLat=Math.toRadians(bLat-aLat); val dLon=Math.toRadians(bLon-aLon)
+ val s=sin(dLat/2).pow(2)+cos(Math.toRadians(aLat))*cos(Math.toRadians(bLat))*sin(dLon/2).pow(2)
+ return 6371.0*2*asin(sqrt(s))
+}
+private fun reverseCity(lat:Double,lon:Double):String=runCatching{
+ val j=Data.get("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=$lat&longitude=$lon&localityLanguage=en")
+ j.optString("city").ifBlank{j.optString("locality")}.ifBlank{j.optString("principalSubdivision")}
+}.getOrDefault("")
+
+@Composable fun RouteDialog(onDismiss:()->Unit){
+ var startQ by remember{mutableStateOf("")}; var destQ by remember{mutableStateOf("")}
+ var start by remember{mutableStateOf<Place?>(null)}; var dest by remember{mutableStateOf<Place?>(null)}
+ var startRes by remember{mutableStateOf(emptyList<Place>())}; var destRes by remember{mutableStateOf(emptyList<Place>())}
+ var hours by remember{mutableFloatStateOf(9f)}
+ var result by remember{mutableStateOf("")}; var busy by remember{mutableStateOf(false)}
+ LaunchedEffect(startQ){ if(startQ.length>=2&&start==null){delay(400);startRes=runCatching{withContext(Dispatchers.IO){Data.search(startQ)}}.getOrDefault(emptyList())} }
+ LaunchedEffect(destQ){ if(destQ.length>=2&&dest==null){delay(400);destRes=runCatching{withContext(Dispatchers.IO){Data.search(destQ)}}.getOrDefault(emptyList())} }
+ Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
+  Column(Modifier.fillMaxSize().background(Color(0xFF141B33)).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)){
+   Row(Modifier.fillMaxWidth()){Text("🚛 Route & sleep-stop planner",Modifier.weight(1f),color=Color.White,fontSize=20.sp);TextButton(onClick=onDismiss){Text("Done")}}
+   Text("Weather along your highway route and where you'll likely reach to sleep tonight. Estimate at ~90 km/h average.",color=Color.White.copy(alpha=.75f),fontSize=13.sp)
+   Spacer(Modifier.height(12.dp))
+   OutlinedTextField(startQ,{startQ=it;start=null},label={Text("Start city")},singleLine=true,modifier=Modifier.fillMaxWidth())
+   for(p in startRes.take(4)) TextButton(onClick={start=p;startQ=p.name;startRes=emptyList()}){Text(p.name,color=Color.White)}
+   OutlinedTextField(destQ,{destQ=it;dest=null},label={Text("Destination city")},singleLine=true,modifier=Modifier.fillMaxWidth())
+   for(p in destRes.take(4)) TextButton(onClick={dest=p;destQ=p.name;destRes=emptyList()}){Text(p.name,color=Color.White)}
+   Spacer(Modifier.height(8.dp))
+   Text("Driving today: ${hours.roundToInt()} hours (~${(hours*90).roundToInt()} km)",color=Color.White,fontSize=16.sp)
+   Slider(hours,{hours=it},valueRange=1f..14f,steps=12)
+   Button(onClick={
+    val s=start; val d=dest
+    if(s==null||d==null){result="Pick a start and destination from the search results first.";return@Button}
+    busy=true; result="Planning route…"
+    // IO work; state updated on main via withContext in a fresh scope.
+    Thread{
+     val txt=runCatching{ planRoute(s,d,hours.roundToInt()) }.getOrElse{"Route failed: ${it.message}. Check connection and try again."}
+     android.os.Handler(android.os.Looper.getMainLooper()).post{ result=txt; busy=false }
+    }.start()
+   },enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(busy)"Planning…" else "Plan route & tonight's stop")}
+   Spacer(Modifier.height(12.dp))
+   Text(result,color=Color.White,fontSize=15.sp,lineHeight=22.sp)
+  }
+ }
+}
+
+private fun planRoute(start:Place,dest:Place,driveHours:Int):String{
+ val route=Data.get("https://router.project-osrm.org/route/v1/driving/${start.lon},${start.lat};${dest.lon},${dest.lat}?overview=full&geometries=geojson")
+ val r0=route.optJSONArray("routes")?.optJSONObject(0) ?: throw Exception("no route found")
+ val totalKm=r0.optDouble("distance")/1000.0
+ val coords=r0.optJSONObject("geometry")?.optJSONArray("coordinates") ?: throw Exception("no route geometry")
+ // Cumulative distance along the route.
+ val pts=mutableListOf<Triple<Double,Double,Double>>() // lat, lon, km from start
+ var acc=0.0; var pLat=start.lat; var pLon=start.lon
+ for(i in 0 until coords.length()){
+  val c=coords.optJSONArray(i)?:continue
+  val lon=c.optDouble(0); val lat=c.optDouble(1)
+  if(i>0) acc+=haversineKm(pLat,pLon,lat,lon)
+  pts+=Triple(lat,lon,acc); pLat=lat; pLon=lon
+ }
+ fun pointAt(km:Double):Pair<Double,Double>{
+  val t=km.coerceIn(0.0,acc)
+  val idx=pts.indexOfFirst{it.third>=t}.let{if(it<0)pts.lastIndex else it}
+  return pts[idx].first to pts[idx].second
+ }
+ val sleepKm=min(driveHours*90.0,totalKm)
+ val sampleKms=(mutableListOf(0.0).apply{
+  var k=100.0; while(k<totalKm){add(k);k+=100.0}
+  add(sleepKm); add(totalKm)
+ }).distinct().sorted()
+ val lats=sampleKms.joinToString(","){pointAt(it).first.toString()}
+ val lons=sampleKms.joinToString(","){pointAt(it).second.toString()}
+ val fc=Data.getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&hourly=temperature_2m,precipitation,snowfall,wind_gusts_10m,weather_code&forecast_days=3&timeformat=unixtime&timezone=auto")
+ val nowSec=System.currentTimeMillis()/1000
+ val sb=StringBuilder()
+ sb.appendLine("${start.name.substringBefore(",")} → ${dest.name.substringBefore(",")}: ${totalKm.roundToInt()} km, ~${"%.1f".format(totalKm/90.0)} h driving")
+ sb.appendLine()
+ sampleKms.forEachIndexed{idx,km->
+  val loc=fc.optJSONObject(idx)?:return@forEachIndexed
+  val h=loc.optJSONObject("hourly")?:return@forEachIndexed
+  val times=h.optJSONArray("time")?:return@forEachIndexed
+  val arrive=nowSec+(km/90.0*3600).toLong()
+  var ti=0; for(i in 0 until times.length()) if(times.optLong(i)<=arrive) ti=i
+  val temp=h.optJSONArray("temperature_2m")?.optDouble(ti,0.0)?:0.0
+  val precip=h.optJSONArray("precipitation")?.optDouble(ti,0.0)?:0.0
+  val snow=h.optJSONArray("snowfall")?.optDouble(ti,0.0)?:0.0
+  val gust=h.optJSONArray("wind_gusts_10m")?.optDouble(ti,0.0)?:0.0
+  val code=h.optJSONArray("weather_code")?.optInt(ti,-1)?:-1
+  val whenStr=java.text.SimpleDateFormat("EEE h:mm a",java.util.Locale.ENGLISH).format(java.util.Date(arrive*1000))
+  val flags=mutableListOf<String>()
+  if(gust>=60) flags+="⚠ gusts ${gust.roundToInt()} km/h — high-profile vehicle caution"
+  if(code in listOf(56,57,66,67)) flags+="⚠ freezing rain"
+  if(snow>0.2) flags+="❄ snow ${"%.1f".format(snow)} cm/h"
+  if(precip>2.5) flags+="🌧 heavy rain"
+  val tag=when{km==sleepKm->"🛏 SLEEP STOP";km==0.0->"Start";km==totalKm->"Destination";else->"${km.roundToInt()} km"}
+  sb.appendLine("$tag · $whenStr · ${temp.roundToInt()}° ${Data.condition(code)} · gust ${gust.roundToInt()} km/h${if(flags.isEmpty())"" else "\n   "+flags.joinToString(" · ")}")
+ }
+ // Tonight at the sleep stop.
+ val sleepIdx=sampleKms.indexOf(sleepKm)
+ val (sLat,sLon)=pointAt(sleepKm)
+ val city=reverseCity(sLat,sLon)
+ val loc=fc.optJSONObject(sleepIdx); val h=loc?.optJSONObject("hourly")
+ if(h!=null){
+  val times=h.optJSONArray("time")
+  val arrive=nowSec+(sleepKm/90.0*3600).toLong()
+  var ti=0; for(i in 0 until (times?.length()?:0)) if(times!!.optLong(i)<=arrive) ti=i
+  var minT=Double.MAX_VALUE; var precipSum=0.0; var snowSum=0.0; var maxGust=0.0
+  for(i in ti until min(ti+10,times?.length()?:0)){
+   minT=min(minT,h.optJSONArray("temperature_2m")?.optDouble(i,0.0)?:0.0)
+   precipSum+=h.optJSONArray("precipitation")?.optDouble(i,0.0)?:0.0
+   snowSum+=h.optJSONArray("snowfall")?.optDouble(i,0.0)?:0.0
+   maxGust=max(maxGust,h.optJSONArray("wind_gusts_10m")?.optDouble(i,0.0)?:0.0)
+  }
+  sb.appendLine()
+  sb.appendLine("🛏 Tonight near ${city.ifBlank{"your stop point"}} (~${sleepKm.roundToInt()} km in): low ${minT.roundToInt()}°, rain ${"%.1f".format(precipSum)} mm, snow ${"%.1f".format(snowSum)} cm, gusts to ${maxGust.roundToInt()} km/h overnight.")
+  if(maxGust>=60) sb.appendLine("⚠ Strong gusts overnight — park nose into the wind if you can.")
+ }
+ sb.appendLine()
+ sb.appendLine("Estimate at ~90 km/h average · Routing: OSRM/OpenStreetMap · Weather: Open-Meteo")
+ return sb.toString()
+}

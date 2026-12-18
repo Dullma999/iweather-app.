@@ -1,0 +1,7 @@
+New in v3.16.0:
+- Weather map layers: Precipitation, Temperature, Air Quality, Wind, Snow (+ Satellite/Clouds), intensity legend, temperature bubble, 1h/12h forecast timeline to +12h.
+- Severe weather alerts (Environment Canada / NWS) for saved places, optional notifications.
+- "Rain starting in ~X minutes" alert.
+- Trucker route weather + sleep-stop planner with wind-gust warnings.
+- Winter card: 24h snowfall + freezing-rain risk.
+- °C/°F and km/h/mph toggle, share weather card, offline last-forecast note.

@@ -9,29 +9,55 @@ html,body{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-se
 #map{position:fixed;top:0;left:0;right:0;bottom:0;background:#dfe8f2}
 .leaflet-control-attribution{font-size:9px!important;background:rgba(20,39,76,.75)!important;color:#fff!important}
 .leaflet-control-attribution a{color:#cfe2ff!important}
-#status{position:fixed;left:8px;bottom:26px;z-index:1000;color:#fff;background:rgba(20,39,76,.75);border-radius:8px;padding:4px 8px;font-size:11px;pointer-events:none;max-width:85%}
+#status{position:fixed;left:8px;bottom:86px;z-index:1000;color:#fff;background:rgba(20,39,76,.75);border-radius:8px;padding:4px 8px;font-size:11px;pointer-events:none;max-width:85%}
 #srcbtn{position:fixed;top:8px;left:8px;z-index:1000;border:0;border-radius:9px;padding:8px 10px;color:#fff;background:rgba(24,58,102,.92);font-size:12px}
-#layers{position:fixed;top:8px;right:8px;z-index:1000;display:flex;gap:4px;background:rgba(24,58,102,.92);border-radius:9px;padding:4px}
-#layers button{border:0;border-radius:7px;padding:6px 9px;color:#cfe2ff;background:transparent;font-size:12px}
-#layers button.on{background:#3e9be9;color:#fff;font-weight:bold}
-#timeline{position:fixed;bottom:26px;left:8px;right:8px;z-index:1000;display:none;gap:8px;align-items:center;background:rgba(20,39,76,.88);padding:8px;border-radius:12px;color:#fff;font-size:12px}
-#timeline button{border:0;border-radius:8px;padding:7px 10px;color:#fff;background:#426bb1}
-#timeline input{min-width:0;flex:1}
+#layerpick{position:fixed;top:8px;right:8px;z-index:1000;border:0;border-radius:9px;padding:8px;color:#fff;background:rgba(24,58,102,.95);font-size:13px;font-weight:bold}
+#legend{position:fixed;left:8px;top:64px;z-index:1000;color:#fff;background:rgba(20,39,76,.82);border-radius:10px;padding:8px 9px;font-size:11px;display:none}
+#legend .ttl{font-weight:bold;margin-bottom:5px}
+#legend .row{display:flex;align-items:center;gap:6px;margin:2px 0}
+#legend .sw{width:14px;height:10px;border-radius:3px;display:inline-block}
+#bar{position:fixed;bottom:26px;left:8px;right:8px;z-index:1000;display:none;flex-direction:column;gap:6px;background:rgba(20,39,76,.9);padding:9px 10px;border-radius:14px;color:#fff;font-size:12px}
+#bar .top{display:flex;align-items:center;gap:8px}
+#bar .ttl{font-weight:bold;font-size:13px}
+#stamp{flex:1;text-align:center}
+#play{border:0;border-radius:8px;padding:7px 12px;color:#fff;background:#426bb1;font-size:14px}
+.tgl{display:flex;background:rgba(255,255,255,.15);border-radius:8px;overflow:hidden}
+.tgl button{border:0;padding:6px 10px;color:#cfe2ff;background:transparent;font-size:12px}
+.tgl button.on{background:#3e9be9;color:#fff;font-weight:bold}
+#bar input{width:100%}
+#ticks{display:flex;justify-content:space-between;font-size:10px;color:#cfe2ff}
+.bubble{background:#fff;color:#123;border-radius:14px;padding:3px 9px;font-weight:bold;font-size:14px;box-shadow:0 1px 5px rgba(0,0,0,.4);white-space:nowrap}
+.glab{color:#fff;font-size:10px;font-weight:bold;text-shadow:0 1px 3px #000;text-align:center;pointer-events:none}
 </style>
 </head>
 <body>
 <div id="map"></div>
 <button id="srcbtn">Map: OpenTopoMap ⇄</button>
-<div id="layers"><button data-layer="rain" class="on">Rain</button><button data-layer="sat">Satellite</button><button data-layer="clouds">Clouds</button></div>
-<div id="status">v3.15.3 · Loading radar…</div>
-<div id="timeline"><button id="play">▶</button><input id="time" type="range" min="0" max="0" value="0"><span id="stamp">—</span></div>
+<select id="layerpick">
+<option value="precip">🌧 Precipitation</option>
+<option value="temp">🌡 Temperature</option>
+<option value="aqi">🍃 Air Quality</option>
+<option value="wind">💨 Wind</option>
+<option value="snow">❄ Snow</option>
+<option value="sat">🛰 Satellite</option>
+<option value="clouds">☁ Clouds</option>
+</select>
+<div id="legend"></div>
+<div id="status">v3.16.0 · Loading…</div>
+<div id="bar">
+ <div class="top"><span class="ttl">Forecast</span><button id="play">▶</button><span id="stamp">—</span>
+ <span class="tgl"><button id="m1">1h</button><button id="m12" class="on">12h</button></span></div>
+ <input id="time" type="range" min="0" max="12" value="0">
+ <div id="ticks"><span>Now</span><span>+2h</span><span>+4h</span><span>+6h</span><span>+8h</span><span>+10h</span><span>+12h</span></div>
+</div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.15.3 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.16.0 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
   var preview=params.get('preview')==='1';
+  var tempP=params.get('temp'), symP=params.get('sym')||'';
   var status=document.getElementById('status');
   var sources=[
     {label:'OpenTopoMap',url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)'},
@@ -39,70 +65,168 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     {label:'Esri Street',url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin · © OpenStreetMap contributors'},
     {label:'OpenStreetMap',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors'}
   ];
-  var srcIndex=0, baseLayer=null, tileErrors=0, tilesLoaded=0, radarLayer=null;
+  var srcIndex=0, baseLayer=null, tileErrors=0, tilesLoaded=0, overlay=null, gridGroup=null;
   var map=L.map('map',{zoomControl:!preview,dragging:!preview,scrollWheelZoom:!preview,doubleClickZoom:!preview,touchZoom:!preview,attributionControl:true});
   map.setView([lat,lon],7);
   function setBase(i){
     srcIndex=i;
     if(baseLayer) map.removeLayer(baseLayer);
-    var s=sources[i];
-    tileErrors=0; tilesLoaded=0;
-    baseLayer=L.tileLayer(s.url,{maxZoom:17,attribution:s.attr+' · Radar © RainViewer'});
-    baseLayer.on('tileload',function(){tilesLoaded++; if(tilesLoaded===1) status.textContent='Map tiles loading OK';});
+    var s=sources[i]; tileErrors=0; tilesLoaded=0;
+    baseLayer=L.tileLayer(s.url,{maxZoom:17,attribution:s.attr+' · Radar © RainViewer · Forecast © Open-Meteo'});
     baseLayer.on('tileerror',function(){tileErrors++; status.textContent='Tile errors: '+tileErrors+' ('+s.label+') — tap Map button to switch source';});
     baseLayer.addTo(map);
-    if(radarLayer) radarLayer.bringToFront();
+    if(overlay) overlay.bringToFront();
+    if(gridGroup) gridGroup.bringToFront();
     document.getElementById('srcbtn').textContent='Map: '+s.label+' ⇄';
   }
   document.getElementById('srcbtn').addEventListener('click',function(){setBase((srcIndex+1)%sources.length);});
-  L.circleMarker([lat,lon],{radius:6,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
-
-  var frames=[], satFrames=[], frameIndex=0, host='', playing=false, timer=null, layer='rain';
-  var range=document.getElementById('time'), stamp=document.getElementById('stamp'), playBtn=document.getElementById('play');
-  if(!preview) document.getElementById('timeline').style.display='flex';
-  function showFrame(i){
-    if(!frames.length) return;
-    frameIndex=(i+frames.length)%frames.length;
-    var url=host+frames[frameIndex].path+(layer==='sat'?'/256/{z}/{x}/{y}/0/0_0.png':'/256/{z}/{x}/{y}/2/1_1.png');
-    if(radarLayer) map.removeLayer(radarLayer);
-    radarLayer=L.tileLayer(url,{opacity:layer==='sat'?0.85:0.72,maxNativeZoom:7,maxZoom:17});
-    radarLayer.addTo(map);
-    range.value=frameIndex;
-    stamp.textContent=new Date(frames[frameIndex].time*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  // Temperature bubble at the selected location.
+  if(tempP!==null&&tempP!==''){
+    L.marker([lat,lon],{icon:L.divIcon({className:'',html:'<div class="bubble">'+tempP+'° '+symP+'</div>',iconSize:[64,26],iconAnchor:[32,13]})}).addTo(map);
+  } else {
+    L.circleMarker([lat,lon],{radius:6,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
   }
-  playBtn.addEventListener('click',function(){
-    playing=!playing;
-    playBtn.textContent=playing?'❚❚':'▶';
-    if(playing){ timer=setInterval(function(){showFrame(frameIndex+1);},900); }
-    else if(timer){ clearInterval(timer); timer=null; }
-  });
-  range.addEventListener('input',function(){showFrame(Number(range.value));});
 
-  var radarFrames=[];
+  var layer='precip', mode='12h', frameIndex=0, playing=false, timer=null;
+  var radarFrames=[], satFrames=[], host='';
+  var grid=null; // {points:[{lat,lon}], times:[epoch], vars:{precip:[[..]],temp,snow,wind,gust,aqi}}
+  var range=document.getElementById('time'), stamp=document.getElementById('stamp'), playBtn=document.getElementById('play');
+  var bar=document.getElementById('bar'), legend=document.getElementById('legend');
+
+  var SCALES={
+    precip:{title:'Precipitation',unit:'mm/h',steps:[[0.1,'#7dd3fc','Light'],[1,'#38bdf8',''],[2.5,'#2563eb','Moderate'],[7,'#facc15',''],[15,'#f97316','Heavy'],[30,'#dc2626','Extreme']]},
+    temp:{title:'Temperature',unit:'°C',steps:[[-20,'#7c3aed','-20°'],[-10,'#2563eb','-10°'],[0,'#38bdf8','0°'],[10,'#4ade80','10°'],[20,'#facc15','20°'],[30,'#f97316','30°'],[38,'#dc2626','38°+']]},
+    aqi:{title:'Air Quality',unit:'US AQI',steps:[[0,'#4ade80','Good 0'],[51,'#facc15','Moderate 51'],[101,'#fb923c','Sensitive 101'],[151,'#ef4444','Unhealthy 151'],[201,'#a855f7','Very unhealthy 201']]},
+    wind:{title:'Wind',unit:'km/h',steps:[[0,'#a5f3fc','0'],[15,'#4ade80','15'],[30,'#facc15','30'],[45,'#fb923c','45'],[60,'#ef4444','60+ gust caution']]},
+    snow:{title:'Snowfall',unit:'cm/h',steps:[[0.1,'#e0f2fe','Light'],[0.5,'#bae6fd',''],[1,'#7dd3fc','Moderate'],[2.5,'#38bdf8','Heavy'],[5,'#2563eb','Extreme']]}
+  };
+  function colorFor(name,v){
+    var st=SCALES[name].steps, col=null;
+    for(var i=0;i<st.length;i++){ if(v>=st[i][0]) col=st[i][1]; }
+    return col;
+  }
+  function showLegend(name){
+    if(preview||!SCALES[name]){ legend.style.display='none'; return; }
+    var sc=SCALES[name], html='<div class="ttl">'+sc.title+' ('+sc.unit+')</div>';
+    sc.steps.forEach(function(s){ if(s[2]) html+='<div class="row"><span class="sw" style="background:'+s[1]+'"></span>'+s[2]+'</div>'; });
+    legend.innerHTML=html; legend.style.display='block';
+  }
+  function fmtTime(epoch){
+    var d=new Date(epoch*1000);
+    return d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+' · '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  }
+  function clearOverlay(){
+    if(overlay){ map.removeLayer(overlay); overlay=null; }
+    if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; }
+  }
+  function showTiles(frames,i,isSat){
+    if(!frames.length){ status.textContent='Layer loading…'; return; }
+    frameIndex=(i+frames.length)%frames.length;
+    clearOverlay();
+    var url=host+frames[frameIndex].path+(isSat?'/256/{z}/{x}/{y}/0/0_0.png':'/256/{z}/{x}/{y}/2/1_1.png');
+    overlay=L.tileLayer(url,{opacity:isSat?0.85:0.72,maxNativeZoom:7,maxZoom:17});
+    overlay.addTo(map);
+    range.max=frames.length-1; range.value=frameIndex;
+    stamp.textContent=fmtTime(frames[frameIndex].time);
+  }
+  function showGrid(hourIdx){
+    if(!grid){ status.textContent='Forecast loading…'; return; }
+    frameIndex=Math.max(0,Math.min(12,hourIdx));
+    clearOverlay();
+    gridGroup=L.layerGroup();
+    var varName={precip:'precip',temp:'temp',aqi:'aqi',wind:'wind',snow:'snow'}[layer];
+    var ti=grid.startIdx+frameIndex;
+    grid.points.forEach(function(p,pi){
+      var series=grid.vars[varName]&&grid.vars[varName][pi];
+      if(!series) return;
+      var v=series[ti]; if(v===null||v===undefined) return;
+      var col=colorFor(layer,v);
+      if(col) L.circleMarker([p.lat,p.lon],{radius:36,stroke:false,fillColor:col,fillOpacity:layer==='temp'||layer==='aqi'?0.45:0.6}).addTo(gridGroup);
+      if(!preview&&(layer==='temp'||layer==='aqi'||layer==='wind')){
+        var lab=layer==='wind'?Math.round(v):Math.round(v)+'°';
+        if(layer==='aqi') lab=Math.round(v);
+        L.marker([p.lat,p.lon],{interactive:false,icon:L.divIcon({className:'glab',html:lab,iconSize:[40,14],iconAnchor:[20,7]})}).addTo(gridGroup);
+      }
+    });
+    gridGroup.addTo(map);
+    range.max=12; range.value=frameIndex;
+    stamp.textContent=fmtTime(grid.times[ti]);
+    status.textContent='Forecast grid · Open-Meteo (sampled points, not radar)';
+  }
+  function render(i){
+    if(layer==='clouds') return;
+    if(layer==='sat'){ showTiles(satFrames,i===undefined?satFrames.length-1:i,true); return; }
+    if(layer==='precip'&&mode==='1h'){ showTiles(radarFrames,i===undefined?radarFrames.length-1:i,false); return; }
+    showGrid(i===undefined?0:i);
+  }
   function setLayer(name){
     layer=name;
-    document.querySelectorAll('#layers button').forEach(function(b){ b.classList.toggle('on', b.dataset.layer===name); });
-    if(radarLayer){ map.removeLayer(radarLayer); radarLayer=null; }
+    document.getElementById('layerpick').value=name;
+    showLegend(name);
+    bar.style.display=(!preview&&name!=='clouds')?'flex':'none';
     if(name==='clouds'){
-      // NASA GIBS MODIS true-colour clouds (daily, keyless).
+      clearOverlay();
       var d=new Date(Date.now()-86400000).toISOString().slice(0,10);
-      radarLayer=L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/'+d+'/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg',{opacity:0.85,maxNativeZoom:9,maxZoom:17,attribution:'NASA GIBS'});
-      radarLayer.addTo(map);
-      document.getElementById('timeline').style.display='none';
+      overlay=L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/'+d+'/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg',{opacity:0.85,maxNativeZoom:9,maxZoom:17,attribution:'NASA GIBS'});
+      overlay.addTo(map);
       status.textContent='Clouds (NASA MODIS) '+d;
       return;
     }
-    frames=(name==='sat'?satFrames:radarFrames);
-    if(!preview) document.getElementById('timeline').style.display='flex';
-    if(frames.length){ range.max=frames.length-1; showFrame(frames.length-1);
-      status.textContent=(name==='sat'?'Satellite (infrared) ':'Radar ')+'updated '+new Date(frames[frames.length-1].time*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-    } else status.textContent='Layer loading…';
+    if(name==='sat') status.textContent='Satellite (infrared) · RainViewer';
+    if(name==='precip'&&mode==='1h') status.textContent='Observed radar + nowcast · RainViewer';
+    render();
   }
-  document.querySelectorAll('#layers button').forEach(function(b){ b.addEventListener('click',function(){ setLayer(b.dataset.layer); }); });
+  document.getElementById('layerpick').addEventListener('change',function(e){ setLayer(e.target.value); });
+  function setMode(m){
+    mode=m;
+    document.getElementById('m1').classList.toggle('on',m==='1h');
+    document.getElementById('m12').classList.toggle('on',m==='12h');
+    if(layer==='precip') setLayer('precip');
+  }
+  document.getElementById('m1').addEventListener('click',function(){setMode('1h');});
+  document.getElementById('m12').addEventListener('click',function(){setMode('12h');});
+  playBtn.addEventListener('click',function(){
+    playing=!playing;
+    playBtn.textContent=playing?'❚❚':'▶';
+    if(playing){ timer=setInterval(function(){
+      var max=Number(range.max);
+      render(frameIndex>=max?0:frameIndex+1);
+    },900); }
+    else if(timer){ clearInterval(timer); timer=null; }
+  });
+  range.addEventListener('input',function(){render(Number(range.value));});
 
-  // Leaflet measures its container once at init. If the WebView was not yet
-  // laid out at card size, tiles/marker/status land outside the visible
-  // area. Re-measure on every resize signal and shortly after load.
+  // Forecast grid: real Open-Meteo hourly values sampled on a 7x7 grid.
+  function loadGrid(){
+    var pts=[],lats=[],lons=[];
+    for(var i=-3;i<=3;i++) for(var j=-3;j<=3;j++){
+      var la=+(lat+i*0.55).toFixed(3), lo=+(lon+j*0.75).toFixed(3);
+      pts.push({lat:la,lon:lo}); lats.push(la); lons.push(lo);
+    }
+    var base='latitude='+lats.join(',')+'&longitude='+lons.join(',');
+    var fUrl='https://api.open-meteo.com/v1/forecast?'+base+'&hourly=temperature_2m,precipitation,snowfall,wind_speed_10m,wind_gusts_10m&forecast_days=3&timeformat=unixtime&timezone=auto';
+    var aUrl='https://air-quality-api.open-meteo.com/v1/air-quality?'+base+'&hourly=us_aqi&forecast_days=3&timeformat=unixtime&timezone=auto';
+    Promise.all([
+      fetch(fUrl).then(function(r){return r.json();}),
+      fetch(aUrl).then(function(r){return r.json();}).catch(function(){return null;})
+    ]).then(function(res){
+      var fc=Array.isArray(res[0])?res[0]:[res[0]];
+      var aq=res[1]?(Array.isArray(res[1])?res[1]:[res[1]]):[];
+      if(!fc[0]||!fc[0].hourly) throw new Error('forecast unavailable');
+      var times=fc[0].hourly.time, now=Date.now()/1000, start=0;
+      for(var k=0;k<times.length;k++){ if(times[k]<=now) start=k; }
+      grid={points:pts,times:times,startIdx:start,vars:{
+        temp:fc.map(function(x){return x.hourly.temperature_2m;}),
+        precip:fc.map(function(x){return x.hourly.precipitation;}),
+        snow:fc.map(function(x){return x.hourly.snowfall;}),
+        wind:fc.map(function(x){return x.hourly.wind_speed_10m;}),
+        gust:fc.map(function(x){return x.hourly.wind_gusts_10m;}),
+        aqi:aq.map(function(x){return x&&x.hourly?x.hourly.us_aqi:null;})
+      }};
+      if(layer!=='sat'&&layer!=='clouds'&&!(layer==='precip'&&mode==='1h')) render(frameIndex);
+    }).catch(function(e){ status.textContent='Forecast grid unavailable: '+e.message; });
+  }
+
   window.__skyglassResize=function(){ try{ map.invalidateSize(); }catch(e){} };
   window.addEventListener('resize',window.__skyglassResize);
   window.addEventListener('orientationchange',window.__skyglassResize);
@@ -111,17 +235,24 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     if(preview) map.setView([lat,lon],7);
   },ms); });
 
+  if(preview){
+    document.getElementById('layerpick').style.display='none';
+    document.getElementById('srcbtn').style.display='none';
+    mode='1h';
+  }
   setBase(0);
+  setLayer('precip');
+  loadGrid();
   fetch('https://api.rainviewer.com/public/weather-maps.json')
     .then(function(r){ if(!r.ok) throw new Error('Radar service HTTP '+r.status); return r.json(); })
     .then(function(json){
       host=json.host.replace(/\/$/,'');
-      radarFrames=(json.radar&&json.radar.past)||[];
+      radarFrames=((json.radar&&json.radar.past)||[]).concat((json.radar&&json.radar.nowcast)||[]);
       satFrames=(json.satellite&&json.satellite.infrared)||[];
-      if(!radarFrames.length) throw new Error('No radar observations available');
-      setLayer(layer);
+      if(preview||(layer==='precip'&&mode==='1h')||layer==='sat') render();
+      else if(!grid) status.textContent='Radar ready · forecast loading…';
     })
-    .catch(function(e){ status.textContent='Radar unavailable: '+e.message; });
+    .catch(function(e){ if(preview) status.textContent='Radar unavailable: '+e.message; });
 })();
 </script>
 </body>

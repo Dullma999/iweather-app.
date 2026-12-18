@@ -2,13 +2,24 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.15.3
+## Latest release — v3.16.0
 
-- Current location now shows the actual city name (reverse geocoded)
-- Fresh installs ask for location first and default to your own city
-  instead of the Brampton fallback; existing saved places are unchanged
-- Map layer selector: Rain radar, Satellite (infrared) and Clouds
-  (NASA MODIS true colour), each with the timeline where available
+- Full-screen weather map: Precipitation, Temperature, Air Quality, Wind
+  and Snow layers (plus Satellite/Clouds), intensity legend, temperature
+  bubble, and a Forecast bar with play/pause, 1h/12h toggle and a
+  Now-to-+12h timeline scrubber. Observed radar/nowcast from RainViewer;
+  forecast layers are real Open-Meteo hourly values sampled on a grid
+- Severe weather alerts from Environment Canada and the US National
+  Weather Service for your saved places, with optional notifications
+- "Rain starting in ~X minutes" banner/notification (Open-Meteo
+  15-minute precipitation)
+- Trucker route weather + sleep-stop planner: start, destination and
+  driving hours give highway conditions along the route (OSRM routing),
+  wind-gust warnings for high-profile vehicles, and tonight's weather at
+  your estimated sleep stop
+- Winter card: snowfall accumulation next 24h and freezing-rain risk
+- °C/°F and km/h/mph unit toggle, share-a-weather-card image, and an
+  offline note when showing the last cached forecast
 
 - Drag (scrub) on any hourly graph — temperature, chance of precipitation,
   and every card detail — to see the hour, condition and value, with a

@@ -7,7 +7,12 @@ Features:
 - Tap any card (humidity, wind, UV, pressure, visibility and more) for its hourly graph, daily summary and comparison with the previous day
 - Smooth animations throughout
 - Drag on hourly graphs to see hour-by-hour values
-- Map with layer selector: rain radar, satellite and clouds, plus switchable base-map sources (OpenTopoMap, OpenStreetMap and others, radar from RainViewer)
+- Weather map with Precipitation, Temperature, Air Quality, Wind and Snow layers, intensity legend, temperature bubble and a 12-hour forecast timeline (RainViewer radar, Open-Meteo forecast grid)
+- Severe weather alerts (Environment Canada / US National Weather Service) with optional notifications
+- "Rain starting in ~X minutes" alerts
+- Trucker route weather and sleep-stop planner with wind-gust warnings
+- Winter snowfall and freezing-rain risk card
+- °C/°F and km/h/mph units, shareable weather card, offline last forecast
 - Current location shows your city name
 - Multiple saved places with swipe navigation
 - Home-screen widget
