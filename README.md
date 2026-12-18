@@ -2,7 +2,7 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.3
+## Latest release — v3.20.4
 
 Page dots pinned to the very bottom as an overlay — the black toolbar
 bar that sat behind the city title is gone, title clean on the sky.
