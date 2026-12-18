@@ -69,7 +69,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   ];
   var srcIndex=0, baseLayer=null, labelLayer=null, tileErrors=0, tilesLoaded=0, overlay=null, gridGroup=null;
   var map=L.map('map',{zoomControl:!preview,dragging:!preview,scrollWheelZoom:!preview,doubleClickZoom:!preview,touchZoom:!preview,attributionControl:true});
-  map.setView([lat,lon],11);
+  map.setView([lat,lon],10);
   function setBase(i){
     srcIndex=i;
     if(baseLayer) map.removeLayer(baseLayer);
@@ -286,7 +286,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   window.addEventListener('orientationchange',window.__skyglassResize);
   [100,400,1000,2000].forEach(function(ms){ setTimeout(function(){
     window.__skyglassResize();
-    if(preview) map.setView([lat,lon],11);
+    if(preview) map.setView([lat,lon],10);
   },ms); });
 
   if(preview){
