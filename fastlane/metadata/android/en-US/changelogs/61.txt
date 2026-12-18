@@ -1,0 +1,2 @@
+GlassSky Weather 3.20.2
+• Removed duplicate icons beside the city name — clean centered title
