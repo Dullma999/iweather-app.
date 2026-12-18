@@ -44,7 +44,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 <option value="clouds">☁ Clouds</option>
 </select>
 <div id="legend"></div>
-<div id="status">v3.16.6 · Loading…</div>
+<div id="status">v3.16.7 · Loading…</div>
 <div id="bar">
  <div class="top"><span class="ttl">Forecast</span><button id="play">▶</button><span id="stamp">—</span>
  <span class="tgl"><button id="m1">1h</button><button id="m12" class="on">12h</button></span></div>
@@ -53,7 +53,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.16.6 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.16.7 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
@@ -61,22 +61,28 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   var tempP=params.get('temp'), symP=params.get('sym')||'';
   var status=document.getElementById('status');
   var sources=[
-    {label:'Dark',url:'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors © CARTO'},
+    {label:'Dark',url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',labels:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin, © OpenStreetMap contributors'},
     {label:'OpenTopoMap',url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)'},
     {label:'OSM France',url:'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors'},
     {label:'Esri Street',url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin · © OpenStreetMap contributors'},
     {label:'OpenStreetMap',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors'}
   ];
-  var srcIndex=0, baseLayer=null, tileErrors=0, tilesLoaded=0, overlay=null, gridGroup=null;
+  var srcIndex=0, baseLayer=null, labelLayer=null, tileErrors=0, tilesLoaded=0, overlay=null, gridGroup=null;
   var map=L.map('map',{zoomControl:!preview,dragging:!preview,scrollWheelZoom:!preview,doubleClickZoom:!preview,touchZoom:!preview,attributionControl:true});
   map.setView([lat,lon],10);
   function setBase(i){
     srcIndex=i;
     if(baseLayer) map.removeLayer(baseLayer);
+    if(labelLayer){ map.removeLayer(labelLayer); labelLayer=null; }
     var s=sources[i]; tileErrors=0; tilesLoaded=0;
     baseLayer=L.tileLayer(s.url,{maxZoom:17,attribution:s.attr+' · Radar © RainViewer · Forecast © Open-Meteo'});
     baseLayer.on('tileerror',function(){tileErrors++; status.textContent='Tile errors: '+tileErrors+' ('+s.label+') — tap Map button to switch source';});
     baseLayer.addTo(map);
+    if(s.labels){
+      if(!map.getPane('labels')){ map.createPane('labels'); map.getPane('labels').style.zIndex=350; map.getPane('labels').style.pointerEvents='none'; }
+      labelLayer=L.tileLayer(s.labels,{maxZoom:17,pane:'labels'});
+      labelLayer.addTo(map);
+    }
     if(overlay) overlay.bringToFront();
     if(gridGroup) gridGroup.bringToFront();
     document.getElementById('srcbtn').textContent='Map: '+s.label+' ⇄';
