@@ -131,7 +131,6 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     val ctx = LocalContext.current
     val prefs = remember { Data.prefs(ctx) }
     val idx = hourIndex(h, c)
-    TileGrid {
     val times = h.optJSONArray("time")
     fun tLabel(i: Int) = times?.optString(i)?.takeLast(5) ?: ""
 
@@ -173,41 +172,6 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             }
             Text("From forecast wind gusts, precipitation, snow, visibility, freezing rain and temperature.", fontSize = 12.sp, color = LocalWx.current.dim)
         }
-    }
-
-    // Sun glare
-    if (d != null) {
-        val sr = d.optJSONArray("sunrise")?.optString(todayIdx)?.takeLast(5) ?: ""
-        val ss = d.optJSONArray("sunset")?.optString(todayIdx)?.takeLast(5) ?: ""
-        if (sr.isNotBlank() && ss.isNotBlank()) InfoTile("SUN GLARE", "Sunrise $sr · Sunset $ss") {
-            Text("☀ Driving east near sunrise ($sr) or west near sunset ($ss): expect strong glare for about 45 min either side. Sunglasses + clean windshield.", fontSize = 15.sp, lineHeight = 22.sp)
-        }
-    }
-
-    // Lightning risk from CAPE
-    val capeVals = (idx until min(idx + 24, times?.length() ?: 0)).map { hv(h, "cape", it) }.filter { !it.isNaN() }
-    if (capeVals.isNotEmpty()) {
-        val capeMax = capeVals.max()
-        InfoTile("LIGHTNING RISK · NEXT 24 H", "CAPE max ${capeMax.roundToInt()} J/kg") {
-            Text(when {
-                capeMax >= 2500 -> "⚠ High instability (CAPE ${capeMax.roundToInt()} J/kg) — strong thunderstorms possible."
-                capeMax >= 1000 -> "Moderate instability (CAPE ${capeMax.roundToInt()} J/kg) — thunderstorms possible."
-                capeMax >= 300 -> "Slight instability (CAPE ${capeMax.roundToInt()} J/kg) — isolated showers/storms possible."
-                else -> "Low instability (CAPE ${capeMax.roundToInt()} J/kg) — thunderstorms unlikely."
-            }, fontSize = 15.sp, lineHeight = 22.sp)
-        }
-    }
-
-    // Wildfire smoke from PM2.5
-    val pm25 = air?.optJSONObject("current")?.optDouble("pm2_5", Double.NaN)
-    if (pm25 != null && !pm25.isNaN()) InfoTile("WILDFIRE SMOKE · PM2.5", "PM2.5 ${pm25.roundToInt()} µg/m³") {
-        Text("PM2.5 ${pm25.roundToInt()} µg/m³ — " + when {
-            pm25 >= 75 -> "⚠ heavy smoke likely; limit outdoor exertion, keep cab filter on recirculate."
-            pm25 >= 35 -> "smoke/haze possible; sensitive people take care."
-            pm25 >= 12 -> "light haze possible."
-            else -> "air is clean; no significant smoke."
-        }, fontSize = 15.sp, lineHeight = 22.sp)
-        Text("Open-Meteo air quality (CAMS).", fontSize = 12.sp, color = LocalWx.current.dim)
     }
 
     // Road conditions (Ontario/NB 511 incidents & closures, same built-in keys)
@@ -253,6 +217,42 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Compare saved cities
+
+    // Sun glare
+    if (d != null) {
+        val sr = d.optJSONArray("sunrise")?.optString(todayIdx)?.takeLast(5) ?: ""
+        val ss = d.optJSONArray("sunset")?.optString(todayIdx)?.takeLast(5) ?: ""
+        if (sr.isNotBlank() && ss.isNotBlank()) InfoTile("SUN GLARE", "Sunrise $sr · Sunset $ss") {
+            Text("☀ Driving east near sunrise ($sr) or west near sunset ($ss): expect strong glare for about 45 min either side. Sunglasses + clean windshield.", fontSize = 15.sp, lineHeight = 22.sp)
+        }
+    }
+
+    // Lightning risk from CAPE
+    val capeVals = (idx until min(idx + 24, times?.length() ?: 0)).map { hv(h, "cape", it) }.filter { !it.isNaN() }
+    if (capeVals.isNotEmpty()) {
+        val capeMax = capeVals.max()
+        InfoTile("LIGHTNING RISK · NEXT 24 H", "CAPE max ${capeMax.roundToInt()} J/kg") {
+            Text(when {
+                capeMax >= 2500 -> "⚠ High instability (CAPE ${capeMax.roundToInt()} J/kg) — strong thunderstorms possible."
+                capeMax >= 1000 -> "Moderate instability (CAPE ${capeMax.roundToInt()} J/kg) — thunderstorms possible."
+                capeMax >= 300 -> "Slight instability (CAPE ${capeMax.roundToInt()} J/kg) — isolated showers/storms possible."
+                else -> "Low instability (CAPE ${capeMax.roundToInt()} J/kg) — thunderstorms unlikely."
+            }, fontSize = 15.sp, lineHeight = 22.sp)
+        }
+    }
+
+    // Wildfire smoke from PM2.5
+    val pm25 = air?.optJSONObject("current")?.optDouble("pm2_5", Double.NaN)
+    if (pm25 != null && !pm25.isNaN()) InfoTile("WILDFIRE SMOKE · PM2.5", "PM2.5 ${pm25.roundToInt()} µg/m³") {
+        Text("PM2.5 ${pm25.roundToInt()} µg/m³ — " + when {
+            pm25 >= 75 -> "⚠ heavy smoke likely; limit outdoor exertion, keep cab filter on recirculate."
+            pm25 >= 35 -> "smoke/haze possible; sensitive people take care."
+            pm25 >= 12 -> "light haze possible."
+            else -> "air is clean; no significant smoke."
+        }, fontSize = 15.sp, lineHeight = 22.sp)
+        Text("Open-Meteo air quality (CAMS).", fontSize = 12.sp, color = LocalWx.current.dim)
+    }
+
     val savedCities = remember {
         (prefs.getString("cities_ordered", null)?.split("\n")?.filter { it.isNotBlank() }
             ?.mapNotNull { val a = it.split("|"); if (a.size == 3) runCatching { Place(a[0], a[1].toDouble(), a[2].toDouble()) }.getOrNull() else null }
@@ -438,7 +438,6 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     // Camera favourites entry
     val favCount = remember { prefs.getStringSet("cam_favs", emptySet())!!.size }
     Glass("CAMERA FAVOURITES", onClick = onCameras, modifier = Modifier.fillMaxWidth(.485f)) {
-        Text(if (favCount > 0) "★ $favCount favourite camera(s) — tap to open Cameras" else "☆ Star cameras in the Cameras section for one-tap access", fontSize = 16.sp)
-    }
+        Text(if (favCount > 0) "★ $favCount favourite(s) — tap to open" else "☆ Star cameras for one-tap access", fontSize = 15.sp)
     }
 }

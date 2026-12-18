@@ -2,9 +2,16 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.19.4
+## Latest release — v3.19.5
 
-Readable in snow and fog: on light snowy/foggy daytime backgrounds the app
+Masonry tile layout: info tiles now pack into whichever column is shorter,
+so tall tiles no longer leave empty gaps beside them, and all tile groups
+share one grid. Highway Cameras / Driving Mode / Camera Favourites entry
+cards are compact one-liners. Precipitation, Winter, Road Conditions and
+Winter Driving Index open full width by default (forced open once on
+upgrade; collapse is still remembered after that).
+
+Readable in snow and fog (v3.19.4): on light snowy/foggy daytime backgrounds the app
 now switches to dark text with darker glass borders (white text stays on
 dark night/storm skies, and other daytime cards get a darker glass so small
 words stay readable). Info tiles now sit two side by side in a grid instead

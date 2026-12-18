@@ -150,7 +150,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.19.4", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.19.5", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -333,7 +333,6 @@ fun QueueCards(
         tempC in -2.0..1.0 && spread <= 1.5 -> 1
         else -> 0
     }
-    TileGrid {
     InfoTile("ROAD CONDITIONS · BLACK ICE", when(iceRisk){2->"⚠ Risk HIGH";1->"⚠ Risk possible";else->"Risk low"}) {
         Text(
             when (iceRisk) {
@@ -509,12 +508,10 @@ fun QueueCards(
 
     // Entry cards
     Glass("HIGHWAY CAMERAS", onClick = onCameras, modifier = Modifier.fillMaxWidth(.485f)) {
-        Text("📷 Nearest free public highway cameras to ${place.name.substringBefore(",")}", fontSize = 16.sp)
-        Text("Official public feeds only · tap to view", fontSize = 13.sp, color = LocalWx.current.dim)
+        Text("📷 Live cameras near ${place.name.substringBefore(",")}", fontSize = 15.sp)
     }
     Glass("DRIVING MODE", onClick = onDriving, modifier = Modifier.fillMaxWidth(.485f)) {
-        Text("🧭 GPS speed, weather and alerts — screen stays awake", fontSize = 16.sp)
-    }
+        Text("🧭 GPS speed + alerts", fontSize = 15.sp)
     }
 }
 
@@ -721,7 +718,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.19.4 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.19.5 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -772,7 +769,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.4")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.5")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }
