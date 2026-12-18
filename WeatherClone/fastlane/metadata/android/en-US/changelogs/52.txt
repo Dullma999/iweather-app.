@@ -1,0 +1,7 @@
+GlassSky Weather 3.19.3 — notification fix
+• Background alert checks every ~30 minutes (was 2 hours)
+• Immediate check when alerts are turned on and on app launch
+• First-launch prompt to enable alerts
+• Settings: Send test notification, last background check time,
+  battery-optimization exemption button
+• Alerts only marked notified after a notification actually posts

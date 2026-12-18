@@ -35,22 +35,27 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
     override fun doWork(): Result {
         val ctx = applicationContext
         val prefs = Data.prefs(ctx)
-        if (!prefs.getBoolean("alerts_on", false)) return Result.success()
+        prefs.edit().putLong("last_bg_check", System.currentTimeMillis()).apply()
+        if (!prefs.getBoolean("alerts_on", false)) {
+            prefs.edit().putString("last_bg_result", "Alerts are off").apply()
+            return Result.success()
+        }
+        var posted = 0
         return try {
             val saved = prefs.getString("cities_ordered", null)?.split("\n")?.filter { it.isNotBlank() }
                 ?.mapNotNull { val a = it.split("|"); if (a.size == 3) runCatching { Place(a[0], a[1].toDouble(), a[2].toDouble()) }.getOrNull() else null }
                 ?: emptyList()
             val places = (saved + Data.place(ctx)).distinctBy { "${it.lat},${it.lon}" }
             Alerts.fetchFor(places).forEach {
-                Alerts.post(ctx, it.id, "⚠ " + it.title, it.area + " · " + it.source)
+                if (Alerts.post(ctx, it.id, "⚠ " + it.title, it.area + " · " + it.source)) posted++
             }
             val place = Data.place(ctx)
             val rs = runCatching { rainStartingInMinutes(place) }.getOrNull()
-            if (rs != null) Alerts.post(
+            if (rs != null && Alerts.post(
                 ctx, "rain:${place.name}:${System.currentTimeMillis() / 3600000}",
                 "🌧 Rain starting in ~$rs min",
                 "Precipitation expected soon in ${place.name.substringBefore(",")} (Open-Meteo)."
-            )
+            )) posted++
             // Saved-route weather: alerts at both ends of each saved route.
             val routes = prefs.getString("saved_routes", "")!!.split("\n").filter { it.isNotBlank() }
             for (entry in routes.take(4)) {
@@ -61,22 +66,35 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
                     Place(f[3], f[4].toDouble(), f[5].toDouble())
                 )
                 Alerts.fetchFor(pts).forEach {
-                    Alerts.post(ctx, "route:" + it.id, "🚛 Route alert: " + it.title,
-                        "${f[0].substringBefore(",")} → ${f[3].substringBefore(",")} · " + it.area)
+                    if (Alerts.post(ctx, "route:" + it.id, "🚛 Route alert: " + it.title,
+                        "${f[0].substringBefore(",")} → ${f[3].substringBefore(",")} · " + it.area)) posted++
                 }
             }
+            prefs.edit().putString("last_bg_result",
+                if (!Alerts.canPost(ctx)) "Notification permission not granted"
+                else if (posted > 0) "$posted notification(s) posted" else "Checked — nothing new").apply()
             Result.success()
         } catch (e: Exception) {
+            prefs.edit().putString("last_bg_result", "Check failed — will retry").apply()
             Result.retry()
         }
     }
     companion object {
         fun schedule(c: Context) {
-            val req = PeriodicWorkRequestBuilder<AlertWorker>(2, TimeUnit.HOURS)
+            // 30 min is WorkManager's minimum periodic interval. UPDATE (not
+            // KEEP) so interval changes actually replace the old schedule.
+            val req = PeriodicWorkRequestBuilder<AlertWorker>(30, TimeUnit.MINUTES, 10, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(c).enqueueUniquePeriodicWork(
-                "weather-alerts-bg", ExistingPeriodicWorkPolicy.KEEP, req)
+                "weather-alerts-bg", ExistingPeriodicWorkPolicy.UPDATE, req)
+        }
+        fun runNow(c: Context) {
+            val req = OneTimeWorkRequestBuilder<AlertWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(c).enqueueUniqueWork(
+                "weather-alerts-now", ExistingWorkPolicy.REPLACE, req)
         }
     }
 }

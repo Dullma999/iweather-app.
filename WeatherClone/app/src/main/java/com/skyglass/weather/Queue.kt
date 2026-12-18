@@ -11,6 +11,8 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -82,7 +84,42 @@ fun SettingsDialog(
                     Text("Severe weather + rain-starting notifications", Modifier.weight(1f), fontSize = 16.sp)
                     Switch(checked = alertsOn, onCheckedChange = { onAlerts() })
                 }
-                Text("Environment Canada + US National Weather Service, checked in the background about every 2 hours and on open/refresh", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                Text("Environment Canada + US National Weather Service, checked in the background about every 30 minutes and on open/refresh", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                val prefs = Data.prefs(ctx)
+                val lastCheck = prefs.getLong("last_bg_check", 0L)
+                Text("Last background check: " + if (lastCheck > 0)
+                    java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(lastCheck)) +
+                    " — " + (prefs.getString("last_bg_result", "") ?: "")
+                    else "not yet (turn alerts on, then wait or reopen the app)",
+                    fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                var testMsg by remember { mutableStateOf("") }
+                TextButton(onClick = {
+                    testMsg = if (Alerts.postTest(ctx)) "Test notification sent — check your notification shade."
+                    else "Could not post: notification permission is denied. Allow notifications for GlassSky in Android Settings."
+                }) { Text("🔔 Send test notification", fontSize = 16.sp) }
+                if (testMsg.isNotEmpty()) {
+                    Text(testMsg, fontSize = 13.sp, color = Color(0xFFFFD5A0))
+                    if (!Alerts.canPost(ctx)) TextButton(onClick = {
+                        runCatching {
+                            ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                        }
+                    }) { Text("Open notification settings") }
+                }
+                val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+                if (!pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
+                    Text("Battery optimization can delay background alerts on some phones (especially Samsung).", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                    TextButton(onClick = {
+                        runCatching {
+                            ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Uri.parse("package:" + ctx.packageName)))
+                        }.onFailure {
+                            runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                        }
+                    }) { Text("Allow background alerts (battery)", fontSize = 16.sp) }
+                } else {
+                    Text("Battery: unrestricted — background alerts can run on time.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                }
             }
             Glass("TRUCKER TOOLS") {
                 TextButton(onClick = onRoute) { Text("🚛 Route & sleep-stop planner", fontSize = 17.sp) }
@@ -112,7 +149,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.19.2", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.19.3", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -678,7 +715,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.19.2 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.19.3 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -729,7 +766,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.2")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.19.3")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }

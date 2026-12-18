@@ -2,7 +2,16 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.19.2
+## Latest release — v3.19.3
+
+Notification fix: background alert checks now run about every 30 minutes
+(was 2 hours, and the old schedule could stick), an immediate check runs
+when alerts are turned on and on app launch, first launch asks to enable
+alerts, and Settings gains a "Send test notification" button, a
+last-background-check readout, and a battery-optimization exemption button
+so Samsung battery saving does not delay alerts. Alerts are only marked as
+notified after a notification actually posts.
+
 
 Precipitation, Winter, Road Conditions and Winter Driving Index cards are
 open by default again (collapse is remembered). New one-tap "Explain my

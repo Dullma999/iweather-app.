@@ -66,13 +66,17 @@ object Alerts {
   }
   return out.distinctBy{it.id}
  }
+ // True only if a notification was actually posted. Dedupe is recorded
+ // AFTER posting, so an alert seen as an in-app banner (or while permission
+ // was denied) still gets its notification later.
+ fun canPost(ctx:Context):Boolean{
+  if(android.os.Build.VERSION.SDK_INT>=33&&ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+  val nm=ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  return nm.areNotificationsEnabled()
+ }
  @android.annotation.SuppressLint("MissingPermission")
- fun post(ctx:Context,key:String,title:String,text:String){
-  val prefs=Data.prefs(ctx)
-  val seen=prefs.getStringSet("notified_ids",emptySet())!!.toMutableSet()
-  if(key in seen) return
-  seen.add(key); if(seen.size>200) seen.clear().also{seen.add(key)}
-  prefs.edit().putStringSet("notified_ids",seen).apply()
+ private fun notifyNow(ctx:Context,key:String,title:String,text:String):Boolean{
+  if(!canPost(ctx)) return false
   val nm=ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
   nm.createNotificationChannel(NotificationChannel("weather_alerts","Weather alerts",NotificationManager.IMPORTANCE_HIGH).apply{description="Severe weather and rain-starting alerts"})
   val intent=PendingIntent.getActivity(ctx,0,Intent(ctx,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
@@ -81,8 +85,20 @@ object Alerts {
    .setContentTitle(title).setContentText(text)
    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
    .setContentIntent(intent).setAutoCancel(true).build()
-  runCatching{ nm.notify(key.hashCode(),n) }
+  return runCatching{ nm.notify(key.hashCode(),n); true }.getOrDefault(false)
  }
+ fun post(ctx:Context,key:String,title:String,text:String):Boolean{
+  val prefs=Data.prefs(ctx)
+  // v2 namespace: ids recorded by older builds (possibly never posted) get a fresh chance.
+  val seen=prefs.getStringSet("notified_ids_v2",emptySet())!!.toMutableSet()
+  if(key in seen) return false
+  if(!notifyNow(ctx,key,title,text)) return false
+  seen.add(key); if(seen.size>200) seen.clear().also{seen.add(key)}
+  prefs.edit().putStringSet("notified_ids_v2",seen).apply()
+  return true
+ }
+ fun postTest(ctx:Context):Boolean=notifyNow(ctx,"test:"+System.currentTimeMillis(),
+  "GlassSky Weather test","Notifications are working — severe weather and rain alerts will appear like this.")
 }
 
 // ---------- Rain starting soon (Open-Meteo minutely_15) ----------

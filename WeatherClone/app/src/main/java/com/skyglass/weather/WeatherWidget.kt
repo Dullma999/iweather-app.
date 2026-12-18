@@ -107,7 +107,7 @@ open class WeatherWidget : AppWidgetProvider() {
                     }
                 }
                 "driving" -> {
-                    val alerts = prefs.getStringSet("notified_ids", emptySet())!!.size
+                    val alerts = prefs.getStringSet("notified_ids_v2", emptySet())!!.size
                     extra = "Wind ${current?.optDouble("wind_speed_10m")?.roundToInt() ?: "—"} km/h · gusts ${current?.optDouble("wind_gusts_10m")?.roundToInt() ?: "—"} km/h\nTap for driving mode, cameras & alerts"
                 }
                 "compact" -> extra = ""
