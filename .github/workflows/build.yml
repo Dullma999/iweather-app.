@@ -27,8 +27,8 @@ jobs:
       - name: Compile APK
         working-directory: WeatherClone
         env:
-        ON511_KEY: ${{ secrets.ON511_KEY }}
-        NB511_KEY: ${{ secrets.NB511_KEY }}
+          ON511_KEY: ${{ secrets.ON511_KEY }}
+          NB511_KEY: ${{ secrets.NB511_KEY }}
         run: gradle :app:assembleDebug
 
       - uses: actions/upload-artifact@v4
