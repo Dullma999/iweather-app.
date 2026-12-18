@@ -1,0 +1,680 @@
+package com.skyglass.weather
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.URL
+import kotlin.math.*
+
+// ---------- Settings ----------
+@Composable
+fun SettingsDialog(
+    imperial: Boolean, alertsOn: Boolean,
+    onUnits: () -> Unit, onAlerts: () -> Unit,
+    onRoute: () -> Unit, onDriving: () -> Unit, onCameras: () -> Unit,
+    onShareCard: () -> Unit, onShareText: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ctx = LocalContext.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxSize().background(Color(0xFF141B33)).systemBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(16.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("⚙︎ Settings", Modifier.weight(1f), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onDismiss) { Text("Done") }
+            }
+            Spacer(Modifier.height(12.dp))
+            Glass("UNITS") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (imperial) "°F · mph" else "°C · km/h", Modifier.weight(1f), fontSize = 18.sp)
+                    Switch(checked = imperial, onCheckedChange = { onUnits() })
+                }
+                Text("Switch on for Fahrenheit and mph", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+            }
+            Glass("ALERTS") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Severe weather + rain-starting notifications", Modifier.weight(1f), fontSize = 16.sp)
+                    Switch(checked = alertsOn, onCheckedChange = { onAlerts() })
+                }
+                Text("Environment Canada + US National Weather Service, checked when the app opens/refreshes", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+            }
+            Glass("TRUCKER TOOLS") {
+                TextButton(onClick = onRoute) { Text("🚛 Route & sleep-stop planner", fontSize = 17.sp) }
+                TextButton(onClick = onDriving) { Text("🧭 Driving mode (GPS speed + weather)", fontSize = 17.sp) }
+                TextButton(onClick = onCameras) { Text("📷 Highway cameras near you", fontSize = 17.sp) }
+            }
+            Glass("SHARE") {
+                TextButton(onClick = onShareCard) { Text("Share weather card image", fontSize = 17.sp) }
+                TextButton(onClick = onShareText) { Text("Share forecast as text", fontSize = 17.sp) }
+            }
+            Glass("ABOUT") {
+                Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("Version 3.18.0", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Free and open source (MIT). Weather: Open-Meteo. Radar/satellite: RainViewer. " +
+                    "Clouds: NASA GIBS. Maps: OpenStreetMap contributors, Esri. Routing: OSRM/OpenStreetMap. " +
+                    "Alerts: Environment Canada, US National Weather Service. Cameras: official public " +
+                    "highway camera feeds (see Cameras section).",
+                    fontSize = 13.sp, color = Color.White.copy(alpha = .75f), lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = {
+                    runCatching {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Dullma999/iweather-app./blob/main/PRIVACY_POLICY.md")))
+                    }
+                }) { Text("Privacy policy") }
+                TextButton(onClick = {
+                    runCatching {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Dullma999/iweather-app.")))
+                    }
+                }) { Text("Source code on GitHub") }
+            }
+        }
+    }
+}
+
+fun shareForecastText(ctx: Context, place: String, temp: Int, cond: String, hi: Int, lo: Int, extra: String) {
+    val text = "$place: $temp°, $cond. H:$hi° L:$lo°.$extra\n— GlassSky Weather"
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text)
+    }
+    ctx.startActivity(Intent.createChooser(send, "Share forecast"))
+}
+
+// ---------- Top driving bar ----------
+@Composable
+fun DrivingBar(placeName: String, temp: Int?, cond: String, wind: Int?, speedUnit: String, alertCount: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            .clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = .35f))
+            .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("🧭", fontSize = 16.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            buildString {
+                append(placeName)
+                if (temp != null) append("  $temp° $cond")
+                if (wind != null) append("  ·  wind $wind $speedUnit")
+                if (alertCount > 0) append("  ·  ⚠ $alertCount alert${if (alertCount > 1) "s" else ""}")
+            },
+            Modifier.weight(1f), color = Color.White, fontSize = 14.sp, maxLines = 1
+        )
+        Text("Driving ›", color = Color(0xFF7FC4FF), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+// ---------- Driving mode ----------
+@Composable
+fun DrivingModeDialog(
+    place: Place, temp: Int?, cond: String, wind: Int?, gust: Int?,
+    speedUnit: String, imperial: Boolean, alerts: List<WxAlert>, onDismiss: () -> Unit
+) {
+    val ctx = LocalContext.current
+    var speedKmh by remember { mutableStateOf<Double?>(null) }
+    var gpsNote by remember { mutableStateOf("Waiting for GPS…") }
+    DisposableEffect(Unit) {
+        val activity = ctx as? Activity
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val listener = object : LocationListener {
+            override fun onLocationChanged(loc: Location) {
+                if (loc.hasSpeed()) {
+                    speedKmh = loc.speed * 3.6
+                    gpsNote = "GPS speed"
+                } else gpsNote = "GPS fix, no speed yet — start moving"
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) { gpsNote = "Location is off on this phone" }
+        }
+        val granted = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+                runCatching {
+                    if (lm.isProviderEnabled(p)) lm.requestLocationUpdates(p, 1000L, 0f, listener)
+                    lm.getLastKnownLocation(p)?.let { if (it.hasSpeed()) speedKmh = it.speed * 3.6 }
+                }
+            }
+        } else gpsNote = "Location permission needed for GPS speed — grant it from the city list (Use my location)"
+        onDispose {
+            runCatching { lm.removeUpdates(listener) }
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxSize().background(Color(0xFF0B1020)).systemBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("🧭 Driving mode", Modifier.weight(1f), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onDismiss) { Text("Done") }
+            }
+            Spacer(Modifier.height(24.dp))
+            val shown = speedKmh?.let { if (imperial) it * 0.621371 else it }
+            Text(if (shown != null) "${shown.roundToInt()}" else "—", color = Color.White, fontSize = 110.sp, fontWeight = FontWeight.Thin)
+            Text(speedUnit, color = Color.White.copy(alpha = .75f), fontSize = 22.sp)
+            Text(gpsNote, color = Color.White.copy(alpha = .6f), fontSize = 13.sp)
+            Spacer(Modifier.height(28.dp))
+            Text(place.name.substringBefore(","), color = Color.White, fontSize = 26.sp)
+            if (temp != null) Text("$temp°  $cond", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+            if (wind != null) Text("Wind $wind $speedUnit${if (gust != null) " · gusts $gust $speedUnit" else ""}", color = Color.White.copy(alpha = .85f), fontSize = 18.sp)
+            val gustKmh = gust?.let { if (imperial) it / 0.621371 else it.toDouble() }
+            if (gustKmh != null && gustKmh >= 60) {
+                Spacer(Modifier.height(10.dp))
+                Text("⚠ Strong gusts — high-profile vehicle caution", color = Color(0xFFFFC46B), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(20.dp))
+            if (alerts.isEmpty()) {
+                Text("No active alerts for your saved places", color = Color.White.copy(alpha = .7f), fontSize = 16.sp)
+            } else {
+                for (a in alerts.take(3)) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            .background(Color(0xFF7A1F1F).copy(alpha = .8f), RoundedCornerShape(12.dp)).padding(14.dp)
+                    ) {
+                        Column {
+                            Text("⚠︎ " + a.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text(a.area + " · " + a.source, color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "Screen stays awake in driving mode. Live traffic: no free keyless traffic feed is " +
+                "available to this app, so traffic is not shown rather than guessed.",
+                color = Color.White.copy(alpha = .55f), fontSize = 13.sp, lineHeight = 19.sp
+            )
+        }
+    }
+}
+
+// ---------- Extra cards: black ice, insights, precip graph, sun ----------
+private fun hourIdx(h: JSONObject, c: JSONObject): Int {
+    val times = h.optJSONArray("time") ?: return 0
+    val now = c.optString("time").take(13)
+    return (0 until times.length()).firstOrNull { times.optString(it).take(13) == now } ?: 0
+}
+private fun hVal(h: JSONObject, key: String, i: Int): Double =
+    h.optJSONArray(key)?.optDouble(i, Double.NaN) ?: Double.NaN
+private fun toC(v: Double, imperial: Boolean) = if (imperial) (v - 32) * 5 / 9 else v
+
+@Composable
+fun QueueCards(
+    place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: JSONObject?,
+    imperial: Boolean, speedUnit: String, todayIdx: Int,
+    onCameras: () -> Unit, onDriving: () -> Unit
+) {
+    if (h == null) return
+    val idx = hourIdx(h, c)
+    val temp = c.optDouble("temperature_2m")
+    val tempC = toC(temp, imperial)
+    val dew = hVal(h, "dew_point_2m", idx)
+    val dewC = if (dew.isNaN()) Double.NaN else toC(dew, imperial)
+
+    // Black ice / road frost (estimate from real forecast values)
+    var precipRecent = 0.0
+    for (i in max(0, idx - 6) until min(idx + 4, h.optJSONArray("time")?.length() ?: 0)) {
+        val p = hVal(h, "precipitation", i); if (!p.isNaN()) precipRecent += p
+    }
+    val spread = if (dewC.isNaN()) 99.0 else tempC - dewC
+    val iceRisk = when {
+        tempC in -4.0..2.0 && spread <= 2.5 && precipRecent > 0.2 -> 2
+        tempC <= 3.0 && spread <= 3.0 && precipRecent > 0.05 -> 1
+        tempC in -2.0..1.0 && spread <= 1.5 -> 1
+        else -> 0
+    }
+    Glass("ROAD CONDITIONS · BLACK ICE") {
+        Text(
+            when (iceRisk) {
+                2 -> "⚠ Black ice risk: HIGH — near-freezing, moist air and recent precipitation. Bridges and shaded spots freeze first."
+                1 -> "⚠ Black ice / road frost possible — temperature near freezing with moist air."
+                else -> "Black ice risk: low right now."
+            },
+            fontSize = 16.sp, lineHeight = 22.sp,
+            color = if (iceRisk > 0) Color(0xFFFFC46B) else Color.White
+        )
+        Text("Estimate from forecast temperature, dew point and precipitation — always judge the road yourself.", fontSize = 12.sp, color = Color.White.copy(alpha = .65f))
+    }
+
+    // Insights (little features)
+    val feels = c.optDouble("apparent_temperature")
+    val feelsDiff = (feels - temp).roundToInt()
+    val windNow = c.optDouble("wind_speed_10m")
+    val gustNow = c.optDouble("wind_gusts_10m")
+    val gustKmh = if (imperial) gustNow / 0.621371 else gustNow
+    val visKm = hVal(h, "visibility", idx) / 1000.0
+    val uv = hVal(h, "uv_index", idx)
+    val pressNow = hVal(h, "surface_pressure", idx)
+    val press3 = if (idx >= 3) hVal(h, "surface_pressure", idx - 3) else Double.NaN
+    val pressTrend = if (pressNow.isNaN() || press3.isNaN()) null else pressNow - press3
+    val ydayTemp = if (idx >= 24) hVal(h, "temperature_2m", idx - 24) else Double.NaN
+    val vsYday = if (ydayTemp.isNaN()) null else (temp - ydayTemp).roundToInt()
+    // Rain/snow start or end
+    val times = h.optJSONArray("time")
+    fun timeLabel(i: Int) = times?.optString(i)?.takeLast(5) ?: ""
+    val precipNow = c.optDouble("precipitation", 0.0)
+    var precipNote: String? = null
+    if (precipNow > 0.05) {
+        for (i in idx until min(idx + 24, times?.length() ?: 0)) {
+            val p = hVal(h, "precipitation", i)
+            if (!p.isNaN() && p < 0.1) { precipNote = "Precipitation easing/ending around ${timeLabel(i)}"; break }
+        }
+        if (precipNote == null) precipNote = "Precipitation continuing through the next 24 hours"
+    } else {
+        for (i in idx until min(idx + 24, times?.length() ?: 0)) {
+            val p = hVal(h, "precipitation", i)
+            val prob = hVal(h, "precipitation_probability", i)
+            if (!p.isNaN() && p >= 0.2 && (prob.isNaN() || prob >= 40)) {
+                precipNote = "Precipitation likely starting around ${timeLabel(i)}"; break
+            }
+        }
+    }
+    // Pollen (Open-Meteo air quality; coverage is mainly Europe — null elsewhere)
+    var pollenNote: String? = null
+    val airHourly = air?.optJSONObject("hourly")
+    if (airHourly != null) {
+        val aTimes = airHourly.optJSONArray("time")
+        val nowH = c.optString("time").take(13)
+        val ai = (0 until (aTimes?.length() ?: 0)).firstOrNull { aTimes!!.optString(it).take(13) == nowH }
+        if (ai != null) {
+            val parts = mutableListOf<String>()
+            for ((key, label) in listOf("grass_pollen" to "grass", "birch_pollen" to "birch", "ragweed_pollen" to "ragweed")) {
+                val v = airHourly.optJSONArray(key)?.optDouble(ai, Double.NaN) ?: Double.NaN
+                if (!v.isNaN()) parts += "$label ${v.roundToInt()}/m³"
+            }
+            if (parts.isNotEmpty()) pollenNote = "Pollen: " + parts.joinToString(" · ")
+        }
+    }
+    Glass("INSIGHTS") {
+        val lines = mutableListOf<String>()
+        lines += when {
+            feelsDiff <= -2 -> "Feels ${-feelsDiff}° colder than the thermometer — wind is stripping heat."
+            feelsDiff >= 2 -> "Feels ${feelsDiff}° warmer than the thermometer — humidity/sun."
+            else -> "Feels about the same as the thermometer."
+        }
+        if (vsYday != null) lines += when {
+            vsYday > 0 -> "$vsYday° warmer than this time yesterday."
+            vsYday < 0 -> "${-vsYday}° colder than this time yesterday."
+            else -> "Same temperature as this time yesterday."
+        }
+        precipNote?.let { lines += it + "." }
+        if (!visKm.isNaN()) lines += when {
+            visKm < 0.2 -> "⚠ Dense fog — visibility under 200 m. Slow down, low beams."
+            visKm < 1.0 -> "⚠ Fog — visibility about ${"%.1f".format(visKm)} km."
+            visKm < 5.0 -> "Reduced visibility, about ${"%.1f".format(visKm)} km."
+            else -> "Visibility good, about ${visKm.roundToInt()} km."
+        }
+        if (gustKmh >= 60) lines += "⚠ Gusts ${gustNow.roundToInt()} $speedUnit — high-profile vehicle caution."
+        else if (gustKmh >= 40) lines += "Gusts ${gustNow.roundToInt()} $speedUnit — noticeable push on a high-profile vehicle."
+        if (!uv.isNaN()) lines += "UV index ${uv.roundToInt()}" + when {
+            uv >= 8 -> " — very high, sunscreen and shade."
+            uv >= 6 -> " — high, sunscreen advised."
+            uv >= 3 -> " — moderate."
+            else -> " — low."
+        }
+        pollenNote?.let { lines += it }
+        if (pressTrend != null) lines += "Pressure ${pressNow.roundToInt()} hPa, " + when {
+            pressTrend >= 2 -> "rising fast — clearing likely."
+            pressTrend >= 0.7 -> "rising — improving."
+            pressTrend <= -2 -> "falling fast — stormy change possible."
+            pressTrend <= -0.7 -> "falling — unsettled."
+            else -> "steady."
+        }
+        if (!dew.isNaN()) lines += "Dew point ${dew.roundToInt()}° — " + when {
+            dewC < 10 -> "dry, comfortable air."
+            dewC < 16 -> "comfortable."
+            dewC < 18 -> "a bit humid."
+            dewC < 21 -> "humid and muggy."
+            else -> "very muggy."
+        }
+        for (line in lines) {
+            Text(line, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(vertical = 2.dp))
+        }
+    }
+
+    // Precipitation totals graph (next 24 h)
+    val hours = (idx until min(idx + 24, times?.length() ?: 0)).toList()
+    if (hours.isNotEmpty()) {
+        val precipVals = hours.map { hVal(h, "precipitation", it).let { v -> if (v.isNaN()) 0.0 else v } }
+        val snowVals = hours.map { hVal(h, "snowfall", it).let { v -> if (v.isNaN()) 0.0 else v } }
+        val maxV = max(precipVals.maxOrNull() ?: 0.0, snowVals.maxOrNull() ?: 0.0)
+        Glass("PRECIPITATION · NEXT 24 HOURS") {
+            if (maxV <= 0.0) {
+                Text("No precipitation forecast in the next 24 hours.", fontSize = 16.sp)
+            } else {
+                Text("Rain mm/h (blue) · Snow cm/h (white) · peak ${"%.1f".format(maxV)}/h", fontSize = 13.sp, color = Color.White.copy(alpha = .75f))
+                Spacer(Modifier.height(8.dp))
+                Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+                    val n = hours.size
+                    val slot = size.width / n
+                    val base = size.height - 4f
+                    drawLine(Color.White.copy(alpha = .3f), Offset(0f, base), Offset(size.width, base), 1.5f)
+                    for (i in hours.indices) {
+                        val x = i * slot + slot * 0.18f
+                        val w = slot * 0.64f
+                        val ph = (precipVals[i] / maxV).toFloat() * (size.height - 14f)
+                        if (ph > 0f) drawRect(Color(0xFF4DA3FF), Offset(x, base - ph), Size(w, ph))
+                        val sh = (snowVals[i] / maxV).toFloat() * (size.height - 14f)
+                        if (sh > 0f) drawRect(Color.White.copy(alpha = .9f), Offset(x + w * 0.25f, base - sh), Size(w * 0.5f, sh))
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (k in listOf(0, 6, 12, 18, 23)) {
+                        if (k < hours.size) Text(timeLabel(hours[k]), fontSize = 12.sp, color = Color.White.copy(alpha = .7f))
+                    }
+                }
+                val totalRain = precipVals.sum(); val totalSnow = snowVals.sum()
+                Text(
+                    "Totals: rain ${"%.1f".format(totalRain)} mm" +
+                        if (totalSnow > 0) " · snow ${"%.1f".format(totalSnow)} cm" else "",
+                    fontSize = 15.sp
+                )
+            }
+        }
+    }
+
+    // Sun + golden hour
+    if (d != null) {
+        val sunrise = d.optJSONArray("sunrise")?.optString(todayIdx)?.takeLast(5) ?: ""
+        val sunset = d.optJSONArray("sunset")?.optString(todayIdx)?.takeLast(5) ?: ""
+        fun mins(s: String): Int? {
+            val p = s.split(":"); if (p.size != 2) return null
+            return (p[0].toIntOrNull() ?: return null) * 60 + (p[1].toIntOrNull() ?: return null)
+        }
+        fun fmt(m: Int) = "%d:%02d".format((m / 60) % 24, m % 60)
+        val sr = mins(sunrise); val ss = mins(sunset)
+        if (sr != null && ss != null) {
+            Glass("SUN · GOLDEN HOUR") {
+                Text("Sunrise $sunrise · Sunset $sunset", fontSize = 18.sp)
+                Text("Day length ${(ss - sr) / 60} h ${(ss - sr) % 60} min", fontSize = 15.sp, color = Color.White.copy(alpha = .85f))
+                Text(
+                    "Golden hour approx. ${fmt(sr)}–${fmt(sr + 60)} and ${fmt(ss - 60)}–${fmt(ss)}",
+                    fontSize = 15.sp, color = Color(0xFFFFD9A0)
+                )
+            }
+        }
+    }
+
+    // Entry cards
+    Glass("HIGHWAY CAMERAS", onClick = onCameras) {
+        Text("📷 Nearest free public highway cameras to ${place.name.substringBefore(",")}", fontSize = 16.sp)
+        Text("Official public feeds only · tap to view", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+    }
+    Glass("DRIVING MODE", onClick = onDriving) {
+        Text("🧭 GPS speed, weather and alerts — screen stays awake", fontSize = 16.sp)
+    }
+}
+
+// ---------- Highway cameras (official public feeds) ----------
+data class Cam(val name: String, val lat: Double, val lon: Double, val imageUrl: String, val source: String)
+
+fun distKm(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Double {
+    val dLat = Math.toRadians(bLat - aLat); val dLon = Math.toRadians(bLon - aLon)
+    val s = sin(dLat / 2).pow(2) + cos(Math.toRadians(aLat)) * cos(Math.toRadians(bLat)) * sin(dLon / 2).pow(2)
+    return 6371.0 * 2 * asin(sqrt(s))
+}
+
+@Composable
+fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val prefs = remember { Data.prefs(ctx) }
+    var onKey by remember { mutableStateOf(prefs.getString("key_511on", "") ?: "") }
+    var nbKey by remember { mutableStateOf(prefs.getString("key_511nb", "") ?: "") }
+    var showKeys by remember { mutableStateOf(false) }
+    var cams by remember { mutableStateOf<List<Cam>?>(null) }
+    var error by remember { mutableStateOf("") }
+    var refresh by remember { mutableIntStateOf(0) }
+    val hasKey = onKey.isNotBlank() || nbKey.isNotBlank()
+    LaunchedEffect(place, refresh) {
+        cams = null; error = ""
+        try {
+            cams = withContext(Dispatchers.IO) { fetchCameras(place, onKey.trim(), nbKey.trim()) }
+        } catch (e: Exception) {
+            error = "Could not load cameras: ${e.message}."
+            cams = emptyList()
+        }
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxSize().background(Color(0xFF141B33)).systemBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(16.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("📷 Highway cameras", Modifier.weight(1f), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { refresh++ }) { Text("↻ Refresh") }
+                TextButton(onClick = onDismiss) { Text("Done") }
+            }
+            Text(
+                "Nearest official public highway cameras to ${place.name.substringBefore(",")}. " +
+                "Images are stills from public traffic feeds and update every few minutes.",
+                color = Color.White.copy(alpha = .75f), fontSize = 13.sp, lineHeight = 19.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            if (!hasKey) {
+                Glass("COVERAGE") {
+                    Text(
+                        "Free public cameras load automatically where authorities publish them " +
+                        "without a key: Toronto, British Columbia (DriveBC), California (Caltrans) " +
+                        "and London, UK (TfL). Ontario 511 and New Brunswick 511 highway cameras " +
+                        "need a free developer key — paste one below to add them. No fake images, " +
+                        "ever: if no public feed covers your area, this list stays empty.",
+                        fontSize = 15.sp, lineHeight = 22.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://511on.ca"))) }
+                    }) { Text("Ontario 511 — get a free key") }
+                    TextButton(onClick = {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://511.gnb.ca"))) }
+                    }) { Text("New Brunswick 511 — get a free key") }
+                }
+            }
+            TextButton(onClick = { showKeys = !showKeys }) {
+                Text(if (showKeys) "Hide 511 keys" else if (hasKey) "511 keys saved — tap to change" else "Paste 511 key(s)")
+            }
+            if (showKeys) {
+                OutlinedTextField(onKey, { onKey = it }, label = { Text("Ontario 511 key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(nbKey, { nbKey = it }, label = { Text("New Brunswick 511 key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = {
+                    prefs.edit().putString("key_511on", onKey.trim()).putString("key_511nb", nbKey.trim()).apply()
+                    showKeys = false; refresh++
+                }, modifier = Modifier.fillMaxWidth()) { Text("Save keys and load cameras") }
+                Spacer(Modifier.height(12.dp))
+            }
+            val list = cams
+            if (list == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Loading public camera feeds…", color = Color.White)
+                }
+            } else if (list.isEmpty()) {
+                Text(
+                    if (error.isNotEmpty()) error
+                    else "No public cameras near here yet. Free feeds currently cover Toronto, BC, California and London UK; Ontario/NB highways need a free 511 key (below).",
+                    color = Color.White, fontSize = 16.sp, lineHeight = 23.sp
+                )
+            } else {
+                for (cam in list.take(30)) {
+                    Glass("${cam.source} · ${distKm(place.lat, place.lon, cam.lat, cam.lon).roundToInt()} KM AWAY") {
+                        Text(cam.name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(8.dp))
+                        CamImage(cam.imageUrl, refresh)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Sources: City of Toronto Open Data · DriveBC (BC Ministry of Transportation) · " +
+                    "Caltrans · Transport for London (TfL) · Ontario 511 / New Brunswick 511 (with your key).",
+                    color = Color.White.copy(alpha = .6f), fontSize = 12.sp, lineHeight = 17.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CamImage(url: String, refresh: Int) {
+    val bmp by produceState<android.graphics.Bitmap?>(null, url, refresh) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val u = if (url.contains("?")) "$url&ts=${System.currentTimeMillis() / 60000}"
+                        else "$url?ts=${System.currentTimeMillis() / 60000}"
+                val conn = URL(u).openConnection()
+                conn.connectTimeout = 12000; conn.readTimeout = 12000
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.18.0")
+                conn.getInputStream().use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+        }
+    }
+    val b = bmp
+    if (b != null) {
+        Image(
+            b.asImageBitmap(), contentDescription = "Highway camera image",
+            Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)),
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Box(
+            Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = .08f)),
+            contentAlignment = Alignment.Center
+        ) { Text("Image unavailable right now", color = Color.White.copy(alpha = .7f), fontSize = 14.sp) }
+    }
+}
+
+// Camera feeds: keyless official public feeds (Toronto, DriveBC, Caltrans,
+// TfL) merged nearest-first with Ontario/NB 511 when the user pastes a key.
+fun fetchCameras(place: Place, onKey: String, nbKey: String): List<Cam> {
+    val out = mutableListOf<Cam>()
+    fun load(url: String, source: String) {
+        val arr = Data.getArray(url)
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val lat = o.optDouble("Latitude", Double.NaN)
+            val lon = o.optDouble("Longitude", Double.NaN)
+            if (lat.isNaN() || lon.isNaN()) continue
+            val name = o.optString("Name").ifBlank { o.optString("RoadwayName").ifBlank { "Highway camera" } }
+            val views = o.optJSONArray("Views")
+            var img = ""
+            for (v in 0 until (views?.length() ?: 0)) {
+                val u = views!!.optJSONObject(v)?.optString("Url") ?: ""
+                if (u.isNotBlank()) { img = u; break }
+            }
+            if (img.isBlank()) img = o.optString("Url")
+            if (img.isNotBlank()) out += Cam(name, lat, lon, img, source)
+        }
+    }
+    if (onKey.isNotBlank()) runCatching { load("https://511on.ca/api/v2/get/cameras?key=$onKey&format=json", "Ontario 511") }
+    if (nbKey.isNotBlank()) runCatching { load("https://511.gnb.ca/api/v2/get/cameras?key=$nbKey&format=json", "New Brunswick 511") }
+    // Keyless official public feeds, region-gated so we don't download the
+    // whole world on every open. Each verified live 2026-12-18.
+    // Toronto (City of Toronto Open Data, 336 cameras)
+    if (distKm(place.lat, place.lon, 43.70, -79.40) < 250) runCatching {
+        val feats = Data.get("https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/a3309088-5fd4-4d34-8297-77c8301840ac/resource/4a568300-c7f8-496d-b150-dff6f5dc6d4f/download/traffic-camera-list-4326.geojson").optJSONArray("features")
+        for (i in 0 until (feats?.length() ?: 0)) {
+            val f = feats!!.optJSONObject(i) ?: continue
+            val props = f.optJSONObject("properties") ?: continue
+            val img = props.optString("IMAGEURL"); if (img.isBlank()) continue
+            val coords = f.optJSONObject("geometry")?.optJSONArray("coordinates")?.optJSONArray(0) ?: continue
+            val name = listOf(props.optString("MAINROAD"), props.optString("CROSSROAD")).filter { it.isNotBlank() }.joinToString(" at ")
+            out += Cam(name.ifBlank { "Toronto traffic camera" }, coords.optDouble(1), coords.optDouble(0), img, "Toronto Open Data")
+        }
+    }
+    // British Columbia (DriveBC, ~1,073 cameras)
+    if (place.lat in 47.0..61.0 && place.lon in -141.0..-113.0) runCatching {
+        val arr = Data.getArray("https://www.drivebc.ca/api/webcams/?format=json")
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (!o.optBoolean("is_on", true)) continue
+            val coords = o.optJSONObject("location")?.optJSONArray("coordinates") ?: continue
+            val img = o.optJSONObject("links")?.optString("imageDisplay") ?: ""
+            if (img.isBlank()) continue
+            val full = if (img.startsWith("http")) img else "https://www.drivebc.ca$img"
+            out += Cam(o.optString("name").ifBlank { "DriveBC camera" }, coords.optDouble(1), coords.optDouble(0), full.substringBefore("?"), "DriveBC")
+        }
+    }
+    // California (Caltrans CCTV, 12 districts)
+    if (place.lat in 31.0..43.0 && place.lon in -126.0..-113.0) {
+        for (d in 1..12) runCatching {
+            val data = Data.get("https://cwwp2.dot.ca.gov/data/d$d/cctv/cctvStatusD${d.toString().padStart(2, '0')}.json").optJSONArray("data")
+            for (i in 0 until (data?.length() ?: 0)) {
+                val c = data!!.optJSONObject(i)?.optJSONObject("cctv") ?: continue
+                if (c.optString("inService") != "true") continue
+                val loc = c.optJSONObject("location") ?: continue
+                val img = c.optJSONObject("imageData")?.optJSONObject("static")?.optString("currentImageURL") ?: ""
+                if (img.isBlank()) continue
+                out += Cam(loc.optString("locationName").ifBlank { "Caltrans camera" },
+                    loc.optString("latitude").toDoubleOrNull() ?: continue,
+                    loc.optString("longitude").toDoubleOrNull() ?: continue, img, "Caltrans")
+            }
+        }
+    }
+    // London, UK (TfL JamCams, 889 cameras)
+    if (distKm(place.lat, place.lon, 51.51, -0.13) < 250) runCatching {
+        val arr = Data.getArray("https://api.tfl.gov.uk/Place/Type/JamCam")
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val props = o.optJSONArray("additionalProperties")
+            var img = ""; var available = true
+            for (j in 0 until (props?.length() ?: 0)) {
+                val pr = props!!.optJSONObject(j) ?: continue
+                if (pr.optString("key") == "imageUrl") img = pr.optString("value")
+                if (pr.optString("key") == "available") available = pr.optString("value") == "true"
+            }
+            if (img.isBlank() || !available) continue
+            out += Cam(o.optString("commonName").ifBlank { "TfL JamCam" }, o.optDouble("lat"), o.optDouble("lon"), img, "TfL London")
+        }
+    }
+    return out.filter { it.lat != 0.0 || it.lon != 0.0 }
+        .sortedBy { distKm(place.lat, place.lon, it.lat, it.lon) }
+}

@@ -1,0 +1,6 @@
+New in v3.18.0:
+- Settings screen (units, alerts, route, driving mode, cameras, share, About); cleaner header and bottom bar.
+- Driving bar + Driving mode with GPS speed, weather and alerts; screen stays awake. Live traffic needs a free 511 key, so it is not faked.
+- Black ice warning, insights (feels-like, fog, gusts, UV, pressure, dew point), precipitation graph, sun/golden hour.
+- Highway cameras: free public feeds load automatically for Toronto, BC (DriveBC), California (Caltrans) and London UK (TfL), nearest first; Ontario/NB 511 with a free 511 key.
+- Saved routes and alerts along route; pull to refresh; offline cache per city; widget shows high/low.

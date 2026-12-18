@@ -1,6 +1,6 @@
 # GlassSky Weather — Privacy Policy
 
-_Last updated: December 17, 2026_
+_Last updated: December 18, 2026_
 
 GlassSky Weather is a free, open-source Android weather app. It has no
 accounts, no ads, and no tracking or analytics of any kind.
@@ -8,12 +8,15 @@ accounts, no ads, and no tracking or analytics of any kind.
 ## What data the app uses
 
 - **Location (optional).** If you tap "Use my location" and grant the
-  location permission, the app reads your device's location once to show
-  weather for where you are. The coordinates are sent to the Open-Meteo
-  weather service to fetch the forecast. Your location is not stored by the
-  app beyond the place you choose to save, and it is never sold or shared
-  for advertising.
-- **Saved places.** Cities you save are stored only on your device.
+  location permission, the app reads your device's location to show
+  weather for where you are. In Driving mode the app also reads your GPS
+  speed on the device while that screen is open; speed is displayed only
+  and is not stored or sent anywhere. Coordinates are sent to the
+  Open-Meteo weather service to fetch the forecast. Your location is not
+  stored by the app beyond the place you choose to save, and it is never
+  sold or shared for advertising.
+- **Saved places and routes.** Cities and routes you save, your settings
+  and any 511 key you paste are stored only on your device.
 - **Weather requests.** To show forecasts, radar and air quality, the app
   sends the coordinates of the place you are viewing to these services:
   - Open-Meteo (weather and air quality) — https://open-meteo.com
@@ -28,6 +31,13 @@ accounts, no ads, and no tracking or analytics of any kind.
     https://www.canada.ca/en/environment-climate-change.html
   - US National Weather Service (alerts for US places) —
     https://www.weather.gov
+  - Public highway/traffic camera feeds (only when you open the Cameras
+    section; your place's coordinates are used on-device to sort nearest
+    first): City of Toronto Open Data, DriveBC (BC), Caltrans (California)
+    and Transport for London (TfL) load without a key. Ontario 511 / New
+    Brunswick 511 camera images load only if you paste your own free 511
+    developer key; the key is stored only on your device —
+    https://511on.ca · https://511.gnb.ca
 
   These services receive the coordinates in the request and your IP address,
   as with any internet request. Their own privacy policies apply to that

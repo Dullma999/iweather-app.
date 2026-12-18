@@ -2,7 +2,32 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.17.1
+## Latest release — v3.18.0
+
+- Settings screen (⚙): units °C/°F, alerts, route planner, driving mode,
+  highway cameras, share card/text, and About — header and bottom bar cleaned up
+- Driving bar at the top (live weather + alerts) and Driving mode: big GPS
+  speed, weather, alerts, screen stays awake. Live traffic is not shown:
+  no free keyless traffic feed is available (Ontario/New Brunswick 511 need
+  a free developer key)
+- Black ice / road frost warning card (estimate from temperature, dew
+  point and precipitation)
+- Insights card: feels-like explanation, vs yesterday, precipitation
+  start/end time, visibility/fog, gust caution for high-profile vehicles,
+  UV, pressure trend, dew-point comfort (pollen shown only where
+  Open-Meteo publishes it — mainly Europe)
+- Precipitation totals graph (next 24 h rain mm / snow cm)
+- Sun card: sunrise, sunset, day length, golden hour; moon phase card
+- Highway cameras section: nearest official public cameras, nearest first.
+  Free keyless feeds load automatically: Toronto (City of Toronto Open
+  Data), British Columbia (DriveBC), California (Caltrans) and London UK
+  (TfL JamCams). Ontario 511 / New Brunswick 511 join once a free 511
+  developer key is pasted in. No fake images where no feed covers you.
+- Route planner: saved routes with one-tap weather recheck, and severe
+  alerts along the route (Environment Canada / NWS)
+- Pull to refresh, last-updated time, offline cache kept per saved city
+- Home-screen widget now shows condition plus today's high/low
+
 
 - Visual overhaul toward a calmer, more polished look: muted weather
   gradients with vignette, lighter glass cards, monochrome weather glyphs

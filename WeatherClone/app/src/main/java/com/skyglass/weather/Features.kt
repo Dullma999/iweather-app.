@@ -173,6 +173,14 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
  var startRes by remember{mutableStateOf(emptyList<Place>())}; var destRes by remember{mutableStateOf(emptyList<Place>())}
  var hours by remember{mutableFloatStateOf(9f)}
  var result by remember{mutableStateOf("")}; var busy by remember{mutableStateOf(false)}
+ var savedRoutes by remember{mutableStateOf(prefs.getString("saved_routes","")!!.split("\n").filter{it.isNotBlank()})}
+ fun planWith(s:Place,d:Place){
+  busy=true; result="Planning route…"
+  Thread{
+   val txt=runCatching{ planRoute(s,d,hours.roundToInt(),speed.toDouble(),startEpochSec()) }.getOrElse{"Route failed: ${it.message}. Check connection and try again."}
+   android.os.Handler(android.os.Looper.getMainLooper()).post{ result=txt; busy=false }
+  }.start()
+ }
  LaunchedEffect(startQ){ if(startQ.length>=2&&start==null){delay(400);startRes=runCatching{withContext(Dispatchers.IO){Data.search(startQ)}}.getOrDefault(emptyList())} }
  LaunchedEffect(destQ){ if(destQ.length>=2&&dest==null){delay(400);destRes=runCatching{withContext(Dispatchers.IO){Data.search(destQ)}}.getOrDefault(emptyList())} }
  Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
@@ -198,6 +206,27 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
    if(showTimePicker){
     val tpState=rememberTimePickerState(initialHour=startHour,initialMinute=startMinute,is24Hour=false)
     AlertDialog(onDismissRequest={showTimePicker=false},title={Text("Driving start time")},text={TimePicker(state=tpState)},confirmButton={TextButton(onClick={startHour=tpState.hour;startMinute=tpState.minute;startNow=false;prefs.edit().putBoolean("route_start_now",false).putInt("route_start_hour",startHour).putInt("route_start_minute",startMinute).apply();showTimePicker=false}){Text("Set start time")}},dismissButton={TextButton(onClick={showTimePicker=false}){Text("Cancel")}})
+   }
+   if(savedRoutes.isNotEmpty()){
+    Spacer(Modifier.height(10.dp))
+    Text("Saved routes — tap to recheck weather now",color=Color.White,fontSize=16.sp)
+    for(entry in savedRoutes){
+     val f=entry.split("\t")
+     if(f.size==6) Row(verticalAlignment=Alignment.CenterVertically){
+      TextButton(onClick={
+       val s=Place(f[0],f[1].toDouble(),f[2].toDouble()); val d=Place(f[3],f[4].toDouble(),f[5].toDouble())
+       start=s; dest=d; startQ=s.name; destQ=d.name; planWith(s,d)
+      },modifier=Modifier.weight(1f)){Text("${f[0].substringBefore(",")} → ${f[3].substringBefore(",")}",color=Color(0xFF7FC4FF))}
+      TextButton(onClick={savedRoutes=savedRoutes-entry;prefs.edit().putString("saved_routes",savedRoutes.joinToString("\n")).apply()}){Text("Remove")}
+     }
+    }
+   }
+   if(start!=null&&dest!=null){
+    TextButton(onClick={
+     val entry=listOf(start!!.name,start!!.lat.toString(),start!!.lon.toString(),dest!!.name,dest!!.lat.toString(),dest!!.lon.toString()).joinToString("\t")
+     if(entry !in savedRoutes){savedRoutes=savedRoutes+entry;prefs.edit().putString("saved_routes",savedRoutes.joinToString("\n")).apply()}
+     result="Route saved. Tap it above any time to recheck."
+    }){Text("☆ Save this route")}
    }
    Button(onClick={
     val s=start; val d=dest
@@ -286,6 +315,17 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
   sb.appendLine()
   sb.appendLine("🛏 Tonight near ${city.ifBlank{"your stop point"}} (~${sleepKm.roundToInt()} km in): low ${minT.roundToInt()}°, rain ${"%.1f".format(precipSum)} mm, snow ${"%.1f".format(snowSum)} cm, gusts to ${maxGust.roundToInt()} km/h overnight.")
   if(maxGust>=60) sb.appendLine("⚠ Strong gusts overnight — park nose into the wind if you can.")
+ }
+ // Severe alerts along the route (sampled points, EC + NWS).
+ runCatching{
+  val alertPts=sampleKms.filterIndexed{i,_->i%2==0}.take(6).map{km->val pt=pointAt(km);Place("${km.roundToInt()} km",pt.first,pt.second)}
+  val routeAlerts=Alerts.fetchFor(alertPts)
+  sb.appendLine()
+  if(routeAlerts.isEmpty()) sb.appendLine("Alerts along route: none active at sampled points (Environment Canada / NWS).")
+  else{
+   sb.appendLine("⚠ Alerts along route:")
+   for(a in routeAlerts.take(6)) sb.appendLine("  • ${a.title} — ${a.area} (${a.source})")
+  }
  }
  sb.appendLine()
  sb.appendLine("Estimate at ${speedKmh.roundToInt()} km/h average from your chosen start time · Routing: OSRM/OpenStreetMap · Weather: Open-Meteo")

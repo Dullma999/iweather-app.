@@ -15,6 +15,13 @@ Features:
 - °C/°F and km/h/mph units, shareable weather card, offline last forecast
 - Current location shows your city name
 - Multiple saved places with swipe navigation
+- Settings screen with units, alerts, share and About
+- Driving mode: GPS speed, weather and alerts, screen stays awake
+- Black ice / road frost warning and driving insights (fog, gusts, UV)
+- Precipitation totals graph, sun/golden hour and moon phase
+- Highway cameras: free public feeds for Toronto, BC (DriveBC), California (Caltrans) and London UK (TfL), plus Ontario/NB 511 with a free 511 key
+- Saved routes with one-tap recheck and alerts along your route
+- Pull to refresh, offline forecast kept per city
 - Home-screen widget
 - No ads, no tracking, no account
 - Targets Android 16 (API 36)
