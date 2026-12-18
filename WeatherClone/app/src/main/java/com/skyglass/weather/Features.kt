@@ -102,20 +102,22 @@ object Alerts {
 }
 
 // ---------- Rain starting soon (Open-Meteo minutely_15) ----------
-fun rainStartingInMinutes(p:Place):Int?{
+fun precipNextHour(p:Place):Pair<Int?,List<Double>>{
  val j=Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&current=precipitation&minutely_15=precipitation&forecast_days=1")
- val cur=j.optJSONObject("current")?:return null
- if(cur.optDouble("precipitation",0.0)>0.05) return null // already raining
- val m=j.optJSONObject("minutely_15")?:return null
- val times=m.optJSONArray("time")?:return null
- val vals=m.optJSONArray("precipitation")?:return null
+ val cur=j.optJSONObject("current")?:return null to emptyList()
+ val m=j.optJSONObject("minutely_15")?:return null to emptyList()
+ val times=m.optJSONArray("time")?:return null to emptyList()
+ val vals=m.optJSONArray("precipitation")?:return null to emptyList()
  val now=cur.optString("time")
- val start=(0 until times.length()).firstOrNull{times.optString(it)>=now}?:return null
+ val start=(0 until times.length()).firstOrNull{times.optString(it)>=now}?:return null to emptyList()
+ val next=(start until min(start+4,times.length())).map{vals.optDouble(it,0.0)}
+ if(cur.optDouble("precipitation",0.0)>0.05) return null to next // already precipitating
  for(i in start until min(start+5,times.length())){
-  if(vals.optDouble(i,0.0)>0.1) return (i-start)*15
+  if(vals.optDouble(i,0.0)>0.1) return (i-start)*15 to next
  }
- return null
+ return null to next
 }
+fun rainStartingInMinutes(p:Place):Int?=precipNextHour(p).first
 
 // ---------- Winter extras ----------
 @Composable fun WinterCard(h:JSONObject,c:JSONObject){

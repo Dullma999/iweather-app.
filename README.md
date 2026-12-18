@@ -2,7 +2,17 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.4
+## Latest release — v3.20.5
+
+Snow/rain effect like the reference: many soft blurred flakes of varying
+size and depth drifting slowly over a muted blue-grey sky (fine slanted
+streaks for rain), driven by the real weather code and wind. Hourly card
+redesigned: segmented pill top-right with sliding highlight switching
+Conditions / Precipitation / Wind with title crossfade-slide and morphing
+columns (icons+chance+temp, blue precip bars, green gust line). Next-hour
+precipitation minute bars (blue, Now–60m) from real minutely data.
+
+## v3.20.4
 
 Page dots pinned to the very bottom as an overlay — the black toolbar
 bar that sat behind the city title is gone, title clean on the sky.
