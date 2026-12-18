@@ -26,6 +26,9 @@ jobs:
 
       - name: Compile APK
         working-directory: WeatherClone
+        env:
+        ON511_KEY: ${{ secrets.ON511_KEY }}
+        NB511_KEY: ${{ secrets.NB511_KEY }}
         run: gradle :app:assembleDebug
 
       - uses: actions/upload-artifact@v4
@@ -46,6 +49,8 @@ jobs:
           PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
           PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
           PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          ON511_KEY: ${{ secrets.ON511_KEY }}
+          NB511_KEY: ${{ secrets.NB511_KEY }}
         run: gradle :app:bundleRelease
 
       - uses: actions/upload-artifact@v4
