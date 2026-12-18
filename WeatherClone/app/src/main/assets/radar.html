@@ -14,8 +14,9 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 #layerpick{position:fixed;top:10px;right:10px;z-index:2000;border:0;border-radius:11px;padding:11px 13px;color:#fff;background:rgba(28,28,30,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:17px;font-weight:bold;max-width:48vw}
 #legend{position:fixed;left:10px;top:70px;z-index:2000;color:#fff;background:rgba(28,28,30,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:16px;padding:12px 14px;font-size:15px;display:none}
 #legend .ttl{font-weight:bold;font-size:16px;margin-bottom:6px}
-#legend .row{display:flex;align-items:center;gap:9px;margin:6px 0}
-#legend .sw{width:19px;height:12px;min-width:19px;border-radius:4px;display:inline-block}
+#legend .grad{display:flex;gap:10px;align-items:stretch}
+#legend .bar{width:16px;border-radius:8px;min-height:150px}
+#legend .labs{display:flex;flex-direction:column;justify-content:space-between;padding:2px 0;font-size:14px}
 #bar{position:fixed;bottom:calc(28px + env(safe-area-inset-bottom,0px));left:10px;right:10px;z-index:2000;display:none;flex-direction:column;gap:7px;background:rgba(28,28,30,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:12px 14px;border-radius:20px;color:#fff;font-size:15px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
 #bar .top{display:flex;align-items:center;gap:8px}
 #bar .ttl{flex:none;font-weight:bold;font-size:16px}
@@ -44,7 +45,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 <option value="clouds">☁ Clouds</option>
 </select>
 <div id="legend"></div>
-<div id="status">v3.16.8 · Loading…</div>
+<div id="status">v3.17.0 · Loading…</div>
 <div id="bar">
  <div class="top"><span class="ttl">Forecast</span><button id="play">▶</button><span id="stamp">—</span>
  <span class="tgl"><button id="m1">1h</button><button id="m12" class="on">12h</button></span></div>
@@ -53,7 +54,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.16.8 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.17.0 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
@@ -70,6 +71,28 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   var srcIndex=0, baseLayer=null, labelLayer=null, tileErrors=0, tilesLoaded=0, overlay=null, gridGroup=null;
   var map=L.map('map',{zoomControl:!preview,dragging:!preview,scrollWheelZoom:!preview,doubleClickZoom:!preview,touchZoom:!preview,attributionControl:true});
   map.setView([lat,lon],10);
+  var heatCanvas=document.createElement('canvas');
+  heatCanvas.style.cssText='position:absolute;inset:0;pointer-events:none;filter:blur(18px);opacity:.8;z-index:400';
+  map.getContainer().appendChild(heatCanvas);
+  var heatVals=[];
+  function drawHeat(){
+    var size=map.getSize(), dpr=window.devicePixelRatio||1;
+    heatCanvas.width=size.x*dpr; heatCanvas.height=size.y*dpr;
+    heatCanvas.style.width=size.x+'px'; heatCanvas.style.height=size.y+'px';
+    var ctx=heatCanvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,size.x,size.y);
+    ctx.globalCompositeOperation='lighter';
+    heatVals.forEach(function(h){
+      var pt=map.latLngToContainerPoint([h.lat,h.lon]);
+      var r=h.r;
+      var g=ctx.createRadialGradient(pt.x,pt.y,0,pt.x,pt.y,r);
+      g.addColorStop(0,h.col); g.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.globalAlpha=h.a; ctx.fillStyle=g;
+      ctx.beginPath(); ctx.arc(pt.x,pt.y,r,0,6.2832); ctx.fill();
+    });
+    ctx.globalAlpha=1;
+  }
+  map.on('move zoom resize',drawHeat);
   function setBase(i){
     srcIndex=i;
     if(baseLayer) map.removeLayer(baseLayer);
@@ -116,7 +139,9 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   function showLegend(name){
     if(preview||!SCALES[name]){ legend.style.display='none'; return; }
     var sc=SCALES[name], html='<div class="ttl">'+sc.title+' ('+sc.unit+')</div>';
-    sc.steps.forEach(function(s){ if(s[2]) html+='<div class="row"><span class="sw" style="background:'+s[1]+'"></span>'+s[2]+'</div>'; });
+    var cols=sc.steps.map(function(s){return s[1];}).reverse().join(',');
+    var labs=sc.steps.filter(function(s){return s[2];}).map(function(s){return s[2];}).reverse();
+    html+='<div class="grad"><div class="bar" style="background:linear-gradient(to bottom,'+cols+')"></div><div class="labs">'+labs.map(function(t){return '<span>'+t+'</span>';}).join('')+'</div></div>';
     legend.innerHTML=html; legend.style.display='block';
   }
   function fmtTime(epoch){
@@ -126,11 +151,13 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   function clearOverlay(){
     if(overlay){ map.removeLayer(overlay); overlay=null; }
     if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
+    heatVals=[]; drawHeat();
   }
   function showTiles(frames,i,isSat){
     if(!frames.length){ status.textContent='Layer loading…'; return; }
     frameIndex=(i+frames.length)%frames.length;
     if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
+    heatVals=[]; drawHeat();
     var url=host+frames[frameIndex].path+(isSat?'/256/{z}/{x}/{y}/0/0_0.png':'/256/{z}/{x}/{y}/2/1_1.png');
     var old=overlay;
     overlay=L.tileLayer(url,{opacity:isSat?0.85:0.72,maxNativeZoom:7,maxZoom:17});
@@ -144,8 +171,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     if(gridMarkers) return;
     gridGroup=L.layerGroup(); gridMarkers=[]; gridLabels=[];
     grid.points.forEach(function(p){
-      var c=L.circleMarker([p.lat,p.lon],{radius:14,color:'#fff',weight:8,opacity:0,fillColor:'#fff',fillOpacity:0});
-      c.addTo(gridGroup); gridMarkers.push(c);
+      gridMarkers.push(null);
       var lab=null;
       if(!preview){
         lab=L.marker([p.lat,p.lon],{interactive:false,icon:L.divIcon({className:'glab',html:'',iconSize:[40,14],iconAnchor:[20,7]})});
@@ -173,16 +199,17 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
       stampEpoch=grid.times[grid.startIdx]+frameIndex*3600;
     }
     var ti=Math.floor(tiFloat), tiFrac=tiFloat-ti;
-    var showLab=!preview&&(layer==='temp'||layer==='aqi'||layer==='wind');
+    var showLab=!preview&&layer==='temp'; heatVals=[];
+    var p0=map.latLngToContainerPoint([grid.points[0].lat,grid.points[0].lon]);
+    var p1=map.latLngToContainerPoint([grid.points[1].lat,grid.points[1].lon]);
+    var spacing=Math.max(30,Math.abs(p1.x-p0.x));
     grid.points.forEach(function(p,pi){
       var series=grid.vars[varName]&&grid.vars[varName][pi];
       var v=series?series[ti]:null;
       if(v!==null&&v!==undefined&&tiFrac>0&&series[ti+1]!==null&&series[ti+1]!==undefined)
         v=v+(series[ti+1]-v)*tiFrac;
       var col=(v===null||v===undefined)?null:colorFor(layer,v);
-      var c=gridMarkers[pi];
-      if(col) c.setStyle({color:col,opacity:0.12,fillColor:col,fillOpacity:layer==='temp'||layer==='aqi'?0.28:0.38});
-      else c.setStyle({opacity:0,fillOpacity:0});
+      if(col) heatVals.push({lat:p.lat,lon:p.lon,col:col,a:layer==='temp'||layer==='aqi'?0.55:0.75,r:spacing*1.15});
       var lab=gridLabels[pi];
       if(lab){
         var el=lab.getElement();
@@ -190,9 +217,10 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
         if(el&&el.textContent!==txt) el.textContent=txt;
       }
     });
+    drawHeat();
     range.max=12; range.value=Math.round(frameIndex);
     stamp.textContent=fmtTime(stampEpoch);
-    status.textContent='Forecast grid \u00b7 Open-Meteo (sampled points, not radar)';
+    status.textContent='Forecast \u00b7 Open-Meteo';
   }
   function render(i){
     if(layer==='clouds') return;

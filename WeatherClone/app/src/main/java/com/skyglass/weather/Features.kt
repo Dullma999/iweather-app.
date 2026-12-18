@@ -111,7 +111,7 @@ fun rainStartingInMinutes(p:Place):Int?{
   if(code in listOf(56,57,66,67)) freezeHours++
   if(code in 71..77||code in 85..86) snowHours++
  }
- Glass("❄ WINTER · NEXT 24 HOURS"){
+ Glass("WINTER · NEXT 24 HOURS"){
   Text("Snowfall: ${"%.1f".format(snow24)} cm${if(snowHours>0)" over ~$snowHours h" else ""}",fontSize=18.sp)
   Text(when{freezeHours>=3->"⚠ Freezing-rain risk: HIGH ($freezeHours h forecast) — icy roads likely"
             freezeHours>0->"⚠ Freezing-rain risk: possible ($freezeHours h forecast)"
