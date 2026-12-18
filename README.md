@@ -2,10 +2,11 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.13.0
+## Latest release — v3.14.0
 
-- Renamed from SkyGlass Weather to **GlassSky Weather** (same app, same
-  package ID, updates install over the old version)
+- Current location now shows the actual city name (reverse geocoded)
+- Map layer selector: Rain radar, Satellite (infrared) and Clouds
+  (NASA MODIS true colour), each with the timeline where available
 
 - Drag (scrub) on any hourly graph — temperature, chance of precipitation,
   and every card detail — to see the hour, condition and value, with a
@@ -28,7 +29,8 @@ A free and open-source Android weather app. The background matches the actual we
 - Hourly card with Conditions / Precipitation / Wind modes
 - Smooth, spring-based animation: detail sheets, press feedback, chart draw-in
 - Drag on hourly graphs to scrub hour-by-hour values with a readout
-- Precipitation radar map with animated timeline (RainViewer) and
+- Precipitation radar map with animated timeline (RainViewer), satellite
+  and NASA cloud layers, and
   switchable base-map sources (OpenTopoMap, OSM France, Esri Street,
   OpenStreetMap)
 - Air quality, wind, humidity, UV, sunrise/sunset and moon phase cards

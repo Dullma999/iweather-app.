@@ -17,7 +17,10 @@ accounts, no ads, and no tracking or analytics of any kind.
 - **Weather requests.** To show forecasts, radar and air quality, the app
   sends the coordinates of the place you are viewing to these services:
   - Open-Meteo (weather and air quality) — https://open-meteo.com
-  - RainViewer (precipitation radar) — https://www.rainviewer.com
+  - RainViewer (precipitation radar and satellite) — https://www.rainviewer.com
+  - NASA GIBS (cloud imagery) — https://www.earthdata.nasa.gov
+  - BigDataCloud (only to look up the city name for your location if the
+    device geocoder is unavailable) — https://www.bigdatacloud.com
   - OpenStreetMap / OpenTopoMap / Esri (base map tiles)
 
   These services receive the coordinates in the request and your IP address,

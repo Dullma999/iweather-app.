@@ -7,7 +7,8 @@ Features:
 - Tap any card (humidity, wind, UV, pressure, visibility and more) for its hourly graph, daily summary and comparison with the previous day
 - Smooth animations throughout
 - Drag on hourly graphs to see hour-by-hour values
-- Precipitation radar map with switchable base-map sources (OpenTopoMap, OpenStreetMap and others, radar from RainViewer)
+- Map with layer selector: rain radar, satellite and clouds, plus switchable base-map sources (OpenTopoMap, OpenStreetMap and others, radar from RainViewer)
+- Current location shows your city name
 - Multiple saved places with swipe navigation
 - Home-screen widget
 - No ads, no tracking, no account

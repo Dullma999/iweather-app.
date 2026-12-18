@@ -11,6 +11,9 @@ html,body{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-se
 .leaflet-control-attribution a{color:#cfe2ff!important}
 #status{position:fixed;left:8px;bottom:26px;z-index:1000;color:#fff;background:rgba(20,39,76,.75);border-radius:8px;padding:4px 8px;font-size:11px;pointer-events:none;max-width:85%}
 #srcbtn{position:fixed;top:8px;left:8px;z-index:1000;border:0;border-radius:9px;padding:8px 10px;color:#fff;background:rgba(24,58,102,.92);font-size:12px}
+#layers{position:fixed;top:8px;right:8px;z-index:1000;display:flex;gap:4px;background:rgba(24,58,102,.92);border-radius:9px;padding:4px}
+#layers button{border:0;border-radius:7px;padding:6px 9px;color:#cfe2ff;background:transparent;font-size:12px}
+#layers button.on{background:#3e9be9;color:#fff;font-weight:bold}
 #timeline{position:fixed;bottom:26px;left:8px;right:8px;z-index:1000;display:none;gap:8px;align-items:center;background:rgba(20,39,76,.88);padding:8px;border-radius:12px;color:#fff;font-size:12px}
 #timeline button{border:0;border-radius:8px;padding:7px 10px;color:#fff;background:#426bb1}
 #timeline input{min-width:0;flex:1}
@@ -19,11 +22,12 @@ html,body{margin:0;width:100%;height:100%;background:#dfe8f2;font-family:sans-se
 <body>
 <div id="map"></div>
 <button id="srcbtn">Map: OpenTopoMap ⇄</button>
-<div id="status">v3.7.3 · Loading radar…</div>
+<div id="layers"><button data-layer="rain" class="on">Rain</button><button data-layer="sat">Satellite</button><button data-layer="clouds">Clouds</button></div>
+<div id="status">v3.14.0 · Loading radar…</div>
 <div id="timeline"><button id="play">▶</button><input id="time" type="range" min="0" max="0" value="0"><span id="stamp">—</span></div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.7.3 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.14.0 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
@@ -53,15 +57,15 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   document.getElementById('srcbtn').addEventListener('click',function(){setBase((srcIndex+1)%sources.length);});
   L.circleMarker([lat,lon],{radius:6,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
 
-  var frames=[], frameIndex=0, host='', playing=false, timer=null;
+  var frames=[], satFrames=[], frameIndex=0, host='', playing=false, timer=null, layer='rain';
   var range=document.getElementById('time'), stamp=document.getElementById('stamp'), playBtn=document.getElementById('play');
   if(!preview) document.getElementById('timeline').style.display='flex';
   function showFrame(i){
     if(!frames.length) return;
     frameIndex=(i+frames.length)%frames.length;
-    var url=host+frames[frameIndex].path+'/256/{z}/{x}/{y}/2/1_1.png';
+    var url=host+frames[frameIndex].path+(layer==='sat'?'/256/{z}/{x}/{y}/0/0_0.png':'/256/{z}/{x}/{y}/2/1_1.png');
     if(radarLayer) map.removeLayer(radarLayer);
-    radarLayer=L.tileLayer(url,{opacity:0.72,maxNativeZoom:7,maxZoom:17});
+    radarLayer=L.tileLayer(url,{opacity:layer==='sat'?0.85:0.72,maxNativeZoom:7,maxZoom:17});
     radarLayer.addTo(map);
     range.value=frameIndex;
     stamp.textContent=new Date(frames[frameIndex].time*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
@@ -73,6 +77,28 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     else if(timer){ clearInterval(timer); timer=null; }
   });
   range.addEventListener('input',function(){showFrame(Number(range.value));});
+
+  var radarFrames=[];
+  function setLayer(name){
+    layer=name;
+    document.querySelectorAll('#layers button').forEach(function(b){ b.classList.toggle('on', b.dataset.layer===name); });
+    if(radarLayer){ map.removeLayer(radarLayer); radarLayer=null; }
+    if(name==='clouds'){
+      // NASA GIBS MODIS true-colour clouds (daily, keyless).
+      var d=new Date(Date.now()-86400000).toISOString().slice(0,10);
+      radarLayer=L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/'+d+'/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg',{opacity:0.85,maxNativeZoom:9,maxZoom:17,attribution:'NASA GIBS'});
+      radarLayer.addTo(map);
+      document.getElementById('timeline').style.display='none';
+      status.textContent='Clouds (NASA MODIS) '+d;
+      return;
+    }
+    frames=(name==='sat'?satFrames:radarFrames);
+    if(!preview) document.getElementById('timeline').style.display='flex';
+    if(frames.length){ range.max=frames.length-1; showFrame(frames.length-1);
+      status.textContent=(name==='sat'?'Satellite (infrared) ':'Radar ')+'updated '+new Date(frames[frames.length-1].time*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+    } else status.textContent='Layer loading…';
+  }
+  document.querySelectorAll('#layers button').forEach(function(b){ b.addEventListener('click',function(){ setLayer(b.dataset.layer); }); });
 
   // Leaflet measures its container once at init. If the WebView was not yet
   // laid out at card size, tiles/marker/status land outside the visible
@@ -90,11 +116,10 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     .then(function(r){ if(!r.ok) throw new Error('Radar service HTTP '+r.status); return r.json(); })
     .then(function(json){
       host=json.host.replace(/\/$/,'');
-      frames=(json.radar&&json.radar.past)||[];
-      if(!frames.length) throw new Error('No radar observations available');
-      range.max=frames.length-1;
-      showFrame(frames.length-1);
-      status.textContent='Radar updated '+new Date(frames[frames.length-1].time*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+      radarFrames=(json.radar&&json.radar.past)||[];
+      satFrames=(json.satellite&&json.satellite.infrared)||[];
+      if(!radarFrames.length) throw new Error('No radar observations available');
+      setLayer(layer);
     })
     .catch(function(e){ status.textContent='Radar unavailable: '+e.message; });
 })();

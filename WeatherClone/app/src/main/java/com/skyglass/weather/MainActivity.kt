@@ -2,6 +2,7 @@ package com.skyglass.weather
 import android.Manifest
 import android.os.Bundle
 import android.location.LocationManager
+import android.location.Geocoder
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
@@ -48,7 +49,26 @@ class MainActivity:ComponentActivity(){
  private var gps by mutableStateOf<Place?>(null)
  private var gpsMessage by mutableStateOf("")
  private val permission=registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){ if(it.values.any{v->v}) locate() else gpsMessage="Location permission denied" }
- private fun locate(){ try { val lm=getSystemService(Context.LOCATION_SERVICE) as LocationManager; val providers=lm.getProviders(true); val last=providers.mapNotNull{runCatching{lm.getLastKnownLocation(it)}.getOrNull()}.maxByOrNull{it.time}; if(last!=null) gps=Place("My Location",last.latitude,last.longitude); else if(android.os.Build.VERSION.SDK_INT>=30){ val provider=providers.firstOrNull{it==LocationManager.NETWORK_PROVIDER} ?: providers.firstOrNull{it==LocationManager.GPS_PROVIDER}; if(provider!=null) lm.getCurrentLocation(provider,null,mainExecutor){ l->if(l!=null) gps=Place("My Location",l.latitude,l.longitude) else gpsMessage="Location unavailable" } else gpsMessage="Enable location services" } else gpsMessage="No recent location; search for your city" }catch(e:Exception){gpsMessage="Location unavailable"} }
+ private fun setGps(lat:Double,lon:Double){
+   val cached=Data.prefs(this).getString("gps_city","")?.split("|")
+   val cachedName=if(cached!=null&&cached.size==3&&kotlin.math.abs(cached[1].toDouble()-lat)<0.05&&kotlin.math.abs(cached[2].toDouble()-lon)<0.05) cached[0] else null
+   gps=Place(cachedName ?: "My Location",lat,lon)
+   Thread{
+     var city:String?=null
+     // 1) Android Geocoder (works on most phones).
+     try{ @Suppress("DEPRECATION") val a=Geocoder(this,Locale.ENGLISH).getFromLocation(lat,lon,1)?.firstOrNull(); city=a?.locality ?: a?.subAdminArea ?: a?.adminArea }catch(e:Exception){}
+     // 2) Keyless fallback for phones without a geocoder backend.
+     if(city.isNullOrBlank()){ try{
+       val txt=java.net.URL("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=$lat&longitude=$lon&localityLanguage=en").readText()
+       val j=JSONObject(txt); city=j.optString("city").ifBlank{ j.optString("locality") }.ifBlank{ j.optString("principalSubdivision") }
+     }catch(e:Exception){} }
+     if(!city.isNullOrBlank()){
+       Data.prefs(this).edit().putString("gps_city","$city|$lat|$lon").apply()
+       runOnUiThread{ gps=Place(city!!,lat,lon) }
+     }
+   }.start()
+ }
+ private fun locate(){ try { val lm=getSystemService(Context.LOCATION_SERVICE) as LocationManager; val providers=lm.getProviders(true); val last=providers.mapNotNull{runCatching{lm.getLastKnownLocation(it)}.getOrNull()}.maxByOrNull{it.time}; if(last!=null) setGps(last.latitude,last.longitude); else if(android.os.Build.VERSION.SDK_INT>=30){ val provider=providers.firstOrNull{it==LocationManager.NETWORK_PROVIDER} ?: providers.firstOrNull{it==LocationManager.GPS_PROVIDER}; if(provider!=null) lm.getCurrentLocation(provider,null,mainExecutor){ l->if(l!=null) setGps(l.latitude,l.longitude) else gpsMessage="Location unavailable" } else gpsMessage="Enable location services" } else gpsMessage="No recent location; search for your city" }catch(e:Exception){gpsMessage="Location unavailable"} }
  private fun requestGps(){ if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED) locate() else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION)) }
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState); window.statusBarColor=android.graphics.Color.TRANSPARENT; setContent{ MaterialTheme(colorScheme=darkColorScheme()){ Screen() } } }
  @Composable fun Screen(){
@@ -103,7 +123,7 @@ class MainActivity:ComponentActivity(){
    AnimatedContent(targetState=hourlyMode,transitionSpec={fadeIn(tween(320)) togetherWith fadeOut(tween(180))},label="hourlyMode"){mode->Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(22.dp)){for(i in start until min(start+24,times?.length()?:0)){Column(horizontalAlignment=Alignment.CenterHorizontally){Text(if(i==start)"Now" else times!!.optString(i).takeLast(5));when(mode){1->{Text("❄",fontSize=24.sp);Text("${h.num("precipitation_probability",i)}%",color=Color(0xFF9DDFFF),fontSize=15.sp);Text("%.1f mm".format(h.optJSONArray("precipitation")?.optDouble(i,0.0)?:0.0),fontSize=13.sp)}2->{Text("≋",fontSize=24.sp);Text("${h.num("wind_speed_10m",i)} km/h",fontSize=16.sp);Text("gust ${h.num("wind_gusts_10m",i)}",color=Color.White.copy(alpha=.7f),fontSize=12.sp)}else->{Text(Data.symbol(h.num("weather_code",i)),fontSize=28.sp);Text("${h.num("precipitation_probability",i)}%",color=Color(0xFF9DDFFF),fontSize=12.sp);Text("${h.num("temperature_2m",i)}°",fontSize=20.sp)}}}}}}}
  if(d!=null){Glass("10-DAY FORECAST · TAP A DAY FOR DETAILS"){val lows=(todayIdx until todayIdx+10).map{d.num("temperature_2m_min",it)};val highs=(todayIdx until todayIdx+10).map{d.num("temperature_2m_max",it)};val low=lows.min();val range=(highs.max()-low).coerceAtLeast(1);for(i in todayIdx until todayIdx+10){val date=d.optJSONArray("time")?.optString(i);Row(Modifier.fillMaxWidth().clickable{selectedDay=i}.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text(if(i==todayIdx)"Today" else runCatching{LocalDate.parse(date ?: "").dayOfWeek.getDisplayName(TextStyle.SHORT,Locale.ENGLISH)}.getOrDefault("—"),Modifier.width(62.dp));Column(Modifier.width(42.dp),horizontalAlignment=Alignment.CenterHorizontally){Text(Data.symbol(d.num("weather_code",i)),fontSize=23.sp);val ch=d.num("precipitation_probability_max",i);if(ch>=20)Text("$ch%",color=Color(0xFF9DDFFF),fontSize=11.sp)};Text("${lows[i-todayIdx]}°",Modifier.width(40.dp),color=Color.White.copy(alpha=.65f));Canvas(Modifier.weight(1f).height(6.dp)){drawLine(Color.Black.copy(alpha=.25f),Offset(0f,3f),Offset(size.width,3f),6.dp.toPx(),StrokeCap.Round);drawLine(Brush.horizontalGradient(listOf(Color(0xFF7DDCFF),Color(0xFFFFD16B))),Offset(size.width*(lows[i-todayIdx]-low)/range,3f),Offset(size.width*(highs[i-todayIdx]-low)/range,3f),6.dp.toPx(),StrokeCap.Round)};Text("${highs[i-todayIdx]}°",Modifier.padding(start=10.dp).width(40.dp));Text("›",color=Color.White.copy(alpha=.6f),fontSize=20.sp)};if(i<todayIdx+9) HorizontalDivider(color=Color.White.copy(alpha=.15f))}}}
  if(c!=null){
-  Glass("PRECIPITATION MAP") { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=Color.White.copy(alpha=.82f)); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon){showRadar=true}; Text("Observed radar · Tap Expand for timeline and full-screen map · v3.13.0 · tap any card for details",fontSize=12.sp,color=Color.White.copy(alpha=.8f)) }
+  Glass("PRECIPITATION MAP") { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=Color.White.copy(alpha=.82f)); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon){showRadar=true}; Text("Observed radar · Tap Expand for timeline and full-screen map · v3.14.0 · tap any card for details",fontSize=12.sp,color=Color.White.copy(alpha=.8f)) }
   val aqi=air?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)
   Glass("AIR QUALITY",onClick={selectedMetric="air";metricDay=todayIdx}) {if(aqi!=null&&!aqi.isNaN()){Text("${aqi.roundToInt()}",fontSize=36.sp);Text(when{aqi<=50->"Good";aqi<=100->"Moderate";aqi<=150->"Unhealthy for sensitive groups";else->"Unhealthy"},fontSize=19.sp,fontWeight=FontWeight.SemiBold);Spacer(Modifier.height(8.dp));Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF75DCA3),Color(0xFFF4D96B),Color(0xFFFF7D8E),Color(0xFFB76BDE)))))}else Text("Air quality currently unavailable")}
   Glass("WIND",onClick={selectedMetric="wind";metricDay=todayIdx}) {Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Wind      ${c.optDouble("wind_speed_10m").roundToInt()} km/h",fontSize=17.sp);HorizontalDivider(color=Color.White.copy(alpha=.15f));Text("Gusts     ${c.optDouble("wind_gusts_10m").roundToInt()} km/h",fontSize=17.sp);HorizontalDivider(color=Color.White.copy(alpha=.15f));Text("Direction   ${c.optDouble("wind_direction_10m").roundToInt()}°",fontSize=17.sp)};WindCompass(c.optDouble("wind_direction_10m").toFloat())}}
