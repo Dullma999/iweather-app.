@@ -2,7 +2,7 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.9
+## Latest release — v3.20.10
 
 Rich blue-grey cloudy background always (deeper saturated blue, soft
 cloud masses, teal horizon/lake band, green-teal lower band), with
