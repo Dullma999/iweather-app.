@@ -1,0 +1,1 @@
+Snow now falls in random order (no lines/pattern), rain randomized too. Explain my day button removed from home screen.

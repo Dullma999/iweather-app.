@@ -2,12 +2,13 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.10
+## Latest release — v3.20.11
 
 Rich blue-grey cloudy background always (deeper saturated blue, soft
 cloud masses, teal horizon/lake band, green-teal lower band), with
 sun/fog/snow/rain effect behind darker teal cards. White outline
-location pin + city header, feels-like.
+location pin + city header, feels-like. v3.20.11: snow/rain particles
+fully hash-randomized (no lines/pattern), Explain my day button removed.
 
 ## v3.20.7
 

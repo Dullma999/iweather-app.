@@ -140,17 +140,13 @@ fun SettingsDialog(
                 }
                 Text("Widgets: conditions, hourly, 10-day, radar, favourite camera, driving and compact. Long-press a widget to resize; each widget can pick its own city when added.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
             }
-            Glass("EXPLAIN MY DAY") {
-                Text("The Explain my day button on the main screen writes a full-day explanation from your live forecast, alerts and nearby road incidents. It is free, generated on your device, needs no key and sends nothing anywhere.",
-                    fontSize = 14.sp, color = Color.White.copy(alpha = .8f), lineHeight = 20.sp)
-            }
             Glass("SHARE") {
                 TextButton(onClick = onShareCard) { Text("Share weather card image", fontSize = 17.sp) }
                 TextButton(onClick = onShareText) { Text("Share forecast as text", fontSize = 17.sp) }
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.20.10", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.20.11", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -720,7 +716,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.10 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.20.11 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -771,7 +767,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.10")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.11")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }
