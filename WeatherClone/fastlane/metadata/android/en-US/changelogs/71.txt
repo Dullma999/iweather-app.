@@ -1,0 +1,1 @@
+Upper driving bar removed from home screen. Driving mode still available from its tile, Settings and app shortcut.

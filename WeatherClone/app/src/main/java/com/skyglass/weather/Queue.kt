@@ -146,7 +146,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.20.11", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.20.12", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -178,34 +178,6 @@ fun shareForecastText(ctx: Context, place: String, temp: Int, cond: String, hi: 
         type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text)
     }
     ctx.startActivity(Intent.createChooser(send, "Share forecast"))
-}
-
-// ---------- Top driving bar ----------
-@Composable
-fun DrivingBar(placeName: String, isGps: Boolean = false, temp: Int?, cond: String, wind: Int?, speedUnit: String, alertCount: Int, onClick: () -> Unit) {
-    val wx = LocalWx.current
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .clip(RoundedCornerShape(14.dp)).background(if (wx.light) Color.White.copy(alpha = .48f) else Color(0xFF1D4A52).copy(alpha = .90f))
-            .border(.5.dp, wx.border, RoundedCornerShape(14.dp))
-            .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("🧭", fontSize = 16.sp)
-        Spacer(Modifier.width(8.dp))
-        if (isGps) { PinIcon(15); Spacer(Modifier.width(5.dp)) }
-        Text(
-            buildString {
-                append(placeName)
-                if (temp != null) append("  $temp°")
-                if (placeName.length < 18 && cond.isNotEmpty()) append(" $cond")
-                if (alertCount > 0) append("  ·  ⚠ $alertCount")
-            },
-            Modifier.weight(1f), color = wx.fg, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.width(10.dp))
-        Text("Driving ›", color = wx.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-    }
 }
 
 // ---------- Driving mode ----------
@@ -716,7 +688,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.11 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.20.12 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -767,7 +739,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.11")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.12")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }
