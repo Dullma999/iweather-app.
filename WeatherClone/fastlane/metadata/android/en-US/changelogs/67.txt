@@ -1,0 +1,1 @@
+v3.20.8: fixed light-blue background always with sun/fog/snow/rain effect behind translucent blue-teal cards; pin + city header, feels-like.

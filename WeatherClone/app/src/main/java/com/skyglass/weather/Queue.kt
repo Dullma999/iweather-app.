@@ -150,7 +150,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.20.7", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.20.8", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -190,7 +190,7 @@ fun DrivingBar(placeName: String, temp: Int?, cond: String, wind: Int?, speedUni
     val wx = LocalWx.current
     Row(
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .clip(RoundedCornerShape(14.dp)).background(if (wx.light) Color.White.copy(alpha = .48f) else Color(0xFF2C3A52).copy(alpha = .88f))
+            .clip(RoundedCornerShape(14.dp)).background(if (wx.light) Color.White.copy(alpha = .48f) else Color(0xFF2F6478).copy(alpha = .88f))
             .border(.5.dp, wx.border, RoundedCornerShape(14.dp))
             .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -719,7 +719,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.7 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.20.8 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -770,7 +770,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.7")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.8")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }
