@@ -1,0 +1,1 @@
+GlassSky 3.20.26: fast city swipe fixed properly — all cities refresh in one request, swiping is instant from cache, no Unknown or Could not refresh when cached weather exists.

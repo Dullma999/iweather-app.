@@ -164,7 +164,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    // Never mix cities: drop every other city's state before switching.
    observed=null; observedKey=""; air=null; airKey=""; wxAlerts=emptyList()
    rainSoon=null; minuteVals=emptyList(); error=""
-   data=runCatching{JSONObject(Data.prefs(this@MainActivity).getString("cache_${target.lat},${target.lon}","")!!)}.getOrNull()
+   data=Data.cached(this@MainActivity,target)
    dataKey=if(data!=null)"${target.lat},${target.lon}" else ""
    Data.save(this@MainActivity,target); place=target
  }
@@ -199,64 +199,66 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED) locate()
    else if(fresh) requestGps()
  }
- var lastManualRefresh by remember{mutableIntStateOf(-1)}
- LaunchedEffect(place,refresh,imperial){
-  val target=place; val key="${target.lat},${target.lon}"
-  val manual=refresh!=lastManualRefresh; if(manual)lastManualRefresh=refresh
-  error=""
+ var lastManualRefresh by remember{mutableIntStateOf(0)}
+ // BATCH architecture (v3.20.26): ONE multi-location Open-Meteo request
+ // for every stale/missing saved city on launch; swipe = instant cache,
+ // zero network. Refresh at most every 30 min (manual pull throttled
+ // 60 s); HTTP 429 = silent 15-min backoff, cache stays on screen.
+ LaunchedEffect(cityList.map{"${it.lat},${it.lon}"},refresh,imperial){
   val prefs=Data.prefs(this@MainActivity)
-  val cacheKey="cache_$key"
-  val cached=runCatching{JSONObject(prefs.getString(cacheKey,"")!!)}.getOrNull()
-  if(cached!=null){data=cached;dataKey=key}
-  val cacheAge=System.currentTimeMillis()-prefs.getLong("cache_time_$key",0L)
-  if(!manual&&cached!=null&&cacheAge in 0..(30*60*1000L)){refreshing=false;return@LaunchedEffect}
-  // Debounce only when cache is already on screen; with no cache load
-  // immediately so the spinner is brief. Settled page only (pager), and
-  // swiping on cancels this effect before any request fires.
-  if(!manual&&cached!=null) delay(300)
-  refreshing=true
-  var done=false
-  for(attempt in 0..1){
-   try{
-    val j=withContext(Dispatchers.IO){Data.forecast(target,imperial)}
-    // Reject a response that is not for this city (stale/redirected).
-    val rLat=j.optDouble("latitude",Double.NaN); val rLon=j.optDouble("longitude",Double.NaN)
-    if(rLat.isNaN()||kotlin.math.abs(rLat-target.lat)>0.6||kotlin.math.abs(rLon-target.lon)>0.6) throw java.io.IOException("Wrong city data")
-    if("${place.lat},${place.lon}"!=key) return@LaunchedEffect
-    data=j; dataKey=key; lastUpdated=System.currentTimeMillis(); error=""
-    prefs.edit().putString(cacheKey,j.toString())
-      .putLong("cache_time_$key",lastUpdated).putLong("last_updated",lastUpdated).apply()
-    WeatherWidget.schedule(this@MainActivity); WeatherWidget.renderAll(this@MainActivity)
-    done=true; break
-   }catch(e:CancellationException){throw e}
-   catch(e:Exception){
-     // Rate-limited: do not retry-storm; cached city stays on screen.
-     if(e.message?.contains("429")==true) break
-     if(attempt<1) delay(600)
+  val manual=refresh!=lastManualRefresh; if(manual)lastManualRefresh=refresh
+  // Current city from cache instantly (never "Unknown" if cache exists).
+  Data.cached(this@MainActivity,place)?.let{data=it;dataKey=Data.key(place);error=""}
+  val now=System.currentTimeMillis()
+  val targets=cityList.filter{manual||Data.cacheAgeMs(this@MainActivity,it)>30*60*1000L}
+  if(targets.isEmpty()){refreshing=false;return@LaunchedEffect}
+  if(now<prefs.getLong("om_backoff_until",0L)){refreshing=false;return@LaunchedEffect}
+  if(manual&&now-prefs.getLong("last_batch_at",0L)<60_000L&&data!=null){refreshing=false;return@LaunchedEffect}
+  refreshing=manual||data==null
+  try{
+   for(chunk in targets.chunked(20)){
+    val results=withContext(Dispatchers.IO){Data.forecastAll(chunk,imperial)}
+    chunk.forEachIndexed{i,target->
+     val j=results.getOrNull(i)?:return@forEachIndexed
+     val rLat=j.optDouble("latitude",Double.NaN); val rLon=j.optDouble("longitude",Double.NaN)
+     if(rLat.isNaN()||kotlin.math.abs(rLat-target.lat)>0.6||kotlin.math.abs(rLon-target.lon)>0.6) return@forEachIndexed
+     Data.storeCache(this@MainActivity,target,j,imperial)
+     if(Data.key(place)==Data.key(target)){data=j;dataKey=Data.key(target);error=""}
+    }
    }
+   prefs.edit().putLong("last_batch_at",System.currentTimeMillis()).remove("om_backoff_until").apply()
+   lastUpdated=System.currentTimeMillis()
+   WeatherWidget.schedule(this@MainActivity); WeatherWidget.renderAll(this@MainActivity)
+  }catch(e:CancellationException){throw e}
+  catch(e:Exception){
+   if(e.message?.contains("429")==true)
+     prefs.edit().putLong("om_backoff_until",System.currentTimeMillis()+15*60*1000L).apply()
+   // Silent when any cache for the shown city exists.
+   if(data==null||dataKey!=Data.key(place)) error="Could not refresh. Check your connection." else error=""
   }
-  // No false saved/offline message when this city's cache is showing.
-  if(!done&&"${place.lat},${place.lon}"==key)
-    error=if(data!=null&&dataKey==key)"" else "Could not refresh. Check your connection."
   refreshing=false
  }
  LaunchedEffect(place,refresh){
-  val target=place; val key="${target.lat},${target.lon}"; delay(500)
+  val target=place; val key="${target.lat},${target.lon}"; delay(1500)
+  val ap=Data.prefs(this@MainActivity)
+  val cachedAir=runCatching{JSONObject(ap.getString("air_cache_$key","")!!)}.getOrNull()
+  if(cachedAir!=null&&System.currentTimeMillis()-ap.getLong("air_cache_time_$key",0L)<30*60*1000L){
+    if("${place.lat},${place.lon}"==key){air=cachedAir;airKey=key}; return@LaunchedEffect }
   val a=try{withContext(Dispatchers.IO){Data.airQuality(target)}}
     catch(e:CancellationException){throw e}catch(e:Exception){null}
-  if(a!=null&&"${place.lat},${place.lon}"==key){air=a;airKey=key}
+  if(a!=null){ap.edit().putString("air_cache_$key",a.toString()).putLong("air_cache_time_$key",System.currentTimeMillis()).apply(); if("${place.lat},${place.lon}"==key){air=a;airKey=key}}
  }
  LaunchedEffect(place,refresh,dataKey){
   val target=place; val key="${target.lat},${target.lon}"
   if(dataKey!=key) return@LaunchedEffect
-  delay(400)
+  delay(1800)
   val cc=data?.optJSONObject("current")
   val o=try{withContext(Dispatchers.IO){ObservedWx.fetch(target,cc?.optInt("weather_code",-1)?:-1,cc?.optDouble("temperature_2m")?.let{if(imperial)(it-32)*5/9 else it})}}
     catch(e:CancellationException){throw e}catch(e:Exception){null}
   if("${place.lat},${place.lon}"==key){observed=o;observedKey=key}
  }
  LaunchedEffect(place,refresh){
-   val target=place; val key="${target.lat},${target.lon}"; delay(800)
+   val target=place; val key="${target.lat},${target.lon}"; delay(2500)
    val places=(listOf(target)+saved.mapNotNull{val a=it.split("|");if(a.size==3)runCatching{Place(a[0],a[1].toDouble(),a[2].toDouble())}.getOrNull() else null}).map{Data.displayPlace(this@MainActivity,it)}
    val alerts=try{withContext(Dispatchers.IO){Alerts.fetchFor(places)}}
      catch(e:CancellationException){throw e}catch(e:Exception){emptyList()}
@@ -317,9 +319,13 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
   }
  }
  Box(Modifier.weight(1f).fillMaxWidth()){
- HorizontalPager(state=pagerState,modifier=Modifier.fillMaxSize(),key={ i -> cityList[i].let { "${it.lat},${it.lon}" } }) { page ->
+ HorizontalPager(state=pagerState,beyondViewportPageCount=1,modifier=Modifier.fillMaxSize(),key={ i -> cityList[i].let { "${it.lat},${it.lon}" } }) { page ->
  if(page != pagerState.currentPage) {
-   Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){ Text(cityList[page].name,color=wxThemeFor(code,day).fg,fontSize=30.sp) }
+   val np=cityList[page]; val nc=Data.cached(this@MainActivity,np)?.optJSONObject("current")
+   Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){ Column(horizontalAlignment=Alignment.CenterHorizontally){
+     Text(np.name.substringBefore(","),color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
+     if(nc!=null) Text("${nc.optDouble("temperature_2m").roundToInt()}\u00B0 ${Data.condition(nc.optInt("weather_code",-1))}",color=Color.White.copy(alpha=.9f),fontSize=20.sp)
+   } }
  } else {
   CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().verticalScroll(homeScroll).padding(start=16.dp,end=16.dp,top=4.dp,bottom=118.dp),horizontalAlignment=Alignment.Start){
 Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={requestGps()}){Text("\u27A4\uFE0E Showing ${pinName(place.name)} \u2014 tap to use your location",color=Color.White,fontSize=13.sp)} }
