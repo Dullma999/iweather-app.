@@ -178,14 +178,12 @@ private fun MetricSection(
     // Raw data: precip mm, visibility m, pressure hPa (wind/temp already in chosen units from API).
     val conv = when {
         !imp -> 1.0
-        metric == "precipitation" -> 1.0 / 25.4
         metric == "visibility" -> 0.621371
         metric == "pressure" -> 0.02953
         else -> 1.0
     }
     val unit = when {
         !imp -> def.unit
-        metric == "precipitation" -> " in"
         metric == "visibility" -> " mi"
         metric == "pressure" -> " inHg"
         metric == "wind" -> " mph"
@@ -193,7 +191,6 @@ private fun MetricSection(
     }
     val values = hours.map { hourly.dbl(def.field, it) * def.scale * conv }
     fun fmt(v: Double) = when {
-        imp && metric == "precipitation" -> "%.2f%s".format(v, unit)
         imp && metric == "pressure" -> "%.2f%s".format(v, unit)
         imp && metric == "visibility" -> "%.1f%s".format(v, unit)
         def.decimals == 0 -> "${v.roundToInt()}$unit"

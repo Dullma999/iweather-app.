@@ -2,12 +2,12 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.23
+## Latest release — v3.20.24
 
-Transparent glass home cards/tiles/bottom bar (scene shows through subtly, text readable). Preview-matched redesign with classic left-side hero: pin + city,
+Realistic weather in location cards (scene + snow/rain/fog/cloud/sun per city condition and sunrise/sunset) and bigger 2-across metric boxes with scene/condition backgrounds. Snow always cm, rain always mm. Fast city swiping uses settled-page loading, debounce, 20-minute cache and retry so it no longer falsely says offline. Search icon opens search + keyboard directly; worldwide city/village search merges Open-Meteo with Nominatim/OpenStreetMap (Malerkotla and villages included). Reopening reverts to My Location. Long source text removed from home/radar (now in Settings → About); observed-at message kept. Visible sun disc in daytime by time, covered by clouds when cloudy. Location pin only on My Location. Transparent glass home cards/tiles/bottom bar (scene shows through subtly, text readable). Preview-matched redesign with classic left-side hero: pin + city,
 big temperature, condition, H/L and feels-like on the left, deep-teal gradient cards, hourly forecast with
 Now highlight and 12-hour times, 10-day rows with chance/low/gradient bar/
-high, four-across metric cards, and a Home/Map/Alerts/Settings bottom bar.
+high, bigger metric cards, and a Home/Map/Alerts/Settings bottom bar.
 Locations: large Weather header, tall scene-backed city cards with current
 pill, chance, huge thin temperature and H/L, Add Location card and bottom
 nav. Widgets: glass grid with wind/humidity/visibility/precipitation and

@@ -84,7 +84,7 @@ open class WeatherWidget : AppWidgetProvider() {
                 "solid" -> R.drawable.widget_bg_solid
                 else -> R.drawable.widget_bg_glass
             })
-            views.setTextViewText(R.id.widget_city, "⌖ " + pinName(place.name).ifBlank { "My Location" })
+            views.setTextViewText(R.id.widget_city, (if(isGpsPlace(place.name))"⌖ " else "") + pinName(place.name).ifBlank { "My Location" })
             views.setTextViewText(R.id.widget_region, place.name.substringAfter(",", "").trim())
             views.setTextViewText(R.id.widget_updated, when(mode){"radar"->"● Live";"camera"->"● Live";else->""})
             views.setTextViewText(R.id.widget_temp, current?.let { "${it.optDouble("temperature_2m").roundToInt()}°" } ?: "—")

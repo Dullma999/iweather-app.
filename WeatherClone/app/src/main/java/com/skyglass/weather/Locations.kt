@@ -19,6 +19,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,7 +35,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-data class CityWx(val temp:Int,val code:Int,val day:Boolean,val hi:Int,val lo:Int,val time:String,val chance:Int=0)
+data class CityWx(val temp:Int,val code:Int,val day:Boolean,val hi:Int,val lo:Int,val time:String,val chance:Int=0,val cloud:Int=50,val sunrise:String="",val sunset:String="")
 
 // One multi-location Open-Meteo request for every saved city (real data).
 fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
@@ -40,7 +44,7 @@ fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
  val lons=places.joinToString(","){it.lon.toString()}
  val url="https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&timezone=auto"+
   (if(imperial)"&temperature_unit=fahrenheit" else "")+
-  "&forecast_days=1&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+  "&forecast_days=1&current=temperature_2m,weather_code,is_day,cloud_cover&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
  val arr=Data.getArray(url)
  val out=mutableMapOf<String,CityWx>()
  for(i in 0 until minOf(arr.length(),places.size)){
@@ -52,7 +56,7 @@ fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
    c.optInt("is_day",1)==1,
    d?.optJSONArray("temperature_2m_max")?.optDouble(0)?.roundToInt()?:0,
    d?.optJSONArray("temperature_2m_min")?.optDouble(0)?.roundToInt()?:0,
-   c.optString("time"),d?.optJSONArray("precipitation_probability_max")?.optDouble(0)?.roundToInt()?:0)
+   c.optString("time"),d?.optJSONArray("precipitation_probability_max")?.optDouble(0)?.roundToInt()?:0,c.optInt("cloud_cover",50),d?.optJSONArray("sunrise")?.optString(0)?:"",d?.optJSONArray("sunset")?.optString(0)?:"")
  }
  return out
 }
@@ -70,9 +74,12 @@ fun fmtCityTime(iso:String):String{
 @Composable fun LocationsScreen(
  saved:List<String>,place:Place,imperial:Boolean,
  onClose:()->Unit,onChoose:(Place,Boolean)->Unit,
- onSavedChange:(List<String>)->Unit,onUseLocation:()->Unit
+ onSavedChange:(List<String>)->Unit,onUseLocation:()->Unit,startSearch:Boolean=false
 ){
- var searchMode by remember{mutableStateOf(false)}
+ var searchMode by remember{mutableStateOf(startSearch)}
+ val searchFocus=remember{FocusRequester()}
+ val keyboard=LocalSoftwareKeyboardController.current
+ LaunchedEffect(searchMode){ if(searchMode){ delay(120); runCatching{searchFocus.requestFocus()}; keyboard?.show() } }
  var query by remember{mutableStateOf("")}
  var results by remember{mutableStateOf(emptyList<Place>())}
  var searchError by remember{mutableStateOf("")}
@@ -118,8 +125,8 @@ fun fmtCityTime(iso:String):String{
      Text("⌕",color=Color.White,fontSize=27.sp)}
    }
    if(searchMode){
-    OutlinedTextField(query,{query=it},label={Text("Search city")},singleLine=true,
-     modifier=Modifier.fillMaxWidth(),
+    OutlinedTextField(query,{query=it},label={Text("Search city or village")},singleLine=true,
+     modifier=Modifier.fillMaxWidth().focusRequester(searchFocus),
      colors=OutlinedTextFieldDefaults.colors(
       focusedTextColor=Color.White,unfocusedTextColor=Color.White,
       focusedBorderColor=Color(0xFF5AC8FA),unfocusedBorderColor=Color.Gray,
@@ -208,9 +215,40 @@ fun fmtCityTime(iso:String):String{
         }
         .clickable{onChoose(p,true)}){
         val sceneCtx=LocalContext.current
-        val scene=remember{SceneImages.load(sceneCtx)}[if(w?.day==false)"night" else "day"]
-        if(scene!=null) Image(scene,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,alpha=.62f)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.42f),Color.Black.copy(alpha=.18f),Color.Black.copy(alpha=.62f)))))
+        val sceneImgs=remember{SceneImages.load(sceneCtx)}
+        fun mins(iso:String?):Int{val t=iso?.takeLast(5)?:"";val a=t.split(":");return if(a.size==2)(a[0].toIntOrNull()?:12)*60+(a[1].toIntOrNull()?:0) else 720}
+        val nowM=mins(w?.time);val srM=mins(w?.sunrise);val ssM=mins(w?.sunset)
+        val sceneKey=when{
+         w!=null&&kotlin.math.abs(nowM-srM)<=80->"sunrise"
+         w!=null&&kotlin.math.abs(nowM-ssM)<=80->"sunset"
+         w?.day==false->"night";else->"day"}
+        val scene=sceneImgs[sceneKey]?:sceneImgs["day"]
+        if(scene!=null) Image(scene,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,alpha=.78f)
+        // Realistic condition overlay per city: snow/rain/fog/cloud/sun.
+        Canvas(Modifier.fillMaxSize()){
+         val code=w?.code?:3;val cloud=(w?.cloud?:50).coerceIn(0,100)
+         fun rnd(i:Int,salt:Int):Float{var h=(i+1)*374761393+salt*668265263;h=(h xor (h ushr 13))*1274126177;h=h xor (h ushr 16);return (h and 0xFFFFFF)/16777216f}
+         if(code in 71..77||code==85||code==86){
+          drawRect(Color(0xFFDCEBF5).copy(alpha=.16f))
+          for(i in 0..130){val x=rnd(i,11)*size.width;val y=rnd(i,23)*size.height;val r=.8f+rnd(i,37)*2.4f
+           drawCircle(Color.White.copy(alpha=.28f+rnd(i,41)*.5f),r.dp.toPx(),Offset(x,y))}}
+         if(code in 51..67||code in 80..82||code in 95..99){
+          drawRect(Color(0xFF24384A).copy(alpha=.22f))
+          for(i in 0..150){val x=rnd(i,211)*size.width;val y=rnd(i,223)*size.height;val len=(9f+rnd(i,227)*13f).dp.toPx()
+           drawLine(Color(0xFFCFE6F7).copy(alpha=.16f+rnd(i,233)*.24f),Offset(x,y),Offset(x-len*.14f,y+len),1.1f,androidx.compose.ui.graphics.StrokeCap.Round)}}
+         if(code==45||code==48)for(i in 0..5){val y=size.height*(.16f+i*.15f)
+          drawRect(Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.30f),Color.Transparent)),topLeft=Offset(0f,y),size=androidx.compose.ui.geometry.Size(size.width,size.height*.09f))}
+         if(cloud>=35||code>=2){val n=(cloud/7).coerceIn(4,14)
+          for(i in 0 until n){val x=(rnd(i,311)*1.15f-.07f)*size.width;val y=(.06f+rnd(i,313)*.34f)*size.height;val r=size.width*(.20f+rnd(i,317)*.14f)
+           val cc=if(code>=3)Color(0xFF5E7488) else Color.White
+           drawOval(Brush.radialGradient(listOf(cc.copy(alpha=.26f),Color.Transparent),Offset(x,y),r),topLeft=Offset(x-r,y-r*.26f),size=androidx.compose.ui.geometry.Size(r*2,r*.52f))}}
+         if(w?.day!=false&&(code==0||code==1)&&cloud<45){
+          val prog=if(ssM>srM)((nowM-srM).toFloat()/(ssM-srM)).coerceIn(0f,1f) else .5f
+          val sx=size.width*(.16f+.68f*prog);val sy=size.height*(.40f-.26f*kotlin.math.sin(prog*3.14159f))
+          drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE9A8).copy(alpha=.75f),Color.Transparent),Offset(sx,sy),54.dp.toPx()),54.dp.toPx(),Offset(sx,sy))
+          drawCircle(Color(0xFFFFF3C4),17.dp.toPx(),Offset(sx,sy))}
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.38f),Color.Black.copy(alpha=.10f),Color.Black.copy(alpha=.58f)))))
         Text("⠿",color=Color.White.copy(alpha=.75f),fontSize=20.sp,
          modifier=Modifier.align(Alignment.TopEnd).padding(top=14.dp,end=16.dp))
         Column(Modifier.fillMaxSize().padding(horizontal=20.dp,vertical=17.dp)){

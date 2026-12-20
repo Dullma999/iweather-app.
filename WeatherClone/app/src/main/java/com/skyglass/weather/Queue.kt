@@ -80,7 +80,7 @@ fun SettingsDialog(
                     Text(if (imperial) "°F · mph" else "°C · km/h", Modifier.weight(1f), fontSize = 18.sp, color = Color.White)
                     Switch(checked = imperial, onCheckedChange = { onUnits() })
                 }
-                Text("Switch on for Fahrenheit, mph, inches and miles", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                Text("Switch on for Fahrenheit, mph and miles · rain stays mm, snow stays cm", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
             }
             Glass("ALERTS") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -148,14 +148,15 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                Text("Version 3.20.23", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.20.24", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Free and open source (MIT). Weather: Open-Meteo. Radar/satellite: RainViewer. " +
-                    "Clouds: NASA GIBS. Maps: OpenStreetMap contributors, Esri. Routing: OSRM/OpenStreetMap. " +
-                    "Alerts: Environment Canada, US National Weather Service. Cameras: official public " +
-                    "highway camera feeds (see Cameras section).",
+                    "Free and open source (MIT). Sources: Open-Meteo forecast; Environment Canada " +
+                    "observed conditions and alerts; US National Weather Service alerts; RainViewer " +
+                    "radar/satellite; NASA GIBS clouds; OpenStreetMap contributors (maps and " +
+                    "city/village search via Nominatim); Esri base maps; OSRM routing; official public " +
+                    "highway camera feeds including Ontario 511 and New Brunswick 511.",
                     fontSize = 13.sp, color = Color.White.copy(alpha = .75f), lineHeight = 19.sp
                 )
                 Spacer(Modifier.height(8.dp))
@@ -607,7 +608,7 @@ fun QueueCards(
             if (maxV <= 0.0) {
                 Text("No precipitation forecast in the next 24 hours.", fontSize = 16.sp)
             } else {
-                Text(if(imperial)"Rain in/h (blue) · Snow in/h (dark/light)" else "Rain mm/h (blue) · Snow cm/h (dark/light)", fontSize = 13.sp, color = LocalWx.current.dim)
+                Text("Rain mm/h (blue) · Snow cm/h (dark/light)", fontSize = 13.sp, color = LocalWx.current.dim)
                 Spacer(Modifier.height(8.dp))
                 val wx = LocalWx.current
                 Canvas(Modifier.fillMaxWidth().height(110.dp)) {
@@ -875,7 +876,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.23 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.20.24 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -926,7 +927,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.23")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.24")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }

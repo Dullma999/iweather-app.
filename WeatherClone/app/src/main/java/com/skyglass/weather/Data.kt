@@ -13,8 +13,8 @@ data class Place(val name:String,val lat:Double,val lon:Double)
  *  every display site formats through here. */
 object Units {
  fun imperial(c:Context)=Data.prefs(c).getBoolean("imperial",false)
- fun precipMm(v:Double,imp:Boolean)=if(imp)"%.2f in".format(java.util.Locale.US,v/25.4) else "%.1f mm".format(java.util.Locale.US,v)
- fun snowCm(v:Double,imp:Boolean)=if(imp)"%.1f in".format(java.util.Locale.US,v/2.54) else "%.1f cm".format(java.util.Locale.US,v)
+ fun precipMm(v:Double,imp:Boolean)="%.1f mm".format(java.util.Locale.US,v) // rain always mm (Prem)
+ fun snowCm(v:Double,imp:Boolean)="%.1f cm".format(java.util.Locale.US,v) // snow always cm (Prem)
  fun distKm(v:Double,imp:Boolean)=if(imp)"${kotlin.math.round(v*0.621371).toInt()} mi" else "${kotlin.math.round(v).toInt()} km"
  fun visKm(v:Double,imp:Boolean)=if(imp)"%.1f mi".format(java.util.Locale.US,v*0.621371) else if(v<10)"%.1f km".format(java.util.Locale.US,v) else "${kotlin.math.round(v).toInt()} km"
  fun pressureHpa(v:Double,imp:Boolean)=if(imp)"%.2f inHg".format(java.util.Locale.US,v*0.02953) else "${kotlin.math.round(v).toInt()} hPa"
@@ -23,12 +23,40 @@ object Units {
  fun tempC(v:Double,imp:Boolean)="${kotlin.math.round(if(imp)v*9/5+32 else v).toInt()}°"
 }
 object Data {
- fun get(url:String):JSONObject { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=12000; c.readTimeout=12000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.23 (+https://github.com/Dullma999/iweather-app.)"); c.setRequestProperty("Accept","application/geo+json,application/json"); try { return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() } }
- fun getArray(url:String):org.json.JSONArray { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.23"); try { val t=c.inputStream.bufferedReader().use { it.readText() }; return if(t.trimStart().startsWith("[")) org.json.JSONArray(t) else org.json.JSONArray().put(JSONObject(t)) } finally { c.disconnect() } }
+ fun get(url:String):JSONObject { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=12000; c.readTimeout=12000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.24 (+https://github.com/Dullma999/iweather-app.)"); c.setRequestProperty("Accept","application/geo+json,application/json"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() } }
+ fun getArray(url:String):org.json.JSONArray { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.24"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); val t=c.inputStream.bufferedReader().use { it.readText() }; return if(t.trimStart().startsWith("[")) org.json.JSONArray(t) else org.json.JSONArray().put(JSONObject(t)) } finally { c.disconnect() } }
  fun forecast(p:Place,imperial:Boolean=false)=get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=10&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
  fun airQuality(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi,uv_index,grass_pollen,birch_pollen,ragweed_pollen&past_days=1&forecast_days=10&timezone=auto")
- fun search(q:String):List<Place> { val a=get("https://geocoding-api.open-meteo.com/v1/search?name=${URLEncoder.encode(q,"UTF-8")}&count=10&language=en").optJSONArray("results") ?: return emptyList(); return (0 until a.length()).map { val x=a.getJSONObject(it); Place(listOf(x.optString("name"),x.optString("admin1"),x.optString("country")).filter { it.isNotBlank() }.distinct().joinToString(", "),x.getDouble("latitude"),x.getDouble("longitude")) } }
- fun getText(url:String):String { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.23"); try { return c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() } }
+ fun search(q:String):List<Place> {
+  val query=q.trim(); if(query.length<2) return emptyList()
+  val enc=URLEncoder.encode(query,"UTF-8")
+  // Open-Meteo (cities) merged with Nominatim/OpenStreetMap (towns and
+  // villages worldwide, e.g. Malerkotla and Punjab villages).
+  val meteo=runCatching{
+   val a=get("https://geocoding-api.open-meteo.com/v1/search?name=$enc&count=20&language=en").optJSONArray("results")
+   if(a==null) emptyList() else (0 until a.length()).map { val x=a.getJSONObject(it); Place(listOf(x.optString("name"),x.optString("admin1"),x.optString("country")).filter { it.isNotBlank() }.distinct().joinToString(", "),x.getDouble("latitude"),x.getDouble("longitude")) }
+  }.getOrDefault(emptyList())
+  val osm=runCatching{
+   val a=getArray("https://nominatim.openstreetmap.org/search?q=$enc&format=jsonv2&limit=20&addressdetails=1&accept-language=en")
+   (0 until a.length()).mapNotNull { val x=a.optJSONObject(it)?:return@mapNotNull null
+    val addr=x.optJSONObject("address")
+    fun f(vararg keys:String):String{ for(k in keys){ val v=addr?.optString(k)?:""; if(v.isNotBlank()) return v }; return "" }
+    val name=f("city","town","village","hamlet","municipality","suburb","neighbourhood","county").ifBlank{x.optString("name")}.ifBlank{x.optString("display_name").substringBefore(",")}
+    val region=f("state","province","region","county"); val country=f("country")
+    val label=listOf(name,region,country).filter{it.isNotBlank()}.distinct().joinToString(", ")
+    val lat=x.optString("lat").toDoubleOrNull(); val lon=x.optString("lon").toDoubleOrNull()
+    if(label.isBlank()||lat==null||lon==null) null else Place(label,lat,lon) }
+  }.getOrDefault(emptyList())
+  if(meteo.isEmpty()&&osm.isEmpty()) throw java.io.IOException("Search unavailable")
+  val seen=mutableSetOf<String>(); val merged=mutableListOf<Place>()
+  for(pl in meteo+osm){
+   val key=pl.name.substringBefore(",").lowercase()+"|"+"%.2f".format(java.util.Locale.US,pl.lat)+"|"+"%.2f".format(java.util.Locale.US,pl.lon)
+   if(seen.add(key)) merged+=pl
+  }
+  val ql=query.lowercase()
+  return merged.sortedBy{ val n=it.name.substringBefore(",").lowercase(); when{ n==ql->0; n.startsWith(ql)->1; ql in n->2; else->3 } }.take(25)
+ }
+ fun getText(url:String):String { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.24"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() } }
  fun prefs(c:Context)=c.getSharedPreferences("weather",0)
  fun place(c:Context):Place { val p=prefs(c); var name=p.getString("name","Brampton")!!; if(name=="My Location"){ val cached=p.getString("gps_city","")?.split("|"); if(cached!=null&&cached.size==3&&cached[0].isNotBlank()) name="My Location (${cached[0]})" }; return Place(name,p.getString("lat","43.7315")!!.toDouble(),p.getString("lon","-79.7624")!!.toDouble()) }
  // "My Location" -> "My Location (City)" using the cached GPS city, so

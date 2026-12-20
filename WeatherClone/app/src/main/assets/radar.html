@@ -45,7 +45,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 <option value="clouds">☁ Clouds</option>
 </select>
 <div id="legend"></div>
-<div id="status">v3.20.23 · Loading…</div>
+<div id="status">v3.20.24 · Loading…</div>
 <div id="bar">
  <div class="top"><span class="ttl">Forecast</span><button id="play">▶</button><span id="stamp">—</span>
  <span class="tgl"><button id="m1">1h</button><button id="m12" class="on">12h</button></span></div>
@@ -54,7 +54,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.20.23 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.20.24 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
@@ -126,11 +126,11 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   var bar=document.getElementById('bar'), legend=document.getElementById('legend');
 
   var SCALES={
-    precip:{title:'Precipitation',unit:imp?'in/h':'mm/h',steps:[[0.1,'#5ac8fa','Light'],[1,'#0a84ff',''],[2.5,'#30d158','Moderate'],[7,'#ffd60a',''],[15,'#ff9f0a','Heavy'],[30,'#ff453a','Extreme']]},
+    precip:{title:'Precipitation',unit:'mm/h',steps:[[0.1,'#5ac8fa','Light'],[1,'#0a84ff',''],[2.5,'#30d158','Moderate'],[7,'#ffd60a',''],[15,'#ff9f0a','Heavy'],[30,'#ff453a','Extreme']]},
     temp:{title:'Temperature',unit:imp?'°F':'°C',steps:[[-20,'#7c3aed',imp?'-4°':'-20°'],[-10,'#2563eb',imp?'14°':'-10°'],[0,'#38bdf8',imp?'32°':'0°'],[10,'#4ade80',imp?'50°':'10°'],[20,'#facc15',imp?'68°':'20°'],[30,'#f97316',imp?'86°':'30°'],[38,'#dc2626',imp?'100°+':'38°+']]},
     aqi:{title:'Air Quality',unit:'US AQI',steps:[[0,'#4ade80','Good 0'],[51,'#facc15','Moderate 51'],[101,'#fb923c','Sensitive 101'],[151,'#ef4444','Unhealthy 151'],[201,'#a855f7','Very unhealthy 201']]},
     wind:{title:'Wind',unit:imp?'mph':'km/h',steps:[[0,'#a5f3fc','0'],[15,'#4ade80',imp?'9':'15'],[30,'#facc15',imp?'19':'30'],[45,'#fb923c',imp?'28':'45'],[60,'#ef4444',imp?'37+ gust caution':'60+ gust caution']]},
-    snow:{title:'Snowfall',unit:imp?'in/h':'cm/h',steps:[[0.1,'#e0f2fe','Light'],[0.5,'#bae6fd',''],[1,'#7dd3fc','Moderate'],[2.5,'#38bdf8','Heavy'],[5,'#2563eb','Extreme']]}
+    snow:{title:'Snowfall',unit:'cm/h',steps:[[0.1,'#e0f2fe','Light'],[0.5,'#bae6fd',''],[1,'#7dd3fc','Moderate'],[2.5,'#38bdf8','Heavy'],[5,'#2563eb','Extreme']]}
   };
   function colorFor(name,v){
     var st=SCALES[name].steps, col=null;

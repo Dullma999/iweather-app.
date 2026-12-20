@@ -47,6 +47,7 @@ stops, routes and camera favourites stay on your device.
     on your device) — https://511on.ca · https://511.gnb.ca
   - NOAA Space Weather (aurora forecast) — https://www.swpc.noaa.gov
   - Open-Meteo archive model (historical day)
+  - Nominatim / OpenStreetMap (city and village search text you type) — https://nominatim.openstreetmap.org
 
   These services receive the coordinates in the request and your IP address,
   as with any internet request. Their own privacy policies apply to that
