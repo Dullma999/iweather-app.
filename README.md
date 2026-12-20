@@ -1,5 +1,7 @@
 # GlassSky Weather
 
+v3.20.30: My Location Unknown/spinner fix — GPS cache lookup falls back to legacy keys and the nearest cached city within 25 km (GPS coords move and dedupe removed the saved GPS copy), the locations multi-location batch seeds the full GPS cache, and 429 backoff/timeouts never blank home when any cache exists.
+
 Location cards are a little smaller; My Location is always pinned at the top and never saved/duplicated; saved cities are deduped by rounded coordinates and name with stable order (GPS auto-locate no longer adds duplicates).
 
 Premium glass metric boxes like the approved preview (deep teal gradient, cyan edge, gauges/graphs per metric, no scene/snow/rain inside boxes). Stale-cache watchdog refreshes >30-minute data while the app stays open and Updated shows the shown city's cache time. Radar opens on observed RainViewer precipitation (colours immediately); forecast grid is smaller, checked and retried instead of sticking on loading. Snow always cm, rain always mm in hourly/10-day/precipitation tile/details/widget. Info-tile text wraps instead of truncating.

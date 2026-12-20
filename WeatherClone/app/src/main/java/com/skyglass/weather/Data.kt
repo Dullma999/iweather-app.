@@ -23,8 +23,8 @@ object Units {
  fun tempC(v:Double,imp:Boolean)="${kotlin.math.round(if(imp)v*9/5+32 else v).toInt()}°"
 }
 object Data {
- fun get(url:String):JSONObject { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=12000; c.readTimeout=12000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.29 (+https://github.com/Dullma999/iweather-app.)"); c.setRequestProperty("Accept","application/geo+json,application/json"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() } }
- fun getArray(url:String):org.json.JSONArray { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.29"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); val t=c.inputStream.bufferedReader().use { it.readText() }; return if(t.trimStart().startsWith("[")) org.json.JSONArray(t) else org.json.JSONArray().put(JSONObject(t)) } finally { c.disconnect() } }
+ fun get(url:String):JSONObject { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=12000; c.readTimeout=12000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.30 (+https://github.com/Dullma999/iweather-app.)"); c.setRequestProperty("Accept","application/geo+json,application/json"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() } }
+ fun getArray(url:String):org.json.JSONArray { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.30"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); val t=c.inputStream.bufferedReader().use { it.readText() }; return if(t.trimStart().startsWith("[")) org.json.JSONArray(t) else org.json.JSONArray().put(JSONObject(t)) } finally { c.disconnect() } }
  fun forecast(p:Place,imperial:Boolean=false)=get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=10&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
  // ONE multi-location request for many cities (comma-separated lat/lon).
  // Fast swiping must never fire a request per city (Open-Meteo 429s).
@@ -37,16 +37,75 @@ object Data {
  // Persistent per-city cache (unit-aware, legacy key as fallback).
  fun key(p:Place)="${p.lat},${p.lon}"
  private fun unit(c:Context,imp:Boolean?=null)=if(imp?:prefs(c).getBoolean("imperial",false))"imp" else "met"
+ private fun distKm(aLat:Double,aLon:Double,bLat:Double,bLon:Double):Double{
+  val r=6371.0; val dLat=Math.toRadians(bLat-aLat); val dLon=Math.toRadians(bLon-aLon)
+  val x=kotlin.math.sin(dLat/2)*kotlin.math.sin(dLat/2)+
+   kotlin.math.cos(Math.toRadians(aLat))*kotlin.math.cos(Math.toRadians(bLat))*
+   kotlin.math.sin(dLon/2)*kotlin.math.sin(dLon/2)
+  return 2*r*kotlin.math.asin(kotlin.math.sqrt(x).coerceAtMost(1.0))
+ }
+ // Cache lookup: exact key first, then legacy keys, then the NEAREST
+ // cached city within 25 km. GPS coords move slightly every fix and
+ // dedupe removed the saved copy of the GPS city, so exact-key lookup
+ // missed the Brantford cache and home showed Unknown + spinner.
  fun cached(c:Context,p:Place):JSONObject?{
-  val pr=prefs(c)
-  val j=runCatching{JSONObject(pr.getString("cache_${key(p)}_${unit(c)}","")!!)}.getOrNull()
-    ?: if(unit(c)=="met") runCatching{JSONObject(pr.getString("cache_${key(p)}","")!!)}.getOrNull() else null
-  return j?.takeIf{it.has("current")}
+  val pr=prefs(c); val u=unit(c)
+  val exact=runCatching{JSONObject(pr.getString("cache_${key(p)}_$u","")!!)}.getOrNull()
+    ?: if(u=="met") runCatching{JSONObject(pr.getString("cache_${key(p)}","")!!)}.getOrNull() else null
+  exact?.takeIf{it.has("current")}?.let{return it}
+  var best:JSONObject?=null; var bestDist=25.0
+  for((k,v) in pr.all){
+   if(v !is String||v.isBlank()) continue
+   val j=when{
+    k=="cache"->runCatching{JSONObject(v)}.getOrNull()?.also{
+      val la=it.optDouble("latitude",Double.NaN); val lo=it.optDouble("longitude",Double.NaN)
+      if(la.isNaN()||lo.isNaN()||distKm(p.lat,p.lon,la,lo)>bestDist) return@also
+      best=it; bestDist=distKm(p.lat,p.lon,la,lo) }
+    k.startsWith("cache_")->{
+      var rest=k.removePrefix("cache_")
+      when{
+       rest.endsWith("_$u")->rest=rest.removeSuffix("_$u")
+       rest.endsWith("_met")||rest.endsWith("_imp")->null
+       u!="met"->null
+       else->rest
+      }?.let{coords->
+       val a=coords.split(",")
+       val la=a.getOrNull(0)?.toDoubleOrNull(); val lo=a.getOrNull(1)?.toDoubleOrNull()
+       if(la!=null&&lo!=null){
+        val dist=distKm(p.lat,p.lon,la,lo)
+        if(dist<=bestDist) runCatching{JSONObject(v)}.getOrNull()?.takeIf{it.has("current")}
+         ?.let{best=it;bestDist=dist}
+       }
+       null }
+    }
+    else->null
+   }
+  }
+  return best?.takeIf{it.has("current")}
  }
  fun cacheTime(c:Context,p:Place):Long{
-  val pr=prefs(c)
-  return pr.getLong("cache_time_${key(p)}_${unit(c)}",0L)
+  val pr=prefs(c); val u=unit(c)
+  val exact=pr.getLong("cache_time_${key(p)}_$u",0L)
     .takeIf{it>0} ?: pr.getLong("cache_time_${key(p)}",0L)
+  if(exact>0) return exact
+  var best=0L; var bestDist=25.0
+  for((k,v) in pr.all){
+   if(v !is Long||v<=0||!k.startsWith("cache_time_")) continue
+   var rest=k.removePrefix("cache_time_")
+   when{
+    rest.endsWith("_$u")->rest=rest.removeSuffix("_$u")
+    rest.endsWith("_met")||rest.endsWith("_imp")->continue
+    u!="met"->continue
+   }
+   val a=rest.split(",")
+   val la=a.getOrNull(0)?.toDoubleOrNull()?:continue
+   val lo=a.getOrNull(1)?.toDoubleOrNull()?:continue
+   val dist=distKm(p.lat,p.lon,la,lo)
+   if(dist<=bestDist){best=v;bestDist=dist}
+  }
+  if(best>0) return best
+  // Plain legacy "cache" (widget) has no own timestamp.
+  return if(cached(c,p)!=null) pr.getLong("last_updated",0L) else 0L
  }
  fun cacheAgeMs(c:Context,p:Place):Long{
   val t=cacheTime(c,p)
@@ -54,8 +113,12 @@ object Data {
  }
  fun storeCache(c:Context,p:Place,j:JSONObject,imp:Boolean){
   val u=unit(c,imp); val now=System.currentTimeMillis()
-  prefs(c).edit().putString("cache_${key(p)}_$u",j.toString())
-    .putLong("cache_time_${key(p)}_$u",now).putLong("last_updated",now).apply()
+  val e=prefs(c).edit().putString("cache_${key(p)}_$u",j.toString())
+    .putLong("cache_time_${key(p)}_$u",now).putLong("last_updated",now)
+  if(u=="met") e.putString("cache_${key(p)}",j.toString())
+    .putLong("cache_time_${key(p)}",now)
+  if(isGpsName(p.name)) e.putString("cache",j.toString())
+  e.apply()
  }
  fun airQuality(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi,uv_index,grass_pollen,birch_pollen,ragweed_pollen&past_days=1&forecast_days=10&timezone=auto")
  fun search(q:String):List<Place> {
@@ -87,7 +150,7 @@ object Data {
   val ql=query.lowercase()
   return merged.sortedBy{ val n=it.name.substringBefore(",").lowercase(); when{ n==ql->0; n.startsWith(ql)->1; ql in n->2; else->3 } }.take(25)
  }
- fun getText(url:String):String { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.29"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() } }
+ fun getText(url:String):String { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.30"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() } }
  fun prefs(c:Context)=c.getSharedPreferences("weather",0)
  fun place(c:Context):Place { val p=prefs(c); var name=p.getString("name","Brampton")!!; if(name=="My Location"){ val cached=p.getString("gps_city","")?.split("|"); if(cached!=null&&cached.size==3&&cached[0].isNotBlank()) name="My Location (${cached[0]})" }; return Place(name,p.getString("lat","43.7315")!!.toDouble(),p.getString("lon","-79.7624")!!.toDouble()) }
  // "My Location" -> "My Location (City)" using the cached GPS city, so

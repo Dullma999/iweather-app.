@@ -62,6 +62,27 @@ fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
  return out
 }
 
+// Seed location cards instantly from the persistent full cache
+// (exact/legacy/nearest within 25 km) so GPS never shows Loading/—.
+fun cityWxFromCache(ctx:android.content.Context,places:List<Place>):Map<String,CityWx>{
+ val out=mutableMapOf<String,CityWx>()
+ for(pl in places){
+  val j=Data.cached(ctx,pl)?:continue
+  val c=j.optJSONObject("current")?:continue
+  val d=j.optJSONObject("daily")
+  // daily arrays start yesterday (past_days=1): today is index 1 if present
+  val di=if((d?.optJSONArray("time")?.length()?:0)>1)1 else 0
+  out["${pl.lat},${pl.lon}"]=CityWx(
+   c.optDouble("temperature_2m").roundToInt(),c.optInt("weather_code",3),
+   c.optInt("is_day",1)==1,
+   d?.optJSONArray("temperature_2m_max")?.optDouble(di)?.roundToInt()?:0,
+   d?.optJSONArray("temperature_2m_min")?.optDouble(di)?.roundToInt()?:0,
+   c.optString("time"),d?.optJSONArray("precipitation_probability_max")?.optDouble(di)?.roundToInt()?:0,
+   c.optInt("cloud_cover",50),d?.optJSONArray("sunrise")?.optString(di)?:"",d?.optJSONArray("sunset")?.optString(di)?:"")
+ }
+ return out
+}
+
 fun fmtCityTime(iso:String):String{
  return try{
   val t=LocalDateTime.parse(iso)
@@ -101,8 +122,25 @@ fun fmtCityTime(iso:String):String{
  }.filter{sp->gpsPlace==null||kotlin.math.abs(sp.lat-gpsPlace.lat)>0.05||kotlin.math.abs(sp.lon-gpsPlace.lon)>0.05}
  // My Location always pinned at the top, never in the saved list.
  val displayPlaces=listOfNotNull(gpsPlace)+places
- LaunchedEffect(order,imperial){
-  wx=runCatching{withContext(Dispatchers.IO){fetchCityWx(displayPlaces,imperial)}}.getOrDefault(emptyMap())
+ val locCtx=LocalContext.current
+ LaunchedEffect(order,imperial,gpsPlace?.lat,gpsPlace?.lon){
+  // Instant seed from cache, then one multi-location refresh; also
+  // seed the FULL cache (incl. GPS/My Location) from that same batch
+  // so home never opens Unknown after dedupe removed the saved copy.
+  val seed=cityWxFromCache(locCtx,displayPlaces)
+  if(seed.isNotEmpty()) wx=seed
+  val fresh=runCatching{withContext(Dispatchers.IO){fetchCityWx(displayPlaces,imperial)}}.getOrDefault(emptyMap())
+  if(fresh.isNotEmpty()) wx=fresh
+  val missing=displayPlaces.filter{Data.cached(locCtx,it)==null}
+  if(missing.isNotEmpty()){
+   runCatching{
+    val full=withTimeoutOrNull(25_000L){withContext(Dispatchers.IO){Data.forecastAll(missing,imperial)}}
+    if(full!=null) missing.forEachIndexed{i,target->
+     full.getOrNull(i)?.let{j->Data.storeCache(locCtx,target,j,imperial)} }
+   }
+   val seeded=cityWxFromCache(locCtx,displayPlaces)
+   if(seeded.isNotEmpty()&&fresh.isEmpty()) wx=seeded
+  }
  }
  LaunchedEffect(query){
   results=emptyList();searchError=""

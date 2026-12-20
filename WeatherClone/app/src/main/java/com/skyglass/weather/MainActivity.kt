@@ -227,7 +227,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  // so a >30-min cache (or an expired 429 backoff) actually refreshes
  // instead of sitting at e.g. "Updated 12:04 PM" all afternoon.
  LaunchedEffect(Unit){while(true){delay(60_000);autoTick++}}
- // BATCH architecture (v3.20.29): ONE multi-location Open-Meteo request
+ // BATCH architecture (v3.20.30): ONE multi-location Open-Meteo request
  // for every stale/missing saved city on launch; swipe = instant cache,
  // zero network. Refresh at most every 30 min (manual pull throttled
  // 60 s); HTTP 429 = silent 15-min backoff, cache stays on screen.
@@ -239,12 +239,15 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
   val now=System.currentTimeMillis()
   val targets=cityList.filter{manual||Data.cacheAgeMs(this@MainActivity,it)>30*60*1000L}
   if(targets.isEmpty()){refreshing=false;return@LaunchedEffect}
-  if(now<prefs.getLong("om_backoff_until",0L)){refreshing=false;return@LaunchedEffect}
+  // 429 backoff only when weather is already on screen; with no cache
+  // for the shown city we must still try, never Unknown + spinner.
+  if(now<prefs.getLong("om_backoff_until",0L)&&data!=null&&dataKey==Data.key(place)){refreshing=false;return@LaunchedEffect}
   if(manual&&now-prefs.getLong("last_batch_at",0L)<60_000L&&data!=null&&Data.cacheAgeMs(this@MainActivity,place)<=30*60*1000L){refreshing=false;return@LaunchedEffect}
   refreshing=manual||data==null
   try{
    for(chunk in targets.chunked(20)){
-    val results=withContext(Dispatchers.IO){Data.forecastAll(chunk,imperial)}
+    val results=withTimeoutOrNull(25_000L){withContext(Dispatchers.IO){Data.forecastAll(chunk,imperial)}}
+     ?: throw java.io.IOException("Forecast timed out")
     chunk.forEachIndexed{i,target->
      val j=results.getOrNull(i)?:return@forEachIndexed
      val rLat=j.optDouble("latitude",Double.NaN); val rLon=j.optDouble("longitude",Double.NaN)
@@ -253,6 +256,11 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
      if(Data.key(place)==Data.key(target)){data=j;dataKey=Data.key(target);error=""}
     }
    }
+   if(data==null||dataKey!=Data.key(place)){
+    val fb=Data.cached(this@MainActivity,place)
+    if(fb!=null){data=fb;dataKey=Data.key(place);error=""}
+    else error="Could not refresh. Check your connection."
+   }
    prefs.edit().putLong("last_batch_at",System.currentTimeMillis()).remove("om_backoff_until").apply()
    lastUpdated=System.currentTimeMillis()
    WeatherWidget.schedule(this@MainActivity); WeatherWidget.renderAll(this@MainActivity)
@@ -260,8 +268,11 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
   catch(e:Exception){
    if(e.message?.contains("429")==true)
      prefs.edit().putLong("om_backoff_until",System.currentTimeMillis()+15*60*1000L).apply()
-   // Silent when any cache for the shown city exists.
-   if(data==null||dataKey!=Data.key(place)) error="Could not refresh. Check your connection." else error=""
+   // Silent when any cache (exact, legacy or nearest within 25 km)
+   // for the shown city exists; otherwise a real error, no spinner.
+   val fb=if(data==null||dataKey!=Data.key(place)) Data.cached(this@MainActivity,place) else null
+   if(fb!=null){data=fb;dataKey=Data.key(place);error=""}
+   else if(data==null||dataKey!=Data.key(place)) error="Could not refresh. Check your connection." else error=""
   }
   refreshing=false
  }
