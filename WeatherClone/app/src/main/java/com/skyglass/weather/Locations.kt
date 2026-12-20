@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -122,7 +123,7 @@ fun fmtCityTime(iso:String):String{
     LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=40.dp)){
      itemsIndexed(results,key={_,p->"${p.lat},${p.lon}"}){_,p->
       Row(Modifier.fillMaxWidth().padding(bottom=10.dp)
-       .background(Color(0xFF1C2426),RoundedCornerShape(22.dp))
+       .background(Brush.horizontalGradient(listOf(Color(0xFF24343E),Color(0xFF16262E))),RoundedCornerShape(22.dp)).border(1.dp,Color(0xFF3A5566),RoundedCornerShape(22.dp))
        .clickable{onChoose(p,false)}.padding(horizontal=18.dp,vertical=16.dp),
        verticalAlignment=Alignment.CenterVertically){
        Column(Modifier.weight(1f)){
@@ -144,7 +145,7 @@ fun fmtCityTime(iso:String):String{
     LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=40.dp)){
      item{
       Row(Modifier.fillMaxWidth().padding(bottom=12.dp)
-       .background(Color(0xFF1C2426),RoundedCornerShape(26.dp))
+       .background(Brush.horizontalGradient(listOf(Color(0xFF24343E),Color(0xFF16262E))),RoundedCornerShape(26.dp)).border(1.dp,Color(0xFF3A5566),RoundedCornerShape(26.dp))
        .clickable{onUseLocation()}.padding(horizontal=18.dp,vertical=16.dp),
        verticalAlignment=Alignment.CenterVertically){
        PinIcon(22);Spacer(Modifier.width(10.dp))
@@ -176,7 +177,7 @@ fun fmtCityTime(iso:String):String{
        Row(Modifier.fillMaxWidth().padding(bottom=12.dp).heightIn(min=112.dp)
         .zIndex(if(dragIndex==index)1f else 0f)
         .graphicsLayer{translationY=if(dragIndex==index)dragOffset else 0f}
-        .background(Color(0xFF1C2426),RoundedCornerShape(26.dp))
+        .background(Brush.horizontalGradient(listOf(Color(0xFF24343E),Color(0xFF16262E))),RoundedCornerShape(26.dp)).border(1.dp,Color(0xFF3A5566),RoundedCornerShape(26.dp))
         .pointerInput(entry){
          detectDragGesturesAfterLongPress(
           onDragStart={dragIndex=index;dragOffset=0f},
@@ -219,7 +220,8 @@ fun fmtCityTime(iso:String):String{
           Text(if(w!=null)"${w.temp}°" else "—",color=Color.White,fontSize=34.sp,
            fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
          }
-         if(w!=null) Text("${w.hi}° / ${w.lo}°",color=Color(0xFFB8C0C4),fontSize=15.sp)
+         if(w!=null) Text(Data.condition(w.code),color=Color(0xFFD7E6EE),fontSize=14.sp)
+         if(w!=null) Text("H:${w.hi}°  L:${w.lo}°",color=Color(0xFFB8C0C4),fontSize=15.sp)
         }
        }
       }
