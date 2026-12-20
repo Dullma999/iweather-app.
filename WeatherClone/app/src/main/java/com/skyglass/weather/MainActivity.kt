@@ -143,7 +143,7 @@ class MainActivity:ComponentActivity(){
  var place by remember{mutableStateOf(run{
    val prefs=Data.prefs(this);val gps=prefs.getString("gps_city","")?.split("|")
    if(gps!=null&&gps.size==3&&gps[0].isNotBlank()) Place("My Location (${gps[0]})",gps[1].toDouble(),gps[2].toDouble()) else Data.place(this)})};
-  var data by remember{mutableStateOf(runCatching{JSONObject(Data.prefs(this).getString("cache_${place.lat},${place.lon}","")!!)}.getOrNull())};
+  var data by remember{mutableStateOf(Data.cached(this,place))};
  var dataKey by remember{mutableStateOf(if(data!=null)"${place.lat},${place.lon}" else "")};
  var observedKey by remember{mutableStateOf("")}; var airKey by remember{mutableStateOf("")}; var error by remember{mutableStateOf("")}; var refresh by remember{mutableIntStateOf(0)}; var search by remember{mutableStateOf(false)}; var searchDirect by remember{mutableStateOf(false)}; var query by remember{mutableStateOf("")}; var results by remember{mutableStateOf(emptyList<Place>())}; var saved by remember{mutableStateOf(Data.prefs(this).getString("cities_ordered",null)?.split("\n")?.filter{it.isNotBlank()} ?: Data.prefs(this).getStringSet("cities",emptySet())!!.toList().sorted())}; var searchError by remember{mutableStateOf("")}; var air by remember{mutableStateOf<JSONObject?>(null)}; var showRadar by remember{mutableStateOf(false)}; var selectedDay by remember{mutableStateOf<Int?>(null)}; var selectedMetric by remember{mutableStateOf<String?>(null)}; var metricDay by remember{mutableIntStateOf(0)}; var hourlyMode by remember{mutableIntStateOf(0)}
  var imperial by remember{mutableStateOf(Data.prefs(this).getBoolean("imperial",false))}
@@ -200,11 +200,16 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    else if(fresh) requestGps()
  }
  var lastManualRefresh by remember{mutableIntStateOf(0)}
- // BATCH architecture (v3.20.27): ONE multi-location Open-Meteo request
+ var autoTick by remember{mutableIntStateOf(0)}
+ // Stale-cache watchdog: while the app stays open, re-check every minute
+ // so a >30-min cache (or an expired 429 backoff) actually refreshes
+ // instead of sitting at e.g. "Updated 12:04 PM" all afternoon.
+ LaunchedEffect(Unit){while(true){delay(60_000);autoTick++}}
+ // BATCH architecture (v3.20.28): ONE multi-location Open-Meteo request
  // for every stale/missing saved city on launch; swipe = instant cache,
  // zero network. Refresh at most every 30 min (manual pull throttled
  // 60 s); HTTP 429 = silent 15-min backoff, cache stays on screen.
- LaunchedEffect(cityList.map{"${it.lat},${it.lon}"},refresh,imperial){
+ LaunchedEffect(cityList.map{"${it.lat},${it.lon}"},refresh,imperial,autoTick){
   val prefs=Data.prefs(this@MainActivity)
   val manual=refresh!=lastManualRefresh; if(manual)lastManualRefresh=refresh
   // Current city from cache instantly (never "Unknown" if cache exists).
@@ -213,7 +218,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
   val targets=cityList.filter{manual||Data.cacheAgeMs(this@MainActivity,it)>30*60*1000L}
   if(targets.isEmpty()){refreshing=false;return@LaunchedEffect}
   if(now<prefs.getLong("om_backoff_until",0L)){refreshing=false;return@LaunchedEffect}
-  if(manual&&now-prefs.getLong("last_batch_at",0L)<60_000L&&data!=null){refreshing=false;return@LaunchedEffect}
+  if(manual&&now-prefs.getLong("last_batch_at",0L)<60_000L&&data!=null&&Data.cacheAgeMs(this@MainActivity,place)<=30*60*1000L){refreshing=false;return@LaunchedEffect}
   refreshing=manual||data==null
   try{
    for(chunk in targets.chunked(20)){
@@ -275,6 +280,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  LaunchedEffect(query){results=emptyList();searchError=""; if(query.length>=2){delay(450);try{results=withContext(Dispatchers.IO){Data.search(query)}}catch(e:CancellationException){throw e}catch(e:Exception){searchError="Search unavailable"}}}
  val placeKey="${place.lat},${place.lon}"
  val shownData=if(dataKey==placeKey)data else null
+ val shownUpdated=Data.cacheTime(this@MainActivity,place).takeIf{it>0} ?: lastUpdated
  val shownObserved=if(observedKey==placeKey)observed else null
  val shownAir=if(airKey==placeKey)air else null
  val c=shownData?.optJSONObject("current"); val d=shownData?.optJSONObject("daily"); val h=shownData?.optJSONObject("hourly"); val modelCode=c?.optInt("weather_code",-1)?:-1; val code=shownObserved?.code?:modelCode
@@ -358,7 +364,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
    else if(hourlyMode==2){selectedMetric="wind";metricDay=todayIdx}
    else selectedDay=todayIdx
   }
- if(d!=null){Glass(when(hourlyMode){1->"10-DAY PRECIPITATION";2->"10-DAY WIND";else->"10-DAY FORECAST"},trailing=if(lastUpdated>0)"Updated "+java.text.SimpleDateFormat("h:mm a",Locale.ENGLISH).format(java.util.Date(lastUpdated))+"  ⟳" else ""){val lows=(todayIdx until todayIdx+10).map{d.num("temperature_2m_min",it)};val highs=(todayIdx until todayIdx+10).map{d.num("temperature_2m_max",it)};val low=lows.min();val range=(highs.max()-low).coerceAtLeast(1);val precipVals=(todayIdx until todayIdx+10).map{d.optJSONArray("precipitation_sum")?.optDouble(it)?:0.0};val precipMax=(precipVals.maxOrNull()?:0.0).coerceAtLeast(1.0);val gustVals=(todayIdx until todayIdx+10).map{d.num("wind_gusts_10m_max",it)};val gustMax=(gustVals.maxOrNull()?:0).coerceAtLeast(1);for(i in todayIdx until todayIdx+10){val date=d.optJSONArray("time")?.optString(i);val k=i-todayIdx;Row(Modifier.fillMaxWidth().clickable{selectedDay=i}.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text(if(i==todayIdx)"Today" else runCatching{LocalDate.parse(date ?: "").dayOfWeek.getDisplayName(TextStyle.SHORT,Locale.ENGLISH)}.getOrDefault("—"),Modifier.width(54.dp));Row(Modifier.width(86.dp),verticalAlignment=Alignment.CenterVertically){WxIcon(Data.symbol(d.num("weather_code",i)),23);Spacer(Modifier.width(7.dp));Text("${d.num("precipitation_probability_max",i)}%",color=Color(0xFF7FC4FF),fontSize=14.sp,fontFamily=FontFamily.SansSerif)};when(hourlyMode){1->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=(precipVals[k]/precipMax).toFloat().coerceIn(0f,1f);if(frac>0f)drawLine(Color(0xFF4DA3FF),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text(Units.precipMm(precipVals[k],imperial),Modifier.padding(start=10.dp).width(74.dp),fontSize=14.sp)};2->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=gustVals[k].toFloat()/gustMax;drawLine(Color(0xFF7ED6A5),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text("${d.num("wind_speed_10m_max",i)}/${gustVals[k]} $speedUnit",Modifier.padding(start=10.dp).width(104.dp),fontSize=13.sp)};else->{Text("${lows[k]}°",Modifier.width(40.dp),color=LocalWx.current.dim);Canvas(Modifier.weight(1f).height(8.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),5.dp.toPx(),StrokeCap.Round);drawLine(Brush.horizontalGradient(listOf(Color(0xFF1E6FE8),Color(0xFF5AC8FA),Color(0xFFBFE6D8),Color(0xFFF2D8A0))),Offset(size.width*(lows[k]-low)/range,mid),Offset(size.width*(highs[k]-low)/range,mid),5.dp.toPx(),StrokeCap.Round);if(i==todayIdx&&c!=null){val cur=c.optDouble("temperature_2m").roundToInt();val fx=size.width*(cur-low).toFloat()/range;drawCircle(Color.White,4.5.dp.toPx(),Offset(fx.coerceIn(5f,size.width-5f),mid))}};Text("${highs[k]}°",Modifier.padding(start=10.dp).width(40.dp))}}};if(i<todayIdx+9) HorizontalDivider(color=LocalWx.current.border)}}}
+ if(d!=null){Glass(when(hourlyMode){1->"10-DAY PRECIPITATION";2->"10-DAY WIND";else->"10-DAY FORECAST"},trailing=if(shownUpdated>0)"Updated "+java.text.SimpleDateFormat("h:mm a",Locale.ENGLISH).format(java.util.Date(shownUpdated))+"  ⟳" else ""){val lows=(todayIdx until todayIdx+10).map{d.num("temperature_2m_min",it)};val highs=(todayIdx until todayIdx+10).map{d.num("temperature_2m_max",it)};val low=lows.min();val range=(highs.max()-low).coerceAtLeast(1);val precipVals=(todayIdx until todayIdx+10).map{d.optJSONArray("precipitation_sum")?.optDouble(it)?:0.0};val rainVals=(todayIdx until todayIdx+10).map{d.optJSONArray("rain_sum")?.optDouble(it)?:0.0};val snowVals=(todayIdx until todayIdx+10).map{d.optJSONArray("snowfall_sum")?.optDouble(it)?:0.0};val precipMax=(precipVals.maxOrNull()?:0.0).coerceAtLeast(1.0);val gustVals=(todayIdx until todayIdx+10).map{d.num("wind_gusts_10m_max",it)};val gustMax=(gustVals.maxOrNull()?:0).coerceAtLeast(1);for(i in todayIdx until todayIdx+10){val date=d.optJSONArray("time")?.optString(i);val k=i-todayIdx;Row(Modifier.fillMaxWidth().clickable{selectedDay=i}.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text(if(i==todayIdx)"Today" else runCatching{LocalDate.parse(date ?: "").dayOfWeek.getDisplayName(TextStyle.SHORT,Locale.ENGLISH)}.getOrDefault("—"),Modifier.width(54.dp));Row(Modifier.width(86.dp),verticalAlignment=Alignment.CenterVertically){WxIcon(Data.symbol(d.num("weather_code",i)),23);Spacer(Modifier.width(7.dp));Text("${d.num("precipitation_probability_max",i)}%",color=Color(0xFF7FC4FF),fontSize=14.sp,fontFamily=FontFamily.SansSerif)};when(hourlyMode){1->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=(precipVals[k]/precipMax).toFloat().coerceIn(0f,1f);if(frac>0f)drawLine(Color(0xFF4DA3FF),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text(when{snowVals[k]>0.05&&rainVals[k]>0.05->Units.precipMm(rainVals[k],imperial)+" · "+Units.snowCm(snowVals[k],imperial);snowVals[k]>0.05->Units.snowCm(snowVals[k],imperial);else->Units.precipMm(rainVals[k],imperial)},Modifier.padding(start=10.dp).width(112.dp),fontSize=13.sp,maxLines=1,softWrap=false)};2->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=gustVals[k].toFloat()/gustMax;drawLine(Color(0xFF7ED6A5),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text("${d.num("wind_speed_10m_max",i)}/${gustVals[k]} $speedUnit",Modifier.padding(start=10.dp).width(104.dp),fontSize=13.sp)};else->{Text("${lows[k]}°",Modifier.width(40.dp),color=LocalWx.current.dim);Canvas(Modifier.weight(1f).height(8.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),5.dp.toPx(),StrokeCap.Round);drawLine(Brush.horizontalGradient(listOf(Color(0xFF1E6FE8),Color(0xFF5AC8FA),Color(0xFFBFE6D8),Color(0xFFF2D8A0))),Offset(size.width*(lows[k]-low)/range,mid),Offset(size.width*(highs[k]-low)/range,mid),5.dp.toPx(),StrokeCap.Round);if(i==todayIdx&&c!=null){val cur=c.optDouble("temperature_2m").roundToInt();val fx=size.width*(cur-low).toFloat()/range;drawCircle(Color.White,4.5.dp.toPx(),Offset(fx.coerceIn(5f,size.width-5f),mid))}};Text("${highs[k]}°",Modifier.padding(start=10.dp).width(40.dp))}}};if(i<todayIdx+9) HorizontalDivider(color=LocalWx.current.border)}}}
  if(c!=null){
   Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,c.optDouble("temperature_2m").roundToInt(),Data.symbol(code,day)){showRadar=true} }
   val aqi=shownAir?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.takeIf{!it.isNaN()} ?: shownAir?.optJSONObject("hourly")?.let{hh->val tt=hh.optJSONArray("time");val nowH=cityNow.toString().take(13);val ai=(0 until (tt?.length()?:0)).firstOrNull{tt!!.optString(it).take(13)==nowH};if(ai!=null)hh.optJSONArray("us_aqi")?.optDouble(ai,Double.NaN)?.takeIf{!it.isNaN()} else null}
@@ -374,40 +380,79 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  if(c!=null&&d!=null){val idx=(0 until (h?.optJSONArray("time")?.length()?:0)).firstOrNull{h!!.optJSONArray("time").optString(it).take(13)>=cityNow.toString().take(13)}?:0
   val metricRows=listOf(
    listOf(
-    listOf("≋︎","WIND","${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit","Gusts ${c.optDouble("wind_gusts_10m").roundToInt()}","wind"),
-    listOf("💧︎","HUMIDITY","${c.optInt("relative_humidity_2m")}%","Dew point ${h?.num("dew_point_2m",idx)?:0}°","humidity"),
-    listOf("◉︎","VISIBILITY",Units.visKm((h?.num("visibility",idx)?:0)/1000.0,imperial),Data.condition(code),"visibility"),
-    listOf("◔︎","PRESSURE",Units.pressureHpa(c.optDouble("surface_pressure"),imperial),"Surface","pressure")),
+    listOf("≋︎","Wind","${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit","Gusts ${c.optDouble("wind_gusts_10m").roundToInt()} $speedUnit","wind"),
+    listOf("💧︎","Humidity","${c.optInt("relative_humidity_2m")}%","Dew point ${h?.num("dew_point_2m",idx)?:0}°","humidity"),
+    listOf("◉︎","Visibility",Units.visKm((h?.num("visibility",idx)?:0)/1000.0,imperial),Data.condition(code),"visibility"),
+    listOf("◔︎","Pressure",Units.pressureHpa(c.optDouble("surface_pressure"),imperial),"Surface pressure","pressure")),
    listOf(
-    listOf("☀︎","UV INDEX","${h?.num("uv_index",idx)?:0}","Daily max ${d.num("uv_index_max",todayIdx)}","uv"),
-    listOf("☁︎","CLOUD","${c.optInt("cloud_cover")}%","Cover","cloud"),
-    listOf("❄︎","DEW POINT","${h?.num("dew_point_2m",idx)?:0}°","Now","dew"),
-    listOf("☂︎","RAIN CHANCE","${d.num("precipitation_probability_max",todayIdx)}%","Today","chance")))
-  // Last metric boxes: bigger (2-across) with realistic scene +
-  // condition backgrounds (Prem), not plain small squares.
-  val metricSceneCtx=LocalContext.current
-  val metricScenes=remember{SceneImages.load(metricSceneCtx)}
-  val metricScene=metricScenes[if(day)"day" else "night"]
+    listOf("☀︎","UV Index","${h?.num("uv_index",idx)?:0}","Daily max ${d.num("uv_index_max",todayIdx)}","uv"),
+    listOf("☁︎","Cloud Cover","${c.optInt("cloud_cover")}%",when{c.optInt("cloud_cover")>=85->"Overcast";c.optInt("cloud_cover")>=50->"Mostly cloudy";c.optInt("cloud_cover")>=20->"Partly cloudy";else->"Mostly clear"},"cloud"),
+    listOf("🌡︎","Dew Point","${h?.num("dew_point_2m",idx)?:0}°","Now","dew"),
+    listOf("☂︎","Rain Chance","${d.num("precipitation_probability_max",todayIdx)}%","Today","chance")))
+  // Premium glass metric boxes like the approved preview: deep teal
+  // gradient, cyan edge, soft top-left glow, gauge/graph per metric.
+  // NO scene, snow, rain or weather effects inside the boxes (Prem).
+  val humidityF=(c.optInt("relative_humidity_2m")/100f).coerceIn(0f,1f)
+  val cloudF=(c.optInt("cloud_cover")/100f).coerceIn(0f,1f)
+  val uvF=((h?.num("uv_index",idx)?:0)/11f).coerceIn(0f,1f)
+  val dewF=(((h?.num("dew_point_2m",idx)?:0)+10)/35f).coerceIn(0f,1f)
+  val windDir=c.optDouble("wind_direction_10m")
+  val pressureSeries=(max(0,idx-11)..idx).map{h?.optJSONArray("surface_pressure")?.optDouble(it)?:c.optDouble("surface_pressure")}
+  val chanceSeries=(idx until min(idx+5,h?.optJSONArray("time")?.length()?:idx)).map{h?.num("precipitation_probability",it)?:0}
   for(row in metricRows){
    for(pair in row.chunked(2)){
    Row(Modifier.fillMaxWidth().padding(bottom=10.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){
     for(item in pair){
-     Box(Modifier.weight(1f).height(150.dp).clip(RoundedCornerShape(22.dp))
-      .border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.30f),RoundedCornerShape(22.dp))
+     Box(Modifier.weight(1f).height(168.dp).clip(RoundedCornerShape(22.dp))
+      .background(Brush.linearGradient(listOf(Color(0xFF0E4A5E),Color(0xFF0A3550),Color(0xFF071E38))))
+      .border(.8.dp,Color(0xFF67D7E8).copy(alpha=.38f),RoundedCornerShape(22.dp))
       .clickable{selectedMetric=item[4];metricDay=todayIdx}){
-      if(metricScene!=null) androidx.compose.foundation.Image(metricScene,null,Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop,alpha=.66f)
-      Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0B3245).copy(alpha=.34f),Color(0xFF0B3245).copy(alpha=.78f)))))
       Canvas(Modifier.fillMaxSize()){
-       fun rnd(i:Int,salt:Int):Float{var hh=(i+1)*374761393+salt*668265263;hh=(hh xor (hh ushr 13))*1274126177;hh=hh xor (hh ushr 16);return (hh and 0xFFFFFF)/16777216f}
-       if(code in 71..77||code==85||code==86)for(i in 0..55)drawCircle(Color.White.copy(alpha=.30f+rnd(i,41)*.45f),(.8f+rnd(i,37)*2f).dp.toPx(),Offset(rnd(i,11)*size.width,rnd(i,23)*size.height))
-       if(code in 51..67||code in 80..82||code in 95..99)for(i in 0..65){val x=rnd(i,211)*size.width;val y=rnd(i,223)*size.height;val len=(8f+rnd(i,227)*11f).dp.toPx();drawLine(Color(0xFFCFE6F7).copy(alpha=.18f+rnd(i,233)*.22f),Offset(x,y),Offset(x-len*.14f,y+len),1.1f,StrokeCap.Round)}
-       if(day&&(code==0||code==1)){val sx=size.width*.82f;val sy=size.height*.24f;drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE9A8).copy(alpha=.70f),Color.Transparent),Offset(sx,sy),42.dp.toPx()),42.dp.toPx(),Offset(sx,sy));drawCircle(Color(0xFFFFF3C4),13.dp.toPx(),Offset(sx,sy))}
+       // Soft glass glow + top highlight, no weather/scene.
+       drawCircle(Brush.radialGradient(listOf(Color(0xFF2DD4BF).copy(alpha=.30f),Color.Transparent),Offset(size.width*.16f,size.height*.08f),size.width*.75f),size.width*.75f,Offset(size.width*.16f,size.height*.08f))
+       drawCircle(Brush.radialGradient(listOf(Color(0xFF38BDF8).copy(alpha=.18f),Color.Transparent),Offset(size.width*.92f,size.height*.96f),size.width*.70f),size.width*.70f,Offset(size.width*.92f,size.height*.96f))
+       drawLine(Color.White.copy(alpha=.28f),Offset(18.dp.toPx(),1.dp.toPx()),Offset(size.width-18.dp.toPx(),1.dp.toPx()),1.dp.toPx(),StrokeCap.Round)
       }
       Column(Modifier.fillMaxSize().padding(15.dp)){
-       Text("${item[0]} ${item[1]}",fontSize=12.sp,letterSpacing=.8.sp,color=Color(0xFFD6EEF7),fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+       Text("${item[0]}  ${item[1]}",fontSize=14.sp,fontWeight=FontWeight.Medium,color=Color(0xFFE6F6FA),fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+       Spacer(Modifier.height(10.dp))
+       Text(item[2],fontSize=32.sp,lineHeight=34.sp,fontWeight=FontWeight.SemiBold,color=Color.White,fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+       Text(item[3],fontSize=13.sp,color=Color(0xFFA9D8E8),fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
        Spacer(Modifier.weight(1f))
-       Text(item[2],fontSize=30.sp,lineHeight=32.sp,fontWeight=FontWeight.SemiBold,color=Color.White,fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
-       Text(item[3],fontSize=14.sp,color=Color.White.copy(alpha=.82f),fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+       Canvas(Modifier.fillMaxWidth().height(42.dp)){
+        val teal=Color(0xFF2DD4BF); val cyan=Color(0xFF38BDF8); val track=Color.White.copy(alpha=.16f)
+        when(item[4]){
+         "wind"->{val ctr=Offset(size.width/2,size.height/2);val r=size.minDimension*.46f
+          drawCircle(track,r,ctr,style=androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+          for(a in 0..11){val rad=a*Math.PI/6;drawLine(Color.White.copy(alpha=.35f),Offset(ctr.x+(r*.82f*cos(rad)).toFloat(),ctr.y+(r*.82f*sin(rad)).toFloat()),Offset(ctr.x+(r*cos(rad)).toFloat(),ctr.y+(r*sin(rad)).toFloat()),1.dp.toPx(),StrokeCap.Round)}
+          val rad=(windDir-90)*Math.PI/180
+          drawLine(cyan,ctr,Offset(ctr.x+(r*.78f*cos(rad)).toFloat(),ctr.y+(r*.78f*sin(rad)).toFloat()),3.dp.toPx(),StrokeCap.Round)
+          drawCircle(Color.White,3.dp.toPx(),ctr)}
+         "humidity"->{val arcSize=androidx.compose.ui.geometry.Size(size.width*.72f,size.height*1.55f);val top=Offset(size.width*.14f,size.height*.12f)
+          drawArc(track,180f,180f,false,top,arcSize,style=androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx(),cap=StrokeCap.Round))
+          drawArc(Brush.horizontalGradient(listOf(teal,cyan)),180f,180f*humidityF,false,top,arcSize,style=androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx(),cap=StrokeCap.Round))}
+         "visibility"->{val base=size.height*.78f;drawLine(track,Offset(0f,base),Offset(size.width,base),2.dp.toPx(),StrokeCap.Round)
+          for(i in 0..5){val x=size.width*i/5f;val y=base-size.height*(.12f+.10f*i);drawCircle(if(i<4)cyan else Color.White.copy(alpha=.45f),3.dp.toPx(),Offset(x,y));
+           if(i>0)drawLine(cyan.copy(alpha=.55f),Offset(size.width*(i-1)/5f,base-size.height*(.12f+.10f*(i-1))),Offset(x,y),2.dp.toPx(),StrokeCap.Round)}}
+         "pressure"->{val mn=pressureSeries.minOrNull()?:0.0;val mx=pressureSeries.maxOrNull()?:1.0;val rg=max(mx-mn,1.0)
+          val pts=pressureSeries.mapIndexed{i,v->Offset(if(pressureSeries.size<=1)0f else size.width*i/(pressureSeries.size-1),size.height*.82f-(size.height*.62f*((v-mn)/rg)).toFloat())}
+          for(i in 1 until pts.size)drawLine(cyan,pts[i-1],pts[i],2.2.dp.toPx(),StrokeCap.Round)
+          pts.forEach{drawCircle(Color.White,2.4.dp.toPx(),it)}}
+         "uv"->{val y=size.height*.42f;val hgt=7.dp.toPx()
+          drawRoundRect(Brush.horizontalGradient(listOf(Color(0xFF4ADE80),Color(0xFFFACC15),Color(0xFFFB923C),Color(0xFFEF4444))),Offset(0f,y),androidx.compose.ui.geometry.Size(size.width,hgt),androidx.compose.ui.geometry.CornerRadius(hgt/2,hgt/2))
+          drawCircle(Color.White,6.dp.toPx(),Offset((size.width*uvF).coerceIn(6.dp.toPx(),size.width-6.dp.toPx()),y+hgt/2))
+          drawCircle(Color(0xFF0A3550),2.4.dp.toPx(),Offset((size.width*uvF).coerceIn(6.dp.toPx(),size.width-6.dp.toPx()),y+hgt/2))}
+         "cloud"->{val ctr=Offset(size.width/2,size.height/2);val r=size.minDimension*.44f
+          drawCircle(track,r,ctr,style=androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx(),cap=StrokeCap.Round))
+          drawArc(teal,-90f,360f*cloudF,false,Offset(ctr.x-r,ctr.y-r),androidx.compose.ui.geometry.Size(r*2,r*2),style=androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx(),cap=StrokeCap.Round))}
+         "dew"->{val y=size.height*.42f;val seg=size.width/3f;val cols=listOf(cyan,teal,Color.White.copy(alpha=.18f))
+          for(i in 0..2)drawRoundRect(cols[i],Offset(i*seg+3.dp.toPx(),y),androidx.compose.ui.geometry.Size(seg-6.dp.toPx(),7.dp.toPx()),androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(),4.dp.toPx()))
+          drawCircle(Color.White,5.dp.toPx(),Offset((size.width*dewF).coerceIn(5.dp.toPx(),size.width-5.dp.toPx()),y+3.5.dp.toPx()))}
+         else->{val n=max(chanceSeries.size,1);val bw=size.width/n
+          chanceSeries.forEachIndexed{i,v->val bh=max(4.dp.toPx(),size.height*.86f*v/100f)
+           drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF67E8F9),Color(0xFF0E7490))),Offset(i*bw+bw*.24f,size.height-bh),androidx.compose.ui.geometry.Size(bw*.52f,bh),androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(),4.dp.toPx()))}}
+        }
+       }
       }
      }
     }
@@ -416,7 +461,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
   }
  }
  Spacer(Modifier.height(24.dp))
- if(lastUpdated>0) Text("Last updated "+java.text.SimpleDateFormat("h:mm a",Locale.ENGLISH).format(java.util.Date(lastUpdated))+" · pull down to refresh",fontSize=12.sp,color=LocalWx.current.dim)
+ if(shownUpdated>0) Text("Last updated "+java.text.SimpleDateFormat("h:mm a",Locale.ENGLISH).format(java.util.Date(shownUpdated))+" · pull down to refresh",fontSize=12.sp,color=LocalWx.current.dim)
  } } } } }
  }
  }
@@ -496,6 +541,8 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
     when(m){
      1->{ // Precipitation: blue intensity bars + chance + amount.
       val amounts=(0 until count).map{h.optJSONArray("precipitation")?.optDouble(start+it,0.0)?:0.0}
+      val rainAmounts=(0 until count).map{h.optJSONArray("rain")?.optDouble(start+it,0.0)?:0.0}
+      val snowAmounts=(0 until count).map{h.optJSONArray("snowfall")?.optDouble(start+it,0.0)?:0.0}
       val maxA=max(amounts.maxOrNull()?:0.0,0.4)
       Row(verticalAlignment=Alignment.Bottom){for(k in 0 until count){
        Box(Modifier.width(colW).height(62.dp),contentAlignment=Alignment.BottomCenter){
@@ -508,7 +555,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
        Column(Modifier.width(colW),horizontalAlignment=Alignment.CenterHorizontally){
         Text("${h.num("precipitation_probability",i)}%",fontSize=14.sp,
          color=Color(0xFF6EC6FF),fontFamily=FontFamily.SansSerif)
-        Text(Units.precipMm(amounts[k],imperial),fontSize=11.sp,color=wx.dim,
+        Text(if(snowAmounts[k]>0.05&&rainAmounts[k]<=0.05)Units.snowCm(snowAmounts[k],imperial) else Units.precipMm(rainAmounts[k],imperial),fontSize=11.sp,color=wx.dim,maxLines=1,softWrap=false,
          fontFamily=FontFamily.SansSerif)}}}
      }
      2->{ // Wind: green gust line over the columns + speed/gust values.
@@ -566,7 +613,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   .border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).padding(horizontal=18.dp,vertical=16.dp)){
   Text(if(snow)"Snow — next hour" else "Rain — next hour",fontSize=17.sp,
    fontWeight=FontWeight.SemiBold,color=wx.fg,fontFamily=FontFamily.SansSerif)
-  Text("${Units.precipMm(total,imperial)} expected in the next 60 minutes",
+  Text("${if(snow)Units.snowCm(total,imperial) else Units.precipMm(total,imperial)} expected in the next 60 minutes",
    fontSize=13.sp,color=wx.dim,fontFamily=FontFamily.SansSerif)
   Spacer(Modifier.height(12.dp))
   val growAnim=remember(vals){Animatable(0f)}; val grow=growAnim.value
@@ -611,7 +658,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   mutableStateOf(pr.getBoolean(key,defaultExpanded))}
  val wx=LocalWx.current; val inGrid=LocalInGrid.current
  Column(Modifier.fillMaxWidth(if(expanded||!inGrid)1f else .485f).padding(bottom=8.dp).heightIn(min=if(expanded)0.dp else 76.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=.72f),Color(0xFF0B3245).copy(alpha=.80f))),RoundedCornerShape(20.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.25f),RoundedCornerShape(20.dp)).clickable{expanded=!expanded;Data.prefs(ctx).edit().putBoolean(key,expanded).apply()}.padding(horizontal=14.dp,vertical=11.dp)){
-  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,fontSize=11.sp,letterSpacing=.8.sp,fontWeight=FontWeight.Medium,color=wx.faint,fontFamily=FontFamily.SansSerif,maxLines=if(expanded)1 else 2,overflow=TextOverflow.Ellipsis);Text(summary,fontSize=14.sp,color=wx.fg.copy(alpha=.94f),fontFamily=FontFamily.SansSerif,maxLines=if(expanded)1 else 2,overflow=TextOverflow.Ellipsis)};Text(if(expanded)"▾" else "▸",color=wx.dim,fontSize=18.sp)}
+  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,fontSize=11.sp,lineHeight=14.sp,letterSpacing=.7.sp,fontWeight=FontWeight.Medium,color=wx.faint,fontFamily=FontFamily.SansSerif,maxLines=2,overflow=TextOverflow.Ellipsis);Text(summary,fontSize=13.5.sp,lineHeight=17.sp,color=wx.fg.copy(alpha=.94f),fontFamily=FontFamily.SansSerif,maxLines=3,overflow=TextOverflow.Ellipsis)};Text(if(expanded)"▾" else "▸",color=wx.dim,fontSize=18.sp,modifier=Modifier.padding(start=6.dp))}
   if(expanded){Spacer(Modifier.height(10.dp));content()}
  }
 }

@@ -100,7 +100,7 @@ open class WeatherWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_wind, "≋︎ Wind\n${current?.optDouble("wind_speed_10m")?.roundToInt() ?: "—"} $su")
             views.setTextViewText(R.id.widget_humidity, "💧︎ Humidity\n${current?.optInt("relative_humidity_2m") ?: "—"}%")
             views.setTextViewText(R.id.widget_visibility, "◉︎ Visibility\n" + Units.visKm((hourly?.num("visibility", hIdx0) ?: 0) / 1000.0, imp))
-            views.setTextViewText(R.id.widget_precip, "❄︎ Precipitation\n${daily?.num("precipitation_probability_max", 1) ?: 0}% · " + Units.precipMm(daily?.optJSONArray("precipitation_sum")?.optDouble(1) ?: 0.0, imp))
+            views.setTextViewText(R.id.widget_precip, "❄︎ Precipitation\n${daily?.num("precipitation_probability_max", 1) ?: 0}% · " + ((daily?.optJSONArray("snowfall_sum")?.optDouble(1) ?: 0.0).takeIf{it>0.05}?.let{Units.snowCm(it, imp)} ?: Units.precipMm(daily?.optJSONArray("rain_sum")?.optDouble(1) ?: 0.0, imp)))
             // Extra lines fill bigger sizes / specific modes.
             var extra = ""
             val times = hourly?.optJSONArray("time")

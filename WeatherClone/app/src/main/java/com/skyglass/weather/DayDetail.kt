@@ -210,7 +210,7 @@ fun DayDetailDialog(
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
                 )
                 DetailCard {
-                    DetailRow("Precipitation", Units.precipMm(daily.dbl("precipitation_sum", dayIdx), Units.imperial(androidx.compose.ui.platform.LocalContext.current)))
+                    DetailRow("Rain", Units.precipMm(daily.dbl("rain_sum", dayIdx), Units.imperial(androidx.compose.ui.platform.LocalContext.current)))
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
                     DetailRow("Rain", Units.precipMm(daily.dbl("rain_sum", dayIdx), Units.imperial(androidx.compose.ui.platform.LocalContext.current)))
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))

@@ -1,5 +1,7 @@
 # GlassSky Weather
 
+Premium glass metric boxes like the approved preview (deep teal gradient, cyan edge, gauges/graphs per metric, no scene/snow/rain inside boxes). Stale-cache watchdog refreshes >30-minute data while the app stays open and Updated shows the shown city's cache time. Radar opens on observed RainViewer precipitation (colours immediately); forecast grid is smaller, checked and retried instead of sticking on loading. Snow always cm, rain always mm in hourly/10-day/precipitation tile/details/widget. Info-tile text wraps instead of truncating.
+
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
 Scene condition effects: sun with proper glare (halo, rays, shimmering lake reflection) positioned by time when clear/partly; visible grey cloud layer covering the sky when cloudy/overcast (density by real cloud cover, no sun); falling snow with white ground; rain streaks with wet dark scene; fog bands; thunder dark with subtle flash — on home and location cards.

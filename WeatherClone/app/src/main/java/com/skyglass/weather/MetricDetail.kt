@@ -209,7 +209,10 @@ private fun MetricSection(
 
     // Headline value: current reading for today, otherwise the day's range.
     val headline = when {
-        metric == "precipitation" -> Units.precipMm(daily.dbl("precipitation_sum", dayIdx), imp)
+        metric == "precipitation" -> listOfNotNull(
+                daily.dbl("rain_sum", dayIdx).takeIf{it>0.05}?.let{Units.precipMm(it, imp)+" rain"},
+                daily.dbl("snowfall_sum", dayIdx).takeIf{it>0.05}?.let{Units.snowCm(it, imp)+" snow"}
+            ).joinToString(" · ").ifBlank{Units.precipMm(0.0, imp)}
         metric == "chance" -> "${daily.num("precipitation_probability_max", dayIdx)}%"
         dayIdx == todayIdx && metric == "humidity" -> "${current.optInt("relative_humidity_2m")}%"
         dayIdx == todayIdx && metric == "pressure" -> Units.pressureHpa(current.optDouble("surface_pressure"), imp)

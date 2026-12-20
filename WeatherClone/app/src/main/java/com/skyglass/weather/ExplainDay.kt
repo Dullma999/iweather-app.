@@ -47,7 +47,7 @@ private fun daySummary(
     if (d != null) {
         sb.append("Today: high ${d.num("temperature_2m_max", todayIdx)}$deg, low ${d.num("temperature_2m_min", todayIdx)}$deg, ")
         sb.append("${Data.condition(d.num("weather_code", todayIdx))}, ")
-        sb.append("precipitation ${Units.precipMm(d.optJSONArray("precipitation_sum")?.optDouble(todayIdx, 0.0) ?: 0.0, imperial)}, ")
+        sb.append("rain ${Units.precipMm(d.optJSONArray("rain_sum")?.optDouble(todayIdx, 0.0) ?: 0.0, imperial)}, ")
         sb.append("snow ${Units.snowCm(d.optJSONArray("snowfall_sum")?.optDouble(todayIdx, 0.0) ?: 0.0, imperial)}, ")
         sb.append("precip chance ${d.num("precipitation_probability_max", todayIdx)}%, ")
         sb.append("max gusts ${d.num("wind_gusts_10m_max", todayIdx)} $speedUnit, ")

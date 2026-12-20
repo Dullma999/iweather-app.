@@ -45,16 +45,16 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 <option value="clouds">☁ Clouds</option>
 </select>
 <div id="legend"></div>
-<div id="status">v3.20.27 · Loading…</div>
+<div id="status">v3.20.28 · Loading…</div>
 <div id="bar">
  <div class="top"><span class="ttl">Forecast</span><button id="play">▶</button><span id="stamp">—</span>
- <span class="tgl"><button id="m1">1h</button><button id="m12" class="on">12h</button></span></div>
+ <span class="tgl"><button id="m1" class="on">1h</button><button id="m12">12h</button></span></div>
  <input id="time" type="range" min="0" max="12" value="0">
  <div id="ticks"><span>Now</span><span>+2h</span><span>+4h</span><span>+6h</span><span>+8h</span><span>+10h</span><span>+12h</span></div>
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.20.27 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.20.28 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
@@ -73,7 +73,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   var map=L.map('map',{zoomControl:!preview,dragging:!preview,scrollWheelZoom:!preview,doubleClickZoom:!preview,touchZoom:!preview,attributionControl:true});
   map.setView([lat,lon],10);
   var heatCanvas=document.createElement('canvas');
-  heatCanvas.style.cssText='position:absolute;inset:0;pointer-events:none;filter:blur(18px);opacity:.8;z-index:400';
+  heatCanvas.style.cssText='position:absolute;inset:0;pointer-events:none;filter:blur(14px);opacity:.88;z-index:650;mix-blend-mode:screen';
   map.getContainer().appendChild(heatCanvas);
   var heatVals=[];
   function drawHeat(){
@@ -119,14 +119,14 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     L.circleMarker([lat,lon],{radius:6,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
   }
 
-  var layer='precip', mode='12h', frameIndex=0, playing=false, timer=null;
+  var layer='precip', mode='1h', frameIndex=0, playing=false, timer=null, gridLoading=false, gridTries=0;
   var radarFrames=[], satFrames=[], host='';
   var grid=null, gridMarkers=null, gridLabels=null; // {points:[{lat,lon}], times:[epoch], vars:{precip:[[..]],temp,snow,wind,gust,aqi}}
   var range=document.getElementById('time'), stamp=document.getElementById('stamp'), playBtn=document.getElementById('play');
   var bar=document.getElementById('bar'), legend=document.getElementById('legend');
 
   var SCALES={
-    precip:{title:'Precipitation',unit:'mm/h',steps:[[0.1,'#5ac8fa','Light'],[1,'#0a84ff',''],[2.5,'#30d158','Moderate'],[7,'#ffd60a',''],[15,'#ff9f0a','Heavy'],[30,'#ff453a','Extreme']]},
+    precip:{title:'Precipitation',unit:'mm/h',steps:[[0.05,'#5ac8fa','Light'],[1,'#0a84ff',''],[2.5,'#30d158','Moderate'],[7,'#ffd60a',''],[15,'#ff9f0a','Heavy'],[30,'#ff453a','Extreme']]},
     temp:{title:'Temperature',unit:imp?'°F':'°C',steps:[[-20,'#7c3aed',imp?'-4°':'-20°'],[-10,'#2563eb',imp?'14°':'-10°'],[0,'#38bdf8',imp?'32°':'0°'],[10,'#4ade80',imp?'50°':'10°'],[20,'#facc15',imp?'68°':'20°'],[30,'#f97316',imp?'86°':'30°'],[38,'#dc2626',imp?'100°+':'38°+']]},
     aqi:{title:'Air Quality',unit:'US AQI',steps:[[0,'#4ade80','Good 0'],[51,'#facc15','Moderate 51'],[101,'#fb923c','Sensitive 101'],[151,'#ef4444','Unhealthy 151'],[201,'#a855f7','Very unhealthy 201']]},
     wind:{title:'Wind',unit:imp?'mph':'km/h',steps:[[0,'#a5f3fc','0'],[15,'#4ade80',imp?'9':'15'],[30,'#facc15',imp?'19':'30'],[45,'#fb923c',imp?'28':'45'],[60,'#ef4444',imp?'37+ gust caution':'60+ gust caution']]},
@@ -167,6 +167,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
       overlay.on('load',drop); setTimeout(drop,1200); }
     range.max=frames.length-1; range.value=frameIndex;
     stamp.textContent=fmtTime(frames[frameIndex].time);
+    if(!isSat) status.textContent='Observed radar + nowcast \u00b7 RainViewer';
   }
   function ensureGridMarkers(){
     if(gridMarkers) return;
@@ -183,7 +184,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     gridGroup.addTo(map);
   }
   function showGrid(pos){
-    if(!grid){ status.textContent='Forecast loading\u2026'; return; }
+    if(!grid){ status.textContent=gridLoading?'Forecast loading\u2026':'Forecast unavailable \u00b7 tap 1h for observed radar'; if(!gridLoading) loadGrid(); return; }
     if(overlay){ map.removeLayer(overlay); overlay=null; }
     frameIndex=Math.max(0,Math.min(12,pos));
     ensureGridMarkers();
@@ -263,6 +264,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     setTicks();
     frameIndex=0; range.max=12; range.value=0;
     if(layer==='precip'&&mode==='1h') status.textContent='Observed radar + nowcast \u00b7 RainViewer';
+    if(mode==='12h'&&!grid&&!gridLoading) loadGrid();
     render(0);
   }
   document.getElementById('m1').addEventListener('click',function(){setMode('1h');});
@@ -281,18 +283,29 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
 
   // Forecast grid: real Open-Meteo hourly values sampled on a 7x7 grid.
   function loadGrid(){
+    if(gridLoading) return; gridLoading=true; gridTries++;
     var pts=[],lats=[],lons=[];
-    for(var i=-3;i<=3;i++) for(var j=-3;j<=3;j++){
-      var la=+(lat+i*0.09).toFixed(3), lo=+(lon+j*0.125).toFixed(3);
+    for(var i=-2;i<=2;i++) for(var j=-2;j<=2;j++){
+      var la=+(lat+i*0.13).toFixed(3), lo=+(lon+j*0.18).toFixed(3);
       pts.push({lat:la,lon:lo}); lats.push(la); lons.push(lo);
     }
     var base='latitude='+lats.join(',')+'&longitude='+lons.join(',');
-    var fUrl='https://api.open-meteo.com/v1/forecast?'+base+'&hourly=temperature_2m,precipitation,snowfall,wind_speed_10m,wind_gusts_10m&forecast_days=3&timeformat=unixtime&timezone=auto';
+    var fUrl='https://api.open-meteo.com/v1/forecast?'+base+'&hourly=temperature_2m,precipitation,rain,snowfall,wind_speed_10m,wind_gusts_10m&forecast_days=3&timeformat=unixtime&timezone=auto';
     var aUrl='https://air-quality-api.open-meteo.com/v1/air-quality?'+base+'&hourly=us_aqi&forecast_days=3&timeformat=unixtime&timezone=auto';
+    function getJson(url){
+      var ctl=('AbortController' in window)?new AbortController():null;
+      var to=ctl?setTimeout(function(){ctl.abort();},12000):null;
+      return fetch(url,ctl?{signal:ctl.signal}:{}).then(function(r){
+        if(to)clearTimeout(to);
+        if(!r.ok) throw new Error('HTTP '+r.status);
+        return r.json();
+      });
+    }
     Promise.all([
-      fetch(fUrl).then(function(r){return r.json();}),
-      fetch(aUrl).then(function(r){return r.json();}).catch(function(){return null;})
+      getJson(fUrl),
+      getJson(aUrl).catch(function(){return null;})
     ]).then(function(res){
+      gridLoading=false;
       var fc=Array.isArray(res[0])?res[0]:[res[0]];
       var aq=res[1]?(Array.isArray(res[1])?res[1]:[res[1]]):[];
       if(!fc[0]||!fc[0].hourly) throw new Error('forecast unavailable');
@@ -307,7 +320,12 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
         aqi:aq.map(function(x){return x&&x.hourly?x.hourly.us_aqi:null;})
       }};
       if(layer!=='sat'&&layer!=='clouds'&&!(layer==='precip'&&mode==='1h')) render(frameIndex);
-    }).catch(function(e){ status.textContent='Forecast grid unavailable: '+e.message; });
+    }).catch(function(e){
+      gridLoading=false;
+      if(gridTries<2){ setTimeout(loadGrid,3500); }
+      if(!(layer==='precip'&&mode==='1h'))
+        status.textContent='Forecast grid unavailable ('+e.message+') \u00b7 tap 1h for observed radar';
+    });
   }
 
   window.__skyglassResize=function(){ try{ map.invalidateSize(); }catch(e){} };
@@ -335,9 +353,9 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
       radarFrames=((json.radar&&json.radar.past)||[]).concat((json.radar&&json.radar.nowcast)||[]);
       satFrames=(json.satellite&&json.satellite.infrared)||[];
       if(preview||(layer==='precip'&&mode==='1h')||layer==='sat') render();
-      else if(!grid) status.textContent='Radar ready · forecast loading…';
+      else if(!grid) status.textContent='Radar ready';
     })
-    .catch(function(e){ if(preview) status.textContent='Radar unavailable: '+e.message; });
+    .catch(function(e){ status.textContent='Radar unavailable: '+e.message; });
 })();
 </script>
 </body>

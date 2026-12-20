@@ -148,7 +148,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                Text("Version 3.20.27", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.20.28", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -602,9 +602,13 @@ fun QueueCards(
     val hours = (idx until min(idx + 24, times?.length() ?: 0)).toList()
     if (hours.isNotEmpty()) {
         val precipVals = hours.map { hVal(h, "precipitation", it).let { v -> if (v.isNaN()) 0.0 else v } }
+        val rainVals = hours.map { hVal(h, "rain", it).let { v -> if (v.isNaN()) 0.0 else v } }
         val snowVals = hours.map { hVal(h, "snowfall", it).let { v -> if (v.isNaN()) 0.0 else v } }
         val maxV = max(precipVals.maxOrNull() ?: 0.0, snowVals.maxOrNull() ?: 0.0)
-        InfoTile("PRECIPITATION · NEXT 24 HOURS", if(maxV<=0.0)"None forecast" else "Peak ${"%.1f".format(maxV)}/h · tap for graph", defaultExpanded = true) {
+        InfoTile("PRECIPITATION · NEXT 24 HOURS", if(maxV<=0.0)"None forecast" else listOfNotNull(
+            (rainVals.maxOrNull() ?: 0.0).takeIf{it>0.05}?.let{"Rain peak ${Units.precipMm(it,imperial)}/h"},
+            (snowVals.maxOrNull() ?: 0.0).takeIf{it>0.05}?.let{"Snow peak ${Units.snowCm(it,imperial)}/h"}
+        ).joinToString(" · ").ifBlank{"Peak ${Units.precipMm(maxV,imperial)}/h"}, defaultExpanded = true) {
             if (maxV <= 0.0) {
                 Text("No precipitation forecast in the next 24 hours.", fontSize = 16.sp)
             } else {
@@ -619,7 +623,7 @@ fun QueueCards(
                     for (i in hours.indices) {
                         val x = i * slot + slot * 0.18f
                         val w = slot * 0.64f
-                        val ph = (precipVals[i] / maxV).toFloat() * (size.height - 14f)
+                        val ph = (rainVals[i] / maxV).toFloat() * (size.height - 14f)
                         if (ph > 0f) drawRect(Color(0xFF1E7FD9), Offset(x, base - ph), Size(w, ph))
                         val sh = (snowVals[i] / maxV).toFloat() * (size.height - 14f)
                         if (sh > 0f) drawRect(wx.fg.copy(alpha = .85f), Offset(x + w * 0.25f, base - sh), Size(w * 0.5f, sh))
@@ -630,7 +634,7 @@ fun QueueCards(
                         if (k < hours.size) Text(timeLabel(hours[k]), fontSize = 12.sp, color = LocalWx.current.dim)
                     }
                 }
-                val totalRain = precipVals.sum(); val totalSnow = snowVals.sum()
+                val totalRain = rainVals.sum(); val totalSnow = snowVals.sum()
                 Text(
                     "Totals: rain ${Units.precipMm(totalRain,imperial)}" +
                         if (totalSnow > 0) " · snow ${Units.snowCm(totalSnow,imperial)}" else "",
@@ -876,7 +880,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.27 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.20.28 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -927,7 +931,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.27")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.28")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }

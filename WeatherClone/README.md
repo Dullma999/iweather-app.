@@ -1,5 +1,7 @@
 # GlassSky Weather v3 (Android)
 
+Premium glass metric boxes like the approved preview (deep teal gradient, cyan edge, gauges/graphs per metric, no scene/snow/rain inside boxes). Stale-cache watchdog refreshes >30-minute data while the app stays open and Updated shows the shown city's cache time. Radar opens on observed RainViewer precipitation (colours immediately); forecast grid is smaller, checked and retried instead of sticking on loading. Snow always cm, rain always mm in hourly/10-day/precipitation tile/details/widget. Info-tile text wraps instead of truncating.
+
 Native Kotlin/Jetpack Compose weather app. iPhone-inspired design, not an Apple product.
 
 ## v3
