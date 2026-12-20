@@ -34,7 +34,7 @@ stops, routes and camera favourites stay on your device.
   - OpenStreetMap / OpenTopoMap / Esri (base map tiles)
   - OSRM (route planning for the trucker route/sleep-stop feature;
     start/destination coordinates only) — https://project-osrm.org
-  - Environment Canada (severe weather alerts for saved places) —
+  - Environment Canada (severe weather alerts and nearest-station observed current conditions for saved places) —
     https://www.canada.ca/en/environment-climate-change.html
   - US National Weather Service (alerts for US places) —
     https://www.weather.gov

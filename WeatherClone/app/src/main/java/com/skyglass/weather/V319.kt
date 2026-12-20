@@ -188,12 +188,27 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             if (key.isBlank()) return
             val arr = Data.getArray("https://$host/api/v2/get/event?key=$key&format=json&lang=en")
             val items = mutableListOf<Pair<Double, String>>()
+            val seen = mutableSetOf<String>()
             for (i in 0 until arr.length()) {
                 val e = arr.optJSONObject(i) ?: continue
                 val lat = e.optDouble("Latitude", Double.NaN); val lon = e.optDouble("Longitude", Double.NaN)
                 if (lat.isNaN() || lon.isNaN()) continue
                 val dist = distKm(place.lat, place.lon, lat, lon)
                 if (dist > 150) continue
+                // Active only: drop expired events when an end date is present.
+                val endRaw = listOf("EndDate","endDate","EndTime","endTime","PlannedEndDate")
+                    .firstNotNullOfOrNull { k -> e.optString(k).takeIf { it.isNotBlank() } }
+                val endMs = endRaw?.let { raw ->
+                    runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrNull()
+                        ?: raw.toLongOrNull()?.let { if (it < 100000000000L) it * 1000 else it }
+                }
+                if (endMs != null && endMs < System.currentTimeMillis()) continue
+                // Dedupe: same event repeated / both directions at one spot.
+                val dedupeKey = listOf("ID","Id","id","EventID","eventId")
+                    .firstNotNullOfOrNull { k -> e.optString(k).takeIf { it.isNotBlank() } }
+                    ?: ("%.3f,%.3f|".format(lat, lon) + e.optString("RoadwayName") + "|" +
+                        e.optString("EventType") + "|" + e.optString("Description").take(60))
+                if (!seen.add(dedupeKey)) continue
                 val road = e.optString("RoadwayName").ifBlank { e.optString("roadwayName") }
                 val desc = e.optString("Description").ifBlank { e.optString("description") }
                 val type = e.optString("EventType").ifBlank { e.optString("eventType") }
@@ -230,15 +245,6 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 
     // Compare saved cities
-
-    // Sun glare
-    if (d != null) {
-        val sr = d.optJSONArray("sunrise")?.optString(todayIdx)?.takeLast(5) ?: ""
-        val ss = d.optJSONArray("sunset")?.optString(todayIdx)?.takeLast(5) ?: ""
-        if (sr.isNotBlank() && ss.isNotBlank()) InfoTile("SUN GLARE", "Sunrise $sr · Sunset $ss") {
-            Text("☀ Driving east near sunrise ($sr) or west near sunset ($ss): expect strong glare for about 45 min either side. Sunglasses + clean windshield.", fontSize = 15.sp, lineHeight = 22.sp)
-        }
-    }
 
     // Lightning risk from CAPE
     val capeVals = (idx until min(idx + 24, times?.length() ?: 0)).map { hv(h, "cape", it) }.filter { !it.isNaN() }

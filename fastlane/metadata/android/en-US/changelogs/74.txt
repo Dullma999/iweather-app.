@@ -1,0 +1,1 @@
+GlassSky 3.20.15: real observed conditions from Environment Canada + radar nowcast, tap radar to open, hourly switch syncs 10-day forecast, Settings/night icon/duplicate tile/air quality/511 fixes.

@@ -64,6 +64,7 @@ fun SettingsDialog(
 ) {
     val ctx = LocalContext.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalWx provides wxThemeFor(3,false), androidx.compose.material3.LocalContentColor provides Color.White) {
         Column(
             Modifier.fillMaxSize().background(Color(0xFF141B33)).systemBarsPadding()
                 .verticalScroll(rememberScrollState()).padding(16.dp)
@@ -75,14 +76,14 @@ fun SettingsDialog(
             Spacer(Modifier.height(12.dp))
             Glass("UNITS") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (imperial) "°F · mph" else "°C · km/h", Modifier.weight(1f), fontSize = 18.sp)
+                    Text(if (imperial) "°F · mph" else "°C · km/h", Modifier.weight(1f), fontSize = 18.sp, color = Color.White)
                     Switch(checked = imperial, onCheckedChange = { onUnits() })
                 }
                 Text("Switch on for Fahrenheit, mph, inches and miles", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
             }
             Glass("ALERTS") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Severe weather + rain-starting notifications", Modifier.weight(1f), fontSize = 16.sp)
+                    Text("Severe weather + rain-starting notifications", Modifier.weight(1f), fontSize = 16.sp, color = Color.White)
                     Switch(checked = alertsOn, onCheckedChange = { onAlerts() })
                 }
                 Text("Environment Canada + US National Weather Service, checked in the background about every 30 minutes and on open/refresh", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
@@ -129,13 +130,13 @@ fun SettingsDialog(
             }
             Glass("WIDGETS") {
                 var widgetStyle by remember { mutableStateOf(prefsWidgetStyle(ctx)) }
-                Text("Style: " + widgetStyle, fontSize = 16.sp)
+                Text("Style: " + widgetStyle, fontSize = 16.sp, color = Color.White)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((key, label) in listOf("glass" to "Glass", "transparent" to "Transparent", "solid" to "Solid")) {
                         FilterChip(selected = widgetStyle == key, onClick = { widgetStyle = key;
                             Data.prefs(ctx).edit().putString("widget_style", key).apply()
                             WeatherWidget.renderAll(ctx)
-                        }, label = { Text(label) })
+                        }, label = { Text(label, color = Color.White) })
                     }
                 }
                 Text("Widgets: conditions, hourly, 10-day, radar, favourite camera, driving and compact. Long-press a widget to resize; each widget can pick its own city when added.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
@@ -145,8 +146,8 @@ fun SettingsDialog(
                 TextButton(onClick = onShareText) { Text("Share forecast as text", fontSize = 17.sp) }
             }
             Glass("ABOUT") {
-                Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version 3.20.14", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text("Version 3.20.15", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -169,6 +170,7 @@ fun SettingsDialog(
                 }) { Text("Source code on GitHub") }
             }
         }
+      }
     }
 }
 
@@ -525,6 +527,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
         }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalWx provides wxThemeFor(3,false), androidx.compose.material3.LocalContentColor provides Color.White) {
         Column(
             Modifier.fillMaxSize().background(Color(0xFF141B33)).systemBarsPadding()
                 .verticalScroll(rememberScrollState()).padding(16.dp)
@@ -688,7 +691,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.14 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.20.15 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -739,7 +742,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.14")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.15")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }
