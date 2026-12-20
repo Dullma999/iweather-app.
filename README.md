@@ -2,9 +2,9 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.18
+## Latest release — v3.20.19
 
-Realistic layered greenery foreground (original drawn): rolling far/mid/near grass layers with thousands of tiny blades/tufts, soft texture patches, winding light path, scattered rocks, bushes and small trees at the edges, sandy foam shoreline with gentle animated waves. Grass blades and bushes bend and sway with the real wind speed — stronger wind, more movement. Moonlit green detail at night, bright green by day, warm tint at sunrise/sunset. Tall animated scene with full moon/sun and vivid lake kept.
+Painterly lake scene: original day, sunrise, sunset and night landscape images (cloudy sky, distant hills, reflective lake, detailed grassy shore with tufts/rocks/path) crossfading by each city\'s real sunrise/sunset, with animated drifting clouds, water shimmer, snow/rain/fog effects, and grass/bushes swaying with the real wind speed. Header text stays readable on the left; scene crop-fills the band on phone and tablet.
 
 Animated same-place lake scene: distant hills, shimmering lake and
 green foreground that follow each city's real sunrise/sunset —
