@@ -225,7 +225,7 @@ Spacer(Modifier.height(6.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={
   }
  if(d!=null){Glass(when(hourlyMode){1->"10-DAY PRECIPITATION · TAP A DAY";2->"10-DAY WIND · TAP A DAY";else->"10-DAY FORECAST · TAP A DAY FOR DETAILS"}){val lows=(todayIdx until todayIdx+10).map{d.num("temperature_2m_min",it)};val highs=(todayIdx until todayIdx+10).map{d.num("temperature_2m_max",it)};val low=lows.min();val range=(highs.max()-low).coerceAtLeast(1);val precipVals=(todayIdx until todayIdx+10).map{d.optJSONArray("precipitation_sum")?.optDouble(it)?:0.0};val precipMax=(precipVals.maxOrNull()?:0.0).coerceAtLeast(1.0);val gustVals=(todayIdx until todayIdx+10).map{d.num("wind_gusts_10m_max",it)};val gustMax=(gustVals.maxOrNull()?:0).coerceAtLeast(1);for(i in todayIdx until todayIdx+10){val date=d.optJSONArray("time")?.optString(i);val k=i-todayIdx;Row(Modifier.fillMaxWidth().clickable{selectedDay=i}.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text(if(i==todayIdx)"Today" else runCatching{LocalDate.parse(date ?: "").dayOfWeek.getDisplayName(TextStyle.SHORT,Locale.ENGLISH)}.getOrDefault("—"),Modifier.width(62.dp));Column(Modifier.width(42.dp),horizontalAlignment=Alignment.CenterHorizontally){WxIcon(Data.symbol(d.num("weather_code",i)),21);val ch=d.num("precipitation_probability_max",i);if(ch>=20)Text("$ch%",color=LocalWx.current.accent,fontSize=11.sp)};when(hourlyMode){1->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=(precipVals[k]/precipMax).toFloat().coerceIn(0f,1f);if(frac>0f)drawLine(Color(0xFF4DA3FF),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text(Units.precipMm(precipVals[k],imperial),Modifier.padding(start=10.dp).width(74.dp),fontSize=14.sp)};2->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=gustVals[k].toFloat()/gustMax;drawLine(Color(0xFF7ED6A5),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text("${d.num("wind_speed_10m_max",i)}/${gustVals[k]} $speedUnit",Modifier.padding(start=10.dp).width(104.dp),fontSize=13.sp)};else->{Text("${lows[k]}°",Modifier.width(40.dp),color=LocalWx.current.dim);Canvas(Modifier.weight(1f).height(8.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),5.dp.toPx(),StrokeCap.Round);drawLine(Brush.horizontalGradient(listOf(Color(0xFF5AC8FA),Color(0xFF7ED6A5),Color(0xFFFFD60A))),Offset(size.width*(lows[k]-low)/range,mid),Offset(size.width*(highs[k]-low)/range,mid),5.dp.toPx(),StrokeCap.Round);if(i==todayIdx&&c!=null){val cur=c.optDouble("temperature_2m").roundToInt();val fx=size.width*(cur-low).toFloat()/range;drawCircle(Color.White,4.5.dp.toPx(),Offset(fx.coerceIn(5f,size.width-5f),mid))}};Text("${highs[k]}°",Modifier.padding(start=10.dp).width(40.dp))}};Text("›",color=LocalWx.current.faint,fontSize=20.sp)};if(i<todayIdx+9) HorizontalDivider(color=LocalWx.current.border)}}}
  if(c!=null){
-  Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,c.optDouble("temperature_2m").roundToInt(),Data.symbol(code,day)){showRadar=true}; Text("Tap map to open: Precipitation/Temperature/Air Quality/Wind/Snow layers + 12h forecast · v3.20.15",fontSize=12.sp,color=LocalWx.current.dim) }
+  Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,c.optDouble("temperature_2m").roundToInt(),Data.symbol(code,day)){showRadar=true}; Text("Tap map to open: Precipitation/Temperature/Air Quality/Wind/Snow layers + 12h forecast · v3.20.16",fontSize=12.sp,color=LocalWx.current.dim) }
   val aqi=air?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.takeIf{!it.isNaN()} ?: air?.optJSONObject("hourly")?.let{hh->val tt=hh.optJSONArray("time");val nowH=c.optString("time").take(13);val ai=(0 until (tt?.length()?:0)).firstOrNull{tt!!.optString(it).take(13)==nowH};if(ai!=null)hh.optJSONArray("us_aqi")?.optDouble(ai,Double.NaN)?.takeIf{!it.isNaN()} else null}
   TileGrid{
   if(h!=null) WinterCard(h,c)
@@ -239,7 +239,7 @@ Spacer(Modifier.height(6.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={
  if(c!=null&&d!=null){val idx=(0 until (h?.optJSONArray("time")?.length()?:0)).firstOrNull{h!!.optJSONArray("time").optString(it).take(13)==c.optString("time").take(13)}?:0; val cards=listOf("HUMIDITY" to "${c.optInt("relative_humidity_2m")}%","UV INDEX" to "${h?.num("uv_index",idx)?:0}\nDaily max ${d.num("uv_index_max",todayIdx)}","VISIBILITY" to Units.visKm((h?.num("visibility",idx)?:0)/1000.0,imperial),"PRESSURE" to Units.pressureHpa(c.optDouble("surface_pressure"),imperial),"CLOUD COVER" to "${c.optInt("cloud_cover")}%","DEW POINT" to "${h?.num("dew_point_2m",idx)?:0}°","RAIN CHANCE" to "${d.num("precipitation_probability_max",todayIdx)}% today"); TileGrid{for(item in cards){Glass(item.first,onClick={selectedMetric=when(item.first){"FEELS LIKE"->"feels";"HUMIDITY"->"humidity";"WIND"->"wind";"UV INDEX"->"uv";"SUNRISE","SUNSET"->"sun";"PRECIPITATION"->"precipitation";"VISIBILITY"->"visibility";"PRESSURE"->"pressure";"CLOUD COVER"->"cloud";"DEW POINT"->"dew";"RAIN CHANCE"->"chance";else->null};metricDay=todayIdx},modifier=Modifier.fillMaxWidth(.485f)){Text(item.second,fontSize=22.sp,modifier=Modifier.heightIn(min=48.dp))}}}}
  Spacer(Modifier.height(24.dp))
  if(lastUpdated>0) Text("Last updated "+java.text.SimpleDateFormat("h:mm a",Locale.ENGLISH).format(java.util.Date(lastUpdated))+" · pull down to refresh",fontSize=12.sp,color=LocalWx.current.dim)
- Text("Weather: Open-Meteo forecast · Environment Canada observed · RainViewer radar · v3.20.15",fontSize=12.sp,color=LocalWx.current.dim,modifier=Modifier.padding(12.dp))
+ Text("Weather: Open-Meteo forecast · Environment Canada observed · RainViewer radar · v3.20.16",fontSize=12.sp,color=LocalWx.current.dim,modifier=Modifier.padding(12.dp))
  } } } } }
  }
  }
@@ -462,24 +462,31 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    return c
   }
   val W=size.width;val H=size.height
-  val horizon=H*.365f
+  // Scene band compressed under the header (Samsung-style placement):
+  // sky + hills/lake/greenery end just above the first card on phone
+  // and tablet portrait/landscape; deep blue fills the cards area.
+  val horizon=minOf(H*.36f,300.dp.toPx())
+  val lakeH=minOf(H*.075f,58.dp.toPx())
+  val sceneBottom=horizon+lakeH+minOf(H*.07f,54.dp.toPx())
+  val deepBlue=mix(Color(0xFF12234A),Color(0xFF1E4E9E),Color(0xFF3A3E7E))
+  drawRect(deepBlue)
   // Sky
   val skyTop=mix(Color(0xFF16233C),Color(0xFF5E9CCB),Color(0xFF7E7FB4))
   val skyMid=mix(Color(0xFF2B3D5C),Color(0xFF93BDD9),Color(0xFFE8A37C))
   val skyLow=mix(Color(0xFF3D526E),Color(0xFFC4DCEA),Color(0xFFF7C489))
-  drawRect(Brush.verticalGradient(listOf(skyTop,skyMid,skyLow),0f,horizon*1.15f))
+  drawRect(Brush.verticalGradient(listOf(skyTop,skyMid,skyLow),0f,horizon*1.05f),size=androidx.compose.ui.geometry.Size(W,horizon*1.05f))
   // Stars at night, gentle twinkle
   if(dayF<.55f)for(i in 0..89){
    var hh=(i+1)*374761393+17*668265263;hh=(hh xor (hh ushr 13))*1274126177;hh=hh xor (hh ushr 16)
    val sx=(hh and 0xFFFF)/65535f*W
    var h2=(i+1)*2246822519.toInt()+31*668265263;h2=(h2 xor (h2 ushr 13))*1274126177;h2=h2 xor (h2 ushr 16)
-   val sy=(h2 and 0xFFFF)/65535f*H*.30f
+   val sy=(h2 and 0xFFFF)/65535f*horizon*.85f
    val tw=.35f+.65f*abs(sin(phase*6.283f+i*1.7f))
    drawCircle(Color.White.copy(alpha=(.55f-dayF)*tw),(.7f+(i%3)*.45f).dp.toPx(),Offset(sx,sy))
   }
   // Sun arc (day) / moon arc (night)
   val sunX=W*(.14f+.72f*sunProgA.coerceIn(0f,1f))
-  val sunY=horizon-H*.30f*sin(sunProgA.coerceIn(0f,1f)*3.14159f)-H*.015f
+  val sunY=horizon-horizon*.72f*sin(sunProgA.coerceIn(0f,1f)*3.14159f)-horizon*.04f
   if(dayF>.03f||warmF>.05f){
    val glowR=W*(.30f+.16f*warmF+.015f*sin(phase*6.283f))
    val sunCol=lerp(Color(0xFFFFF0B8),Color(0xFFFF9E57),warmF)
@@ -490,7 +497,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    val nightProg=if(nowMin>sunsetMin)(nowMin-sunsetMin).toFloat()/((1440-sunsetMin+sunriseMin).coerceAtLeast(60))
      else (nowMin+1440-sunsetMin).toFloat()/((1440-sunsetMin+sunriseMin).coerceAtLeast(60))
    val moonX=W*(.16f+.68f*nightProg.coerceIn(0f,1f))
-   val moonY=horizon-H*.27f*sin(nightProg.coerceIn(0f,1f)*3.14159f)-H*.02f
+   val moonY=horizon-horizon*.66f*sin(nightProg.coerceIn(0f,1f)*3.14159f)-horizon*.05f
    val ma=(.6f-dayF).coerceIn(0f,.6f)/.6f
    drawCircle(Brush.radialGradient(listOf(Color(0xFFDCE9F7).copy(alpha=.28f*ma),Color.Transparent),Offset(moonX,moonY),W*.16f),W*.16f,Offset(moonX,moonY))
    drawCircle(Color(0xFFF2F6FC).copy(alpha=.92f*ma),W*.024f,Offset(moonX,moonY))
@@ -499,26 +506,26 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   // Soft drifting clouds, tinted by phase
   val cloudCol=mix(Color(0xFF46597A),Color(0xFFEAF3FA),Color(0xFFF6C9A8))
   val cloudDark=mix(Color(0xFF2A3A57),Color(0xFF7FA6C2),Color(0xFF9A7E96))
-  for(i in 0..13){val x=((i*.173f+phase*(.012f+(i%3)*.007f))%1.4f-.2f)*W;val y=(.015f+(i%6)*.042f)*H;val r=W*(.36f+(i%3)*.10f);val cc=(if(i%2==0)cloudCol else cloudDark).copy(alpha=.20f);drawOval(Brush.radialGradient(listOf(cc,Color.Transparent),Offset(x,y),r),topLeft=Offset(x-r,y-r*.26f),size=androidx.compose.ui.geometry.Size(r*2,r*.52f))}
+  for(i in 0..13){val x=((i*.173f+phase*(.012f+(i%3)*.007f))%1.4f-.2f)*W;val y=(.04f+(i%6)*.11f)*horizon;val r=W*(.36f+(i%3)*.10f);val cc=(if(i%2==0)cloudCol else cloudDark).copy(alpha=.20f);drawOval(Brush.radialGradient(listOf(cc,Color.Transparent),Offset(x,y),r),topLeft=Offset(x-r,y-r*.26f),size=androidx.compose.ui.geometry.Size(r*2,r*.52f))}
   val cloudCount=(cloudCover.coerceIn(0,100)/4).coerceAtLeast(if(code>=2)6 else 2)
-  for(i in 0 until cloudCount){val x=((i*.173f+phase*(.035f+(i%3)*.025f))%1.35f-.15f)*W;val y=(.08f+(i%7)*.045f)*H;val r=W*(.24f+(i%3)*.07f);drawOval(Brush.radialGradient(listOf(cloudCol.copy(alpha=.14f),Color.Transparent),Offset(x,y),r),topLeft=Offset(x-r,y-r*.28f),size=androidx.compose.ui.geometry.Size(r*2,r*.56f))}
+  for(i in 0 until cloudCount){val x=((i*.173f+phase*(.035f+(i%3)*.025f))%1.35f-.15f)*W;val y=(.16f+(i%7)*.11f)*horizon;val r=W*(.24f+(i%3)*.07f);drawOval(Brush.radialGradient(listOf(cloudCol.copy(alpha=.14f),Color.Transparent),Offset(x,y),r),topLeft=Offset(x-r,y-r*.28f),size=androidx.compose.ui.geometry.Size(r*2,r*.56f))}
   // Distant hills silhouette
   val hillCol=mix(Color(0xFF1E3350),Color(0xFF5E8CA3),Color(0xFF6E6A8E))
-  val hills=Path().apply{moveTo(0f,horizon);cubicTo(W*.18f,horizon-H*.030f,W*.30f,horizon-H*.006f,W*.46f,horizon-H*.016f);cubicTo(W*.62f,horizon-H*.026f,W*.74f,horizon-H*.004f,W*.86f,horizon-H*.020f);cubicTo(W*.94f,horizon-H*.030f,W,horizon-H*.018f,W,horizon);close()}
+  val hills=Path().apply{moveTo(0f,horizon);cubicTo(W*.18f,horizon-horizon*.075f,W*.30f,horizon-horizon*.015f,W*.46f,horizon-horizon*.040f);cubicTo(W*.62f,horizon-horizon*.065f,W*.74f,horizon-horizon*.010f,W*.86f,horizon-horizon*.050f);cubicTo(W*.94f,horizon-horizon*.075f,W,horizon-horizon*.045f,W,horizon);close()}
   drawPath(hills,hillCol.copy(alpha=.85f))
   // Lake with shimmer + sun/moon reflection
   val lakeTop=mix(Color(0xFF2C4E6E),Color(0xFF7FB6CF),Color(0xFFE9A87E))
   val lakeBot=mix(Color(0xFF1D3A56),Color(0xFF4E93B4),Color(0xFFB87E8E))
-  drawRect(Brush.verticalGradient(listOf(lakeTop,lakeBot)),topLeft=Offset(0f,horizon),size=androidx.compose.ui.geometry.Size(W,H*.135f))
+  drawRect(Brush.verticalGradient(listOf(lakeTop,lakeBot)),topLeft=Offset(0f,horizon),size=androidx.compose.ui.geometry.Size(W,lakeH))
   for(i in 0..26){
-   val yy=horizon+H*.008f+i*(H*.0048f)
+   val yy=horizon+lakeH*.06f+i*(lakeH*.035f)
    val wob=sin(phase*6.283f*2f+i*2.3f)*W*.012f
    val segW=W*(.05f+((i*37)%10)*.012f)
    val xx=((i*.618f)%1f)*W+wob
    drawLine(Color.White.copy(alpha=.05f+.10f*dayF+.12f*warmF),Offset(xx,yy),Offset(xx+segW,yy),1.4f,StrokeCap.Round)
   }
   if(dayF>.05f||warmF>.05f)for(i in 0..15){
-   val yy=horizon+H*.006f+i*(H*.008f)
+   val yy=horizon+lakeH*.05f+i*(lakeH*.058f)
    val spread=W*(.012f+i*.004f)
    val wob=sin(phase*6.283f*3f+i*1.9f)*spread*.5f
    drawLine(lerp(Color(0xFFFFF0B8),Color(0xFFFF9E57),warmF).copy(alpha=.30f*maxOf(dayF,warmF)),Offset(sunX-spread+wob,yy),Offset(sunX+spread+wob,yy),2f,StrokeCap.Round)
@@ -526,20 +533,21 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   // Green foreground hill / grass, dim at night, warm at sunset
   val grassTop=mix(Color(0xFF22473C),Color(0xFF6FA85C),Color(0xFF8A9A58))
   val grassBot=mix(Color(0xFF12291F),Color(0xFF3E7A44),Color(0xFF4E6E3E))
-  val shoreY=horizon+H*.135f
-  val grass=Path().apply{moveTo(0f,H);lineTo(0f,shoreY+H*.035f);cubicTo(W*.25f,shoreY-H*.010f,W*.45f,shoreY+H*.030f,W*.68f,shoreY+H*.012f);cubicTo(W*.85f,shoreY,W,shoreY+H*.020f,W,shoreY+H*.045f);lineTo(W,H);close()}
-  drawPath(grass,Brush.verticalGradient(listOf(grassTop,grassBot),shoreY,H))
+  val shoreY=horizon+lakeH
+  val grass=Path().apply{moveTo(0f,sceneBottom);lineTo(0f,shoreY+lakeH*.28f);cubicTo(W*.25f,shoreY-lakeH*.08f,W*.45f,shoreY+lakeH*.24f,W*.68f,shoreY+lakeH*.10f);cubicTo(W*.85f,shoreY,W,shoreY+lakeH*.16f,W,shoreY+lakeH*.36f);lineTo(W,sceneBottom);close()}
+  drawPath(grass,Brush.verticalGradient(listOf(grassTop,grassBot),shoreY,sceneBottom))
   // Sunlit patch + grass strokes on the foreground
-  drawOval(Brush.radialGradient(listOf(Color(0xFFFFF3C4).copy(alpha=.20f*dayF+.14f*warmF),Color.Transparent),Offset(W*.62f,shoreY+H*.05f),W*.42f),topLeft=Offset(W*.20f,shoreY-H*.02f),size=androidx.compose.ui.geometry.Size(W*.84f,H*.14f))
+  drawOval(Brush.radialGradient(listOf(Color(0xFFFFF3C4).copy(alpha=.20f*dayF+.14f*warmF),Color.Transparent),Offset(W*.62f,shoreY+lakeH*.4f),W*.42f),topLeft=Offset(W*.20f,shoreY-lakeH*.16f),size=androidx.compose.ui.geometry.Size(W*.84f,(sceneBottom-shoreY)*1.1f))
   for(i in 0..70){
    var hh=(i+1)*374761393+41*668265263;hh=(hh xor (hh ushr 13))*1274126177;hh=hh xor (hh ushr 16)
    val gx=(hh and 0xFFFF)/65535f*W
-   val gy=shoreY+H*.02f+((hh ushr 8) and 0xFF)/255f*H*.10f
+   val gy=shoreY+lakeH*.16f+((hh ushr 8) and 0xFF)/255f*(sceneBottom-shoreY)*.8f
    val sway=sin(phase*6.283f*2f+i)*2f
-   drawLine(grassTop.copy(alpha=.55f),Offset(gx,gy),Offset(gx+sway,gy-H*.012f),1.3f,StrokeCap.Round)
+   drawLine(grassTop.copy(alpha=.55f),Offset(gx,gy),Offset(gx+sway,gy-7.dp.toPx()),1.3f,StrokeCap.Round)
   }
+  drawRect(Brush.verticalGradient(listOf(Color.Transparent,deepBlue),sceneBottom-34.dp.toPx(),sceneBottom),topLeft=Offset(0f,sceneBottom-34.dp.toPx()),size=androidx.compose.ui.geometry.Size(W,34.dp.toPx()))
   // Readability scrim behind header text, stronger in bright day
-  drawRect(Brush.verticalGradient(listOf(Color(0xFF10263A).copy(alpha=.16f+.14f*dayF),Color.Transparent)),size=androidx.compose.ui.geometry.Size(W,H*.42f))
+  drawRect(Brush.verticalGradient(listOf(Color(0xFF10263A).copy(alpha=.16f+.14f*dayF),Color.Transparent)),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
   if(fog)for(i in 0..7){val y=size.height*(.18f+i*.1f)+sin(phase*6.283f+i)*8f;drawRect(Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.20f),Color.Transparent)),topLeft=Offset(0f,y),size=androidx.compose.ui.geometry.Size(size.width,size.height*.045f))}
   if(thunder&&(fast in .48f.. .52f||fast in .86f.. .89f))drawRect(Color.White.copy(alpha=.18f))
  // Layered soft particles like the reference: many blurred flakes of

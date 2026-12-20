@@ -1,0 +1,1 @@
+GlassSky 3.20.16: lake and greenery scene now sits right under the header, visible above the cards on phone and tablet, animated sunrise/day/sunset/night.
