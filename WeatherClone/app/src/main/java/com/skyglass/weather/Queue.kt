@@ -667,6 +667,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                 )
             }
         }
+      }
     }
 }
 
