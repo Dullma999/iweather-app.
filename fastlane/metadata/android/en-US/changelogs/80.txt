@@ -1,1 +1,1 @@
-Preview-matched redesign: centered hero, bottom nav, tall location scene cards, glass widget grid, Truck Nav driving dashboard. Real data and painterly scene kept.
+Preview-matched redesign with swipe-up parallax: centered hero, compact top bar on scroll, bottom nav, tall location scene cards, glass widget grid, Truck Nav driving dashboard.

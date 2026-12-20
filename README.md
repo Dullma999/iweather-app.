@@ -13,7 +13,7 @@ pill, chance, huge thin temperature and H/L, Add Location card and bottom
 nav. Widgets: glass grid with wind/humidity/visibility/precipitation and
 hourly strip. Driving: Truck Nav dashboard with map-style speed card, alert
 banner, metric tiles, road-condition status rows, live camera panel and
-bottom nav. Backup branch backup-v3.20.19 preserved untouched. Painterly lake scene: original day, sunrise, sunset and night landscape images (cloudy sky, distant hills, reflective lake, detailed grassy shore with tufts/rocks/path) crossfading by each city\'s real sunrise/sunset, with animated drifting clouds, water shimmer, snow/rain/fog effects, and grass/bushes swaying with the real wind speed. Header text stays readable on the left; scene crop-fills the band on phone and tablet.
+bottom nav. Swipe-up animation: scene parallax, hero shrinks/fades into compact city/temp top bar as cards scroll over the scene. Backup branch backup-v3.20.19 preserved untouched. Painterly lake scene: original day, sunrise, sunset and night landscape images (cloudy sky, distant hills, reflective lake, detailed grassy shore with tufts/rocks/path) crossfading by each city\'s real sunrise/sunset, with animated drifting clouds, water shimmer, snow/rain/fog effects, and grass/bushes swaying with the real wind speed. Header text stays readable on the left; scene crop-fills the band on phone and tablet.
 
 Animated same-place lake scene: distant hills, shimmering lake and
 green foreground that follow each city's real sunrise/sunset —

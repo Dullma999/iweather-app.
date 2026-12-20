@@ -451,6 +451,8 @@ fun DrivingModeDialog(
             Spacer(Modifier.height(20.dp))
         }
     }
+}
+
 // ---------- Extra cards: black ice, insights, precip graph, sun ----------
 private fun hourIdx(h: JSONObject, c: JSONObject): Int {
     val times = h.optJSONArray("time") ?: return 0

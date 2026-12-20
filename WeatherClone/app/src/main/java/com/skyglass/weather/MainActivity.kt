@@ -143,6 +143,7 @@ class MainActivity:ComponentActivity(){
  var alertsOn by remember{mutableStateOf(Data.prefs(this).getBoolean("alerts_on",false))}
  var wxAlerts by remember{mutableStateOf(emptyList<WxAlert>())}
  var rainSoon by remember{mutableStateOf<Int?>(null)}; var minuteVals by remember{mutableStateOf(emptyList<Double>())}; var observed by remember{mutableStateOf<Observed?>(null)}
+ val homeScroll=rememberScrollState()
  var showAlertPrompt by remember{mutableStateOf(!Data.prefs(this).getBoolean("alerts_prompted",false)&&!alertsOn)}; var showRoute by remember{mutableStateOf(false)}; var showSettings by remember{mutableStateOf(false)}; var showDriving by remember{mutableStateOf(false)}; var showCameras by remember{mutableStateOf(false)}; var refreshing by remember{mutableStateOf(false)}; var lastUpdated by remember{mutableLongStateOf(Data.prefs(this).getLong("last_updated",0L))}
 LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "driving"->showDriving=true; "radar"->showRadar=true }; if(openTarget.isNotEmpty()) openTarget=""};
  val speedUnit=if(imperial)"mph" else "km/h"
@@ -197,7 +198,11 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  val c=data?.optJSONObject("current"); val d=data?.optJSONObject("daily"); val h=data?.optJSONObject("hourly"); val modelCode=c?.optInt("weather_code",-1)?:-1; val code=observed?.code?:modelCode; val day=c?.optInt("is_day",1)==1
  val todayIdx=run{ val dates=d?.optJSONArray("time"); val today=c?.optString("time")?.take(10); val found=(0 until (dates?.length()?:0)).firstOrNull{dates!!.optString(it)==today}; found ?: 0 }
  fun minsOf(iso:String?):Int{val t=iso?.takeLast(5)?:"";val p=t.split(":");return if(p.size==2)(p[0].toIntOrNull()?:12)*60+(p[1].toIntOrNull()?:0) else 720}
- Box(Modifier.fillMaxSize()){Sky(code,day,c?.optInt("cloud_cover",50)?:50,c?.optDouble("wind_speed_10m",0.0)?:0.0,minsOf(c?.optString("time")),minsOf(d?.optJSONArray("sunrise")?.optString(todayIdx)),minsOf(d?.optJSONArray("sunset")?.optString(todayIdx)));
+ Box(Modifier.fillMaxSize()){Sky(code,day,c?.optInt("cloud_cover",50)?:50,c?.optDouble("wind_speed_10m",0.0)?:0.0,minsOf(c?.optString("time")),minsOf(d?.optJSONArray("sunrise")?.optString(todayIdx)),minsOf(d?.optJSONArray("sunset")?.optString(todayIdx)),scrollState=homeScroll);
+ Box(Modifier.fillMaxWidth().height(topInset+68.dp).align(Alignment.TopCenter)
+  .graphicsLayer{alpha=(homeScroll.value/900f).coerceIn(0f,1f)}
+  .background(Brush.verticalGradient(listOf(Color(0xFF0B3547).copy(alpha=.97f),Color(0xFF0B3547).copy(alpha=.92f))))
+  .border(.5.dp,Color.White.copy(alpha=.14f)))
  Column(Modifier.fillMaxSize()){
  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) {
   Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=topInset+10.dp)){
@@ -208,6 +213,9 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
      Text("  ⌄",color=Color.White.copy(alpha=.85f),fontSize=20.sp)
      val region=place.name.substringAfter(",","").trim()
      if(region.isNotEmpty()) Text("  $region",color=Color.White.copy(alpha=.78f),fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+     if(c!=null) Text("  ${(observed?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${observed?.condition?:Data.condition(code)}",
+      color=Color.White,fontSize=16.sp,fontWeight=FontWeight.SemiBold,fontFamily=FontFamily.SansSerif,maxLines=1,
+      modifier=Modifier.graphicsLayer{alpha=((homeScroll.value-260)/520f).coerceIn(0f,1f);translationY=(1f-alpha)*10f})
     }
     Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
      if(saved.none{it.split("|").let{a->a.size==3&&a[1]==place.lat.toString()&&a[2]==place.lon.toString()}})CircleBtn("+"){choose(place,true)}
@@ -221,10 +229,15 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  if(page != pagerState.currentPage) {
    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){ Text(cityList[page].name,color=wxThemeFor(code,day).fg,fontSize=30.sp) }
  } else {
-  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,top=4.dp,bottom=118.dp),horizontalAlignment=Alignment.Start){
+  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().verticalScroll(homeScroll).padding(start=16.dp,end=16.dp,top=4.dp,bottom=118.dp),horizontalAlignment=Alignment.Start){
 Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={requestGps()}){Text("\u27A4\uFE0E Showing ${pinName(place.name)} \u2014 tap to use your location",color=Color.White,fontSize=13.sp)} }
  val hdrShadow=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF102A3A).copy(alpha=.60f),Offset(0f,2f),7f))
- Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
+ Column(Modifier.fillMaxWidth().graphicsLayer{
+   val f=(homeScroll.value/780f).coerceIn(0f,1f)
+   alpha=1f-f*.96f; scaleX=1f-f*.30f; scaleY=1f-f*.30f
+   translationY=-homeScroll.value*.34f
+   transformOrigin=androidx.compose.ui.graphics.TransformOrigin(.5f,0f)
+  },horizontalAlignment=Alignment.CenterHorizontally){
   val shownTemp by animateIntAsState((observed?.tempC?.let{if(imperial)it*9/5+32 else it}?:c?.optDouble("temperature_2m"))?.roundToInt()?:0,spring(dampingRatio=.9f,stiffness=120f),label="temp")
   Text(if(c!=null)"$shownTemp\u00B0" else "\u2014",fontSize=118.sp,fontWeight=FontWeight.Light,color=Color.White,style=hdrShadow,lineHeight=118.sp,letterSpacing=(-3).sp,fontFamily=FontFamily.SansSerif)
   Text(observed?.condition?:Data.condition(code),fontSize=30.sp,lineHeight=34.sp,fontWeight=FontWeight.SemiBold,color=Color.White,style=hdrShadow,fontFamily=FontFamily.SansSerif)
@@ -510,7 +523,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  Text("Astronomical estimate; moonrise requires a separate data source.",fontSize=11.sp,color=LocalWx.current.dim)
 }
 @Composable fun WindCompass(direction:Float){val fg=LocalWx.current.fg;Canvas(Modifier.size(112.dp)){val center=Offset(size.width/2,size.height/2);drawCircle(fg.copy(alpha=.09f),size.minDimension*.47f);drawCircle(fg.copy(alpha=.45f),size.minDimension*.44f,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()));for(i in 0..35){val a=i*Math.PI/18;val r=size.minDimension*.41f;val outer=size.minDimension*.46f;drawLine(fg.copy(alpha=.35f),Offset(center.x+(r*cos(a)).toFloat(),center.y+(r*sin(a)).toFloat()),Offset(center.x+(outer*cos(a)).toFloat(),center.y+(outer*sin(a)).toFloat()),1f)};val rad=(direction-90)*Math.PI/180;drawLine(fg,center,Offset(center.x+(size.minDimension*.35*cos(rad)).toFloat(),center.y+(size.minDimension*.35*sin(rad)).toFloat()),5.dp.toPx(),StrokeCap.Round)} }
-@Composable fun Sky(code:Int,day:Boolean,cloudCover:Int=50,windKmh:Double=0.0,nowMin:Int=720,sunriseMin:Int=420,sunsetMin:Int=1140){
+@Composable fun Sky(code:Int,day:Boolean,cloudCover:Int=50,windKmh:Double=0.0,nowMin:Int=720,sunriseMin:Int=420,sunsetMin:Int=1140,scrollState:ScrollState?=null){
  val sceneCtx=LocalContext.current; val sceneImgs=remember{SceneImages.load(sceneCtx)}
  val phase by rememberInfiniteTransition(label="sky").animateFloat(0f,1f,infiniteRepeatable(tween(45000,easing=LinearEasing)),label="motion")
  val fast by rememberInfiniteTransition(label="fx").animateFloat(0f,1f,infiniteRepeatable(tween(24000,easing=LinearEasing)),label="particles")
@@ -545,6 +558,10 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   val horizon=sceneBottom-lakeH-grassH
   val deepBlue=mix(Color(0xFF16305E),Color(0xFF1E4E9E),Color(0xFF3A3E7E))
   drawRect(deepBlue)
+  // Swipe-up parallax: scene drifts up slower than cards scrolling over it.
+  val parallaxY=-(scrollState?.value?.toFloat()?:0f)*.38f
+  drawContext.canvas.save()
+  drawContext.canvas.translate(0f,parallaxY.coerceAtLeast(-sceneBottom*.55f))
   // Original painterly scene images crossfaded by real sunrise/sunset:
   // sunrise/sunset weights peak at those times, day between, night else.
   val wSunrise=maxOf(0f,1f-abs(nowMin-sunriseMin)/80f)
@@ -610,6 +627,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   drawRect(Brush.verticalGradient(listOf(Color.Transparent,deepBlue),sceneBottom-40.dp.toPx(),sceneBottom),topLeft=Offset(0f,sceneBottom-40.dp.toPx()),size=androidx.compose.ui.geometry.Size(W,40.dp.toPx()))
   drawRect(Brush.horizontalGradient(listOf(Color(0xFF10263A).copy(alpha=.34f),Color.Transparent),0f,W*.62f),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
   drawRect(Brush.verticalGradient(listOf(Color(0xFF10263A).copy(alpha=.16f+.14f*dayF),Color.Transparent)),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
+  drawContext.canvas.restore()
   if(fog)for(i in 0..7){val y=size.height*(.18f+i*.1f)+sin(phase*6.283f+i)*8f;drawRect(Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.20f),Color.Transparent)),topLeft=Offset(0f,y),size=androidx.compose.ui.geometry.Size(size.width,size.height*.045f))}
   if(thunder&&(fast in .48f.. .52f||fast in .86f.. .89f))drawRect(Color.White.copy(alpha=.18f))
  // Layered soft particles like the reference: many blurred flakes of
