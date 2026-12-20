@@ -2,9 +2,9 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.16
+## Latest release — v3.20.17
 
-Scene placement fix: the lake/greenery horizon now sits right under the header, visible above the cards on phone and tablet (portrait and landscape), with deep blue behind the cards area. Plus observed Environment Canada conditions, tap-anywhere radar, and hourly/10-day mode sync.
+Taller, prominent header scene band (about 365dp on phone, more on tablet): sky and clouds, full moon/sun clearly visible on the right, vivid blue lake with shimmer and moon reflection, green foreground hill clearly visible even at night, cards starting below the scene. Animated sunrise/day/sunset/night. Plus observed Environment Canada conditions, tap-anywhere radar, and hourly/10-day mode sync.
 
 Animated same-place lake scene: distant hills, shimmering lake and
 green foreground that follow each city's real sunrise/sunset —
