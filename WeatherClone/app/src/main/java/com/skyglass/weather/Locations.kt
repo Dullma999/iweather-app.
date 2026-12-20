@@ -76,7 +76,7 @@ fun fmtCityTime(iso:String):String{
  var dragIndex by remember{mutableIntStateOf(-1)}
  var dragOffset by remember{mutableFloatStateOf(0f)}
  val density=LocalDensity.current
- val cardStepPx=with(density){116.dp.toPx()}
+ val cardStepPx=with(density){126.dp.toPx()}
 
  val places=order.mapNotNull{entry->
   val a=entry.split("|")
@@ -119,7 +119,7 @@ fun fmtCityTime(iso:String):String{
     if(searchError.isNotEmpty()) Text(searchError,color=Color(0xFFFF9D9D),
      modifier=Modifier.padding(top=8.dp))
     Spacer(Modifier.height(10.dp))
-    LazyColumn(Modifier.weight(1f)){
+    LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=40.dp)){
      itemsIndexed(results,key={_,p->"${p.lat},${p.lon}"}){_,p->
       Row(Modifier.fillMaxWidth().padding(bottom=10.dp)
        .background(Color(0xFF1C2426),RoundedCornerShape(22.dp))
@@ -141,7 +141,7 @@ fun fmtCityTime(iso:String):String{
    }else{
     Text("Long-press drag to reorder · swipe left to delete",
      color=Color(0xFF8A9499),fontSize=12.sp,modifier=Modifier.padding(bottom=8.dp))
-    LazyColumn(Modifier.weight(1f)){
+    LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=40.dp)){
      item{
       Row(Modifier.fillMaxWidth().padding(bottom=12.dp)
        .background(Color(0xFF1C2426),RoundedCornerShape(26.dp))
@@ -173,7 +173,7 @@ fun fmtCityTime(iso:String):String{
          .padding(end=22.dp),contentAlignment=Alignment.CenterEnd){
          Text("Delete",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp)}
        }){
-       Row(Modifier.fillMaxWidth().height(104.dp).padding(bottom=12.dp)
+       Row(Modifier.fillMaxWidth().padding(bottom=12.dp).heightIn(min=112.dp)
         .zIndex(if(dragIndex==index)1f else 0f)
         .graphicsLayer{translationY=if(dragIndex==index)dragOffset else 0f}
         .background(Color(0xFF1C2426),RoundedCornerShape(26.dp))
@@ -197,19 +197,19 @@ fun fmtCityTime(iso:String):String{
           })
         }
         .clickable{onChoose(p,true)}
-        .padding(horizontal=18.dp,vertical=14.dp),
+        .padding(horizontal=18.dp,vertical=16.dp),
         verticalAlignment=Alignment.CenterVertically){
         Column(Modifier.weight(1f)){
          Row(verticalAlignment=Alignment.CenterVertically){
           if(isGpsPlace(p.name)){PinIcon(19);Spacer(Modifier.width(6.dp))}
           Text(pinName(p.name).ifBlank{"My Location"},color=Color.White,
-           fontSize=23.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,
+           fontSize=23.sp,lineHeight=27.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,
            maxLines=1)
          }
          val region=if(isGpsPlace(p.name))"Current location"
           else p.name.substringAfter(",","").trim()
-         if(region.isNotEmpty()) Text(region,color=Color(0xFFB8C0C4),fontSize=15.sp,maxLines=1)
-         Text(fmtCityTime(w?.time?:""),color=Color(0xFFB8C0C4),fontSize=15.sp,maxLines=1)
+         if(region.isNotEmpty()) Text(region,color=Color(0xFFB8C0C4),fontSize=15.sp,lineHeight=19.sp,maxLines=1)
+         Text(fmtCityTime(w?.time?:""),color=Color(0xFFB8C0C4),fontSize=15.sp,lineHeight=19.sp,maxLines=1)
         }
         Column(horizontalAlignment=Alignment.End){
          Row(verticalAlignment=Alignment.CenterVertically){

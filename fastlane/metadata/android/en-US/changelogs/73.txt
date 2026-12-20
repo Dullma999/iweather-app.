@@ -1,0 +1,1 @@
+GlassSky 3.20.14: animated lake scene that follows sunrise, day, sunset and night for each city, plus locations card fix so dates and last city show fully.

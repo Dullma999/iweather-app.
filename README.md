@@ -2,13 +2,15 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.13
+## Latest release — v3.20.14
 
-Rich blue-grey cloudy background always (deeper saturated blue, soft
-cloud masses, teal horizon/lake band, green-teal lower band), with
-sun/fog/snow/rain effect behind darker teal cards. White outline
-location pin + city header, feels-like. v3.20.13: upper driving bar
-removed from home (driving mode still in tile/settings/shortcut).
+Animated same-place lake scene: distant hills, shimmering lake and
+green foreground that follow each city's real sunrise/sunset —
+warm sunrise, bright day with sun and greenery, orange-pink sunset,
+dark night with moon and stars — with smooth transitions, drifting
+clouds and snow/rain/fog effects behind the cards. Locations cards
+fixed so the date line and last city are never cropped. White outline
+location pin + city header, feels-like.
 v3.20.11: snow/rain particles fully hash-randomized (no lines/pattern),
 Explain my day button removed.
 
