@@ -75,7 +75,7 @@ fun fmtCityTime(iso:String):String{
 @Composable fun LocationsScreen(
  saved:List<String>,place:Place,imperial:Boolean,
  onClose:()->Unit,onChoose:(Place,Boolean)->Unit,
- onSavedChange:(List<String>)->Unit,onUseLocation:()->Unit,startSearch:Boolean=false
+ onSavedChange:(List<String>)->Unit,onUseLocation:()->Unit,startSearch:Boolean=false,gpsPlace:Place?=null
 ){
  var searchMode by remember{mutableStateOf(startSearch)}
  val searchFocus=remember{FocusRequester()}
@@ -84,23 +84,25 @@ fun fmtCityTime(iso:String):String{
  var query by remember{mutableStateOf("")}
  var results by remember{mutableStateOf(emptyList<Place>())}
  var searchError by remember{mutableStateOf("")}
- var order by remember(saved){mutableStateOf(saved)}
+ var order by remember(saved){mutableStateOf(Data.dedupeSaved(saved))}
  var wx by remember{mutableStateOf<Map<String,CityWx>>(emptyMap())}
  var dragIndex by remember{mutableIntStateOf(-1)}
  var dragOffset by remember{mutableFloatStateOf(0f)}
  val density=LocalDensity.current
- val cardStepPx=with(density){192.dp.toPx()}
+ val cardStepPx=with(density){160.dp.toPx()}
  val listState=rememberLazyListState()
  // Upper bar collapses on scroll like the main screen hero.
  val collapse=if(listState.firstVisibleItemIndex>0)1f
   else (listState.firstVisibleItemScrollOffset/240f).coerceIn(0f,1f)
 
- val places=order.mapNotNull{entry->
+ val places=Data.dedupeSaved(order).mapNotNull{entry->
   val a=entry.split("|")
   if(a.size==3) runCatching{Place(a[0],a[1].toDouble(),a[2].toDouble())}.getOrNull() else null
- }
+ }.filter{sp->gpsPlace==null||kotlin.math.abs(sp.lat-gpsPlace.lat)>0.05||kotlin.math.abs(sp.lon-gpsPlace.lon)>0.05}
+ // My Location always pinned at the top, never in the saved list.
+ val displayPlaces=listOfNotNull(gpsPlace)+places
  LaunchedEffect(order,imperial){
-  wx=runCatching{withContext(Dispatchers.IO){fetchCityWx(places,imperial)}}.getOrDefault(emptyMap())
+  wx=runCatching{withContext(Dispatchers.IO){fetchCityWx(displayPlaces,imperial)}}.getOrDefault(emptyMap())
  }
  LaunchedEffect(query){
   results=emptyList();searchError=""
@@ -109,7 +111,8 @@ fun fmtCityTime(iso:String):String{
    catch(e:CancellationException){throw e}
    catch(e:Exception){searchError="Search unavailable"}}
  }
- fun persist(list:List<String>){order=list;onSavedChange(list)}
+ fun persist(list:List<String>){val clean=Data.dedupeSaved(list);order=clean;onSavedChange(clean)}
+ LaunchedEffect(Unit){val clean=Data.dedupeSaved(order);if(clean!=order)persist(clean)}
 
  androidx.compose.ui.window.Dialog(
   onDismissRequest=onClose,
@@ -125,7 +128,7 @@ fun fmtCityTime(iso:String):String{
     }){
      Text("Weather",color=Color.White,fontSize=44.sp,lineHeight=48.sp,fontWeight=FontWeight.Bold,
       fontFamily=FontFamily.SansSerif,maxLines=1)
-     if(collapse<.85f) Text("${places.size} Locations  ·  Updated ${fmtCityTime("")}",
+     if(collapse<.85f) Text("${displayPlaces.size} Locations  ·  Updated ${fmtCityTime("")}",
       color=Color(0xFFB8C0C4).copy(alpha=1f-collapse),fontSize=15.sp,fontFamily=FontFamily.SansSerif,maxLines=1)
     }
     Box(Modifier.size(52.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1B1D20))
@@ -143,7 +146,7 @@ fun fmtCityTime(iso:String):String{
      modifier=Modifier.padding(top=8.dp))
     Spacer(Modifier.height(10.dp))
     LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=40.dp)){
-     itemsIndexed(results,key={_,p->"${p.lat},${p.lon}"}){_,p->
+     itemsIndexed(results.distinctBy{Data.placeKey(it.lat,it.lon)+"|"+Data.nameKey(it.name)},key={_,p->Data.placeKey(p.lat,p.lon)+"|"+Data.nameKey(p.name)}){_,p->
       Row(Modifier.fillMaxWidth().padding(bottom=10.dp)
        .background(Brush.horizontalGradient(listOf(Color(0xFF24343E),Color(0xFF16262E))),RoundedCornerShape(22.dp)).border(1.dp,Color(0xFF3A5566),RoundedCornerShape(22.dp))
        .clickable{onChoose(p,false)}.padding(horizontal=18.dp,vertical=16.dp),
@@ -165,46 +168,34 @@ fun fmtCityTime(iso:String):String{
     Text("Long-press drag to reorder · swipe left to delete",
      color=Color(0xFF8A9499),fontSize=12.sp,modifier=Modifier.padding(top=6.dp,bottom=10.dp))
     LazyColumn(state=listState,modifier=Modifier.weight(1f),contentPadding=PaddingValues(bottom=40.dp)){
-     item{
-      Row(Modifier.fillMaxWidth().padding(bottom=12.dp)
-       .background(Brush.horizontalGradient(listOf(Color(0xFF24343E),Color(0xFF16262E))),RoundedCornerShape(26.dp)).border(1.dp,Color(0xFF3A5566),RoundedCornerShape(26.dp))
-       .clickable{onUseLocation()}.padding(horizontal=18.dp,vertical=16.dp),
-       verticalAlignment=Alignment.CenterVertically){
-       PinIcon(22);Spacer(Modifier.width(10.dp))
-       Column(Modifier.weight(1f)){
-        Text("Use my location",color=Color.White,fontSize=20.sp,
-         fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
-        Text("GPS city",color=Color(0xFFB8C0C4),fontSize=14.sp)
-       }
-       Text("›",color=Color(0xFFB8C0C4),fontSize=26.sp)
-      }
-     }
-     itemsIndexed(places,key={_,p->"${p.lat},${p.lon}"}){index,p->
-      val entry=order[index]
+     itemsIndexed(displayPlaces,key={_,p->Data.placeKey(p.lat,p.lon)+"|"+Data.nameKey(p.name)}){index,p->
+      val pinned=gpsPlace!=null&&index==0
+      val savedIndex=if(gpsPlace!=null)index-1 else index
+      val entry=if(pinned)"" else order.getOrNull(savedIndex)?:""
       val w=wx["${p.lat},${p.lon}"]
       val dismissState=rememberSwipeToDismissBoxState(
        confirmValueChange={v->
-        if(v==SwipeToDismissBoxValue.EndToStart){
+        if(v==SwipeToDismissBoxValue.EndToStart&&!pinned){
          persist(order-entry);true
         }else false
        })
       SwipeToDismissBox(state=dismissState,
-       enableDismissFromStartToEnd=false,
+       enableDismissFromStartToEnd=false,enableDismissFromEndToStart=!pinned,
        backgroundContent={
-        Box(Modifier.fillMaxSize().padding(bottom=12.dp)
-         .background(Color(0xFFB3261E),RoundedCornerShape(26.dp))
+        Box(Modifier.fillMaxSize().padding(bottom=10.dp)
+         .background(Color(0xFFB3261E),RoundedCornerShape(24.dp))
          .padding(end=22.dp),contentAlignment=Alignment.CenterEnd){
          Text("Delete",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp)}
        }){
-       Box(Modifier.fillMaxWidth().padding(bottom=14.dp).height(178.dp)
-        .zIndex(if(dragIndex==index)1f else 0f)
-        .graphicsLayer{translationY=if(dragIndex==index)dragOffset else 0f}
+       Box(Modifier.fillMaxWidth().padding(bottom=10.dp).height(148.dp)
+        .zIndex(if(!pinned&&dragIndex==savedIndex)1f else 0f)
+        .graphicsLayer{translationY=if(!pinned&&dragIndex==savedIndex)dragOffset else 0f}
         .clip(RoundedCornerShape(26.dp))
         .background(Brush.verticalGradient(listOf(Color(0xFF1A2B3D),Color(0xFF0A1420))))
         .border(1.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(26.dp))
-        .pointerInput(entry){
-         detectDragGesturesAfterLongPress(
-          onDragStart={dragIndex=index;dragOffset=0f},
+        .pointerInput(entry,pinned){
+         if(!pinned) detectDragGesturesAfterLongPress(
+          onDragStart={dragIndex=savedIndex;dragOffset=0f},
           onDragEnd={dragIndex=-1;dragOffset=0f;persist(order)},
           onDragCancel={dragIndex=-1;dragOffset=0f},
           onDrag={change,amount->
@@ -221,7 +212,7 @@ fun fmtCityTime(iso:String):String{
            }
           })
         }
-        .clickable{onChoose(p,true)}){
+        .clickable{if(pinned)onUseLocation() else onChoose(p,true)}){
         val sceneCtx=LocalContext.current
         val sceneImgs=remember{SceneImages.load(sceneCtx)}
         fun mins(iso:String?):Int{val t=iso?.takeLast(5)?:"";val a=t.split(":");return if(a.size==2)(a[0].toIntOrNull()?:12)*60+(a[1].toIntOrNull()?:0) else 720}
@@ -267,13 +258,13 @@ fun fmtCityTime(iso:String):String{
            drawLine(Color(0xFFFFE9A8).copy(alpha=.40f-k*.02f),Offset(sx-half,yy),Offset(sx+half,yy),2.dp.toPx(),androidx.compose.ui.graphics.StrokeCap.Round)}}
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.38f),Color.Black.copy(alpha=.10f),Color.Black.copy(alpha=.58f)))))
-        Text("⠿",color=Color.White.copy(alpha=.75f),fontSize=20.sp,
-         modifier=Modifier.align(Alignment.TopEnd).padding(top=14.dp,end=16.dp))
-        Column(Modifier.fillMaxSize().padding(horizontal=20.dp,vertical=17.dp)){
+        if(!pinned) Text("⠿",color=Color.White.copy(alpha=.75f),fontSize=18.sp,
+         modifier=Modifier.align(Alignment.TopEnd).padding(top=12.dp,end=14.dp))
+        Column(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=14.dp)){
          Row(verticalAlignment=Alignment.CenterVertically){
           if(isGpsPlace(p.name)){PinIcon(22);Spacer(Modifier.width(7.dp))}
           Text(pinName(p.name).ifBlank{"My Location"},color=Color.White,
-           fontSize=31.sp,lineHeight=35.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,
+           fontSize=26.sp,lineHeight=30.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,
            maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
           if(isGpsPlace(p.name)){
            Spacer(Modifier.width(9.dp))
@@ -285,18 +276,18 @@ fun fmtCityTime(iso:String):String{
          Spacer(Modifier.weight(1f))
          Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom){
           Column(Modifier.weight(1f)){
-           Text(fmtCityTime(w?.time?:""),color=Color.White.copy(alpha=.82f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)
-           Text(if(w!=null)Data.condition(w.code) else "Loading…",color=Color.White,fontSize=21.sp,fontFamily=FontFamily.SansSerif,maxLines=1)
-           if(w!=null) Text("${Data.symbol(w.code,w.day)}  ${w.chance}%",color=Color(0xFF8FCBFF),fontSize=17.sp,fontFamily=FontFamily.SansSerif)
+           Text(fmtCityTime(w?.time?:""),color=Color.White.copy(alpha=.82f),fontSize=14.sp,fontFamily=FontFamily.SansSerif)
+           Text(if(w!=null)Data.condition(w.code) else "Loading…",color=Color.White,fontSize=18.sp,fontFamily=FontFamily.SansSerif,maxLines=1)
+           if(w!=null) Text("${Data.symbol(w.code,w.day)}  ${w.chance}%",color=Color(0xFF8FCBFF),fontSize=13.sp,fontFamily=FontFamily.SansSerif)
           }
           Column(horizontalAlignment=Alignment.End){
            Row(verticalAlignment=Alignment.CenterVertically){
-            Text(if(w!=null)Data.symbol(w.code,w.day) else "☁︎",color=Color.White,fontSize=38.sp)
+            Text(if(w!=null)Data.symbol(w.code,w.day) else "☁︎",color=Color.White,fontSize=30.sp)
             Spacer(Modifier.width(9.dp))
-            Text(if(w!=null)"${w.temp}°" else "—",color=Color.White,fontSize=62.sp,lineHeight=62.sp,
+            Text(if(w!=null)"${w.temp}°" else "—",color=Color.White,fontSize=50.sp,lineHeight=50.sp,
              fontWeight=FontWeight.Light,fontFamily=FontFamily.SansSerif)
            }
-           if(w!=null) Text("▲ H: ${w.hi}°    ▼ L: ${w.lo}°",color=Color.White,fontSize=15.sp,fontFamily=FontFamily.SansSerif)
+           if(w!=null) Text("▲ H: ${w.hi}°    ▼ L: ${w.lo}°",color=Color.White,fontSize=13.sp,fontFamily=FontFamily.SansSerif)
           }
          }
         }

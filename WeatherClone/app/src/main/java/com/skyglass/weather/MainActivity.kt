@@ -145,20 +145,36 @@ class MainActivity:ComponentActivity(){
    if(gps!=null&&gps.size==3&&gps[0].isNotBlank()) Place("My Location (${gps[0]})",gps[1].toDouble(),gps[2].toDouble()) else Data.place(this)})};
   var data by remember{mutableStateOf(Data.cached(this,place))};
  var dataKey by remember{mutableStateOf(if(data!=null)"${place.lat},${place.lon}" else "")};
- var observedKey by remember{mutableStateOf("")}; var airKey by remember{mutableStateOf("")}; var error by remember{mutableStateOf("")}; var refresh by remember{mutableIntStateOf(0)}; var search by remember{mutableStateOf(false)}; var searchDirect by remember{mutableStateOf(false)}; var query by remember{mutableStateOf("")}; var results by remember{mutableStateOf(emptyList<Place>())}; var saved by remember{mutableStateOf(Data.prefs(this).getString("cities_ordered",null)?.split("\n")?.filter{it.isNotBlank()} ?: Data.prefs(this).getStringSet("cities",emptySet())!!.toList().sorted())}; var searchError by remember{mutableStateOf("")}; var air by remember{mutableStateOf<JSONObject?>(null)}; var showRadar by remember{mutableStateOf(false)}; var selectedDay by remember{mutableStateOf<Int?>(null)}; var selectedMetric by remember{mutableStateOf<String?>(null)}; var metricDay by remember{mutableIntStateOf(0)}; var hourlyMode by remember{mutableIntStateOf(0)}
+ var observedKey by remember{mutableStateOf("")}; var airKey by remember{mutableStateOf("")}; var error by remember{mutableStateOf("")}; var refresh by remember{mutableIntStateOf(0)}; var search by remember{mutableStateOf(false)}; var searchDirect by remember{mutableStateOf(false)}; var query by remember{mutableStateOf("")}; var results by remember{mutableStateOf(emptyList<Place>())}; var saved by remember{mutableStateOf(Data.dedupeSaved(Data.prefs(this).getString("cities_ordered",null)?.split("\n")?.filter{it.isNotBlank()} ?: Data.prefs(this).getStringSet("cities",emptySet())!!.toList().sorted()))}; var searchError by remember{mutableStateOf("")}; var air by remember{mutableStateOf<JSONObject?>(null)}; var showRadar by remember{mutableStateOf(false)}; var selectedDay by remember{mutableStateOf<Int?>(null)}; var selectedMetric by remember{mutableStateOf<String?>(null)}; var metricDay by remember{mutableIntStateOf(0)}; var hourlyMode by remember{mutableIntStateOf(0)}
  var imperial by remember{mutableStateOf(Data.prefs(this).getBoolean("imperial",false))}
  var alertsOn by remember{mutableStateOf(Data.prefs(this).getBoolean("alerts_on",false))}
  var wxAlerts by remember{mutableStateOf(emptyList<WxAlert>())}
  var rainSoon by remember{mutableStateOf<Int?>(null)}; var minuteVals by remember{mutableStateOf(emptyList<Double>())}; var observed by remember{mutableStateOf<Observed?>(null)}
  val homeScroll=rememberScrollState()
  var showAlertPrompt by remember{mutableStateOf(!Data.prefs(this).getBoolean("alerts_prompted",false)&&!alertsOn)}; var showRoute by remember{mutableStateOf(false)}; var showSettings by remember{mutableStateOf(false)}; var showDriving by remember{mutableStateOf(false)}; var showCameras by remember{mutableStateOf(false)}; var refreshing by remember{mutableStateOf(false)}; var lastUpdated by remember{mutableLongStateOf(Data.prefs(this).getLong("last_updated",0L))}
+LaunchedEffect(Unit){val clean=Data.dedupeSaved(saved);if(clean!=saved)saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply()}
 LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "driving"->showDriving=true; "radar"->showRadar=true }; if(openTarget.isNotEmpty()) openTarget=""};
  val speedUnit=if(imperial)"mph" else "km/h"
- val cityList = remember(saved,place) {
-    (saved.mapNotNull { entry ->
+ val gpsPlace:Place? = when{
+    isGpsPlace(place.name) -> place
+    gps!=null -> gps
+    else -> Data.prefs(this).getString("gps_city","")?.split("|")?.takeIf{it.size==3&&it[0].isNotBlank()}
+      ?.let{runCatching{Place("My Location (${it[0]})",it[1].toDouble(),it[2].toDouble())}.getOrNull()}
+ }
+ val cityList = remember(saved,place,gpsPlace) {
+    val savedPlaces=Data.dedupeSaved(saved).mapNotNull { entry ->
       val parts=entry.split("|")
       if(parts.size==3) runCatching { Place(parts[0],parts[1].toDouble(),parts[2].toDouble()) }.getOrNull() else null
-    } + listOf(place)).distinctBy { "${it.lat},${it.lon}" }
+    }.filter{sp->gpsPlace==null||kotlin.math.abs(sp.lat-gpsPlace.lat)>0.05||kotlin.math.abs(sp.lon-gpsPlace.lon)>0.05}
+    // My Location always pinned first; then saved in stable order;
+    // current searched city last only if not already present.
+    val all=listOfNotNull(gpsPlace)+savedPlaces+listOf(place)
+    val seen=mutableSetOf<String>(); val seenNames=mutableSetOf<String>()
+    all.filter{pl->
+      val ck=Data.placeKey(pl.lat,pl.lon); val nk=if(isGpsPlace(pl.name))"" else Data.nameKey(pl.name)
+      if(ck in seen||(nk.isNotBlank()&&nk in seenNames)) false
+      else{seen+=ck;if(nk.isNotBlank())seenNames+=nk;true}
+    }
  }
  fun switchTo(target:Place){
    // Never mix cities: drop every other city's state before switching.
@@ -180,15 +196,21 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  }
  fun choose(p:Place,saveIt:Boolean=true){
    val entry="${p.name}|${p.lat}|${p.lon}"
-   if(saveIt){
-     val existing=saved.indexOfFirst { it.split("|").let { a -> a.size==3 && a[1]==p.lat.toString() && a[2]==p.lon.toString() } }
-     saved=if(existing>=0) saved.toMutableList().also{it[existing]=entry} else (saved+entry).distinct()
+   if(saveIt&&!isGpsPlace(p.name)){
+     val clean=Data.dedupeSaved(saved)
+     val existing=clean.indexOfFirst { it.split("|").let { a ->
+       a.size==3&&((a[1].toDoubleOrNull()?.let{la->a[2].toDoubleOrNull()?.let{lo->Data.placeKey(la,lo)==Data.placeKey(p.lat,p.lon)}}==true)||Data.nameKey(a[0])==Data.nameKey(p.name)) } }
+     // Replace in place (stable order) instead of appending a duplicate.
+     saved=Data.dedupeSaved(if(existing>=0) clean.toMutableList().also{it[existing]=entry} else clean+entry)
      Data.prefs(this@MainActivity).edit().putString("cities_ordered",saved.joinToString("\n")).apply()
+   } else if(isGpsPlace(p.name)){
+     val clean=Data.dedupeSaved(saved)
+     if(clean!=saved){saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply()}
    }
    if(p.lat!=place.lat||p.lon!=place.lon) switchTo(p)
    search=false
  }
- LaunchedEffect(gps){gps?.let{choose(it)}}
+ LaunchedEffect(gps){gps?.let{choose(it,false)}}
  // Fresh install (nothing saved yet): ask for location so new users see
  // their own city, not the Brantford default. Existing users untouched.
  LaunchedEffect(Unit){
@@ -205,7 +227,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  // so a >30-min cache (or an expired 429 backoff) actually refreshes
  // instead of sitting at e.g. "Updated 12:04 PM" all afternoon.
  LaunchedEffect(Unit){while(true){delay(60_000);autoTick++}}
- // BATCH architecture (v3.20.28): ONE multi-location Open-Meteo request
+ // BATCH architecture (v3.20.29): ONE multi-location Open-Meteo request
  // for every stale/missing saved city on launch; swipe = instant cache,
  // zero network. Refresh at most every 30 min (manual pull throttled
  // 60 s); HTTP 429 = silent 15-min backoff, cache stays on screen.
@@ -318,7 +340,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
       modifier=Modifier.graphicsLayer{alpha=((homeScroll.value-260)/520f).coerceIn(0f,1f);translationY=(1f-alpha)*10f})
     }
     Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
-     if(saved.none{it.split("|").let{a->a.size==3&&a[1]==place.lat.toString()&&a[2]==place.lon.toString()}})CircleBtn("+"){choose(place,true)}
+     if(!isGpsPlace(place.name)&&saved.none{it.split("|").let{a->a.size==3&&((a[1].toDoubleOrNull()?.let{la->a[2].toDoubleOrNull()?.let{lo->Data.placeKey(la,lo)==Data.placeKey(place.lat,place.lon)}}==true)||Data.nameKey(a[0])==Data.nameKey(place.name))}})CircleBtn("+"){choose(place,true)}
      CircleBtn("⌕"){searchDirect=true;search=true};CircleBtn("⋮"){showSettings=true}
     }
    }
@@ -488,7 +510,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
   if(showDriving) DrivingModeDialog(place,c?.optDouble("temperature_2m")?.roundToInt(),Data.condition(code),c?.optDouble("wind_speed_10m")?.roundToInt(),c?.optDouble("wind_gusts_10m")?.roundToInt(),speedUnit,imperial,wxAlerts,{showDriving=false;showCameras=true}){showDriving=false}
   if(showSettings) SettingsDialog(imperial,alertsOn,{imperial=!imperial;Data.prefs(this@MainActivity).edit().putBoolean("imperial",imperial).apply()},{alertsOn=!alertsOn;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",alertsOn).putBoolean("alerts_prompted",true).apply();if(alertsOn){requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}},{showSettings=false;showRoute=true},{showSettings=false;showDriving=true},{showSettings=false;showCameras=true},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareForecastText(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx),if(wxAlerts.isNotEmpty())" ⚠ "+wxAlerts.first().title else "")}}){showSettings=false}
  if(showAlertPrompt) AlertDialog(onDismissRequest={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()},title={Text("Weather alert notifications?")},text={Text("Get severe weather (Environment Canada / NWS) and rain-starting notifications in the background, checked about every 30 minutes — even when the app is closed. You can change this anytime in Settings.")},confirmButton={TextButton(onClick={showAlertPrompt=false;alertsOn=true;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",true).putBoolean("alerts_prompted",true).apply();requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}){Text("Turn on alerts")}},dismissButton={TextButton(onClick={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()}){Text("Not now")}})
- if(search) LocationsScreen(saved,place,imperial,{search=false},{p,saveIt->choose(p,saveIt)},{list->saved=list;Data.prefs(this@MainActivity).edit().putString("cities_ordered",list.joinToString("\n")).apply()},{search=false;requestGps()},startSearch=searchDirect)
+ if(search) LocationsScreen(saved,place,imperial,{search=false},{p,saveIt->choose(p,saveIt)},{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply()},{search=false;requestGps()},startSearch=searchDirect,gpsPlace=gpsPlace)
  }
 }
 }

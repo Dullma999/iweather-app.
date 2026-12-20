@@ -23,8 +23,8 @@ object Units {
  fun tempC(v:Double,imp:Boolean)="${kotlin.math.round(if(imp)v*9/5+32 else v).toInt()}°"
 }
 object Data {
- fun get(url:String):JSONObject { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=12000; c.readTimeout=12000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.28 (+https://github.com/Dullma999/iweather-app.)"); c.setRequestProperty("Accept","application/geo+json,application/json"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() } }
- fun getArray(url:String):org.json.JSONArray { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.28"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); val t=c.inputStream.bufferedReader().use { it.readText() }; return if(t.trimStart().startsWith("[")) org.json.JSONArray(t) else org.json.JSONArray().put(JSONObject(t)) } finally { c.disconnect() } }
+ fun get(url:String):JSONObject { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=12000; c.readTimeout=12000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.29 (+https://github.com/Dullma999/iweather-app.)"); c.setRequestProperty("Accept","application/geo+json,application/json"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() } }
+ fun getArray(url:String):org.json.JSONArray { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.29"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); val t=c.inputStream.bufferedReader().use { it.readText() }; return if(t.trimStart().startsWith("[")) org.json.JSONArray(t) else org.json.JSONArray().put(JSONObject(t)) } finally { c.disconnect() } }
  fun forecast(p:Place,imperial:Boolean=false)=get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=10&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
  // ONE multi-location request for many cities (comma-separated lat/lon).
  // Fast swiping must never fire a request per city (Open-Meteo 429s).
@@ -87,12 +87,30 @@ object Data {
   val ql=query.lowercase()
   return merged.sortedBy{ val n=it.name.substringBefore(",").lowercase(); when{ n==ql->0; n.startsWith(ql)->1; ql in n->2; else->3 } }.take(25)
  }
- fun getText(url:String):String { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.28"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() } }
+ fun getText(url:String):String { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/3.20.29"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() } }
  fun prefs(c:Context)=c.getSharedPreferences("weather",0)
  fun place(c:Context):Place { val p=prefs(c); var name=p.getString("name","Brampton")!!; if(name=="My Location"){ val cached=p.getString("gps_city","")?.split("|"); if(cached!=null&&cached.size==3&&cached[0].isNotBlank()) name="My Location (${cached[0]})" }; return Place(name,p.getString("lat","43.7315")!!.toDouble(),p.getString("lon","-79.7624")!!.toDouble()) }
  // "My Location" -> "My Location (City)" using the cached GPS city, so
  // stale saved entries never show without the actual place name.
  fun displayPlace(c:Context,p:Place):Place{ if(p.name!="My Location") return p; val cached=prefs(c).getString("gps_city","")?.split("|"); return if(cached!=null&&cached.size==3&&cached[0].isNotBlank()&&kotlin.math.abs(cached[1].toDouble()-p.lat)<0.05&&kotlin.math.abs(cached[2].toDouble()-p.lon)<0.05) Place("My Location (${cached[0]})",p.lat,p.lon) else p }
+ fun isGpsName(name:String):Boolean{val n=name.substringBefore(",").trim();return n=="My Location"||n.startsWith("My Location (")}
+ fun placeKey(lat:Double,lon:Double)="%.2f,%.2f".format(java.util.Locale.US,lat,lon)
+ fun nameKey(name:String)=name.substringBefore(",").lowercase().replace(Regex("[^a-z0-9]"),"")
+ // Dedupe saved cities by rounded coords (~1 km) OR city name, drop GPS
+ // entries (My Location is pinned separately, never saved), keep the
+ // first occurrence so order is stable.
+ fun dedupeSaved(entries:List<String>):List<String>{
+  val seenCoords=mutableSetOf<String>(); val seenNames=mutableSetOf<String>(); val out=mutableListOf<String>()
+  for(e in entries){
+   val a=e.split("|"); if(a.size!=3) continue
+   val lat=a[1].toDoubleOrNull()?:continue; val lon=a[2].toDoubleOrNull()?:continue
+   if(isGpsName(a[0])) continue
+   val ck=placeKey(lat,lon); val nk=nameKey(a[0])
+   if(ck in seenCoords||(nk.isNotBlank()&&nk in seenNames)) continue
+   seenCoords+=ck; if(nk.isNotBlank())seenNames+=nk; out+=e
+  }
+  return out
+ }
  fun save(c:Context,p:Place){ prefs(c).edit().putString("name",p.name).putString("lat",p.lat.toString()).putString("lon",p.lon.toString()).remove("cache").apply() }
  fun condition(code:Int)=when(code){0->"Clear";1->"Mostly clear";2->"Partly cloudy";3->"Overcast";45,48->"Fog";in 51..57->"Drizzle";in 61..67,in 80..82->"Rain";in 71..77,85,86->"Snow";in 95..99->"Thunderstorms";else->"Unknown"}
  fun symbol(code:Int,day:Boolean=true)=when(code){0,1->if(day) "☀︎" else "☾︎";2->if(day) "⛅︎" else "☾︎";3,45,48->"☁︎";in 71..77,85,86->"❄︎";in 95..99->"ϟ︎";else->"☂︎"}
