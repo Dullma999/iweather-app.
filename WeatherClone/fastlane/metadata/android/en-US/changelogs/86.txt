@@ -1,0 +1,1 @@
+GlassSky 3.20.27: scene matches real weather — sun glare and lake reflection when clear, grey cloud layer when cloudy, falling snow with white ground, rain with wet dark scene, fog and thunder effects, on home and location cards.

@@ -2,6 +2,8 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
+Scene condition effects: sun with proper glare (halo, rays, shimmering lake reflection) positioned by time when clear/partly; visible grey cloud layer covering the sky when cloudy/overcast (density by real cloud cover, no sun); falling snow with white ground; rain streaks with wet dark scene; fog bands; thunder dark with subtle flash — on home and location cards.
+
 Fast-swipe architecture fix: one multi-location Open-Meteo request refreshes every saved city at once (max every 30 minutes), swiping between cities is instant from the persistent per-city cache with zero network, and rate limits back off silently with cached weather on screen — never Unknown when a cache exists. Secondary data (air quality, observed, alerts) is lazy and debounced.
 
 Fast city-swipe loading fix: per-city state keyed by coordinates (forecast/observed/air/alerts never mix between cities), only the settled page loads, stale requests cancelled, cache shown instantly with no false saved/offline message and no retry storm on rate limits. Scene, hourly start and today use each city's local time (UTC offset + sunrise/sunset), so daytime cities no longer show night. Observed station only within ~50 km. Locations upper bar collapses on scroll like the main screen.

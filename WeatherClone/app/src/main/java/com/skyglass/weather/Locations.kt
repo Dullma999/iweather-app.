@@ -237,24 +237,34 @@ fun fmtCityTime(iso:String):String{
          val code=w?.code?:3;val cloud=(w?.cloud?:50).coerceIn(0,100)
          fun rnd(i:Int,salt:Int):Float{var h=(i+1)*374761393+salt*668265263;h=(h xor (h ushr 13))*1274126177;h=h xor (h ushr 16);return (h and 0xFFFFFF)/16777216f}
          if(code in 71..77||code==85||code==86){
-          drawRect(Color(0xFFDCEBF5).copy(alpha=.16f))
+          drawRect(Color(0xFFDCEBF5).copy(alpha=.22f))
+          drawRect(Brush.verticalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.60f)),size.height*.58f,size.height),topLeft=Offset(0f,size.height*.58f),size=androidx.compose.ui.geometry.Size(size.width,size.height*.42f))
           for(i in 0..130){val x=rnd(i,11)*size.width;val y=rnd(i,23)*size.height;val r=.8f+rnd(i,37)*2.4f
            drawCircle(Color.White.copy(alpha=.28f+rnd(i,41)*.5f),r.dp.toPx(),Offset(x,y))}}
          if(code in 51..67||code in 80..82||code in 95..99){
-          drawRect(Color(0xFF24384A).copy(alpha=.22f))
+          drawRect(Color(if(code in 95..99)0xFF101A28 else 0xFF24384A).copy(alpha=if(code in 95..99).42f else .30f))
           for(i in 0..150){val x=rnd(i,211)*size.width;val y=rnd(i,223)*size.height;val len=(9f+rnd(i,227)*13f).dp.toPx()
            drawLine(Color(0xFFCFE6F7).copy(alpha=.16f+rnd(i,233)*.24f),Offset(x,y),Offset(x-len*.14f,y+len),1.1f,androidx.compose.ui.graphics.StrokeCap.Round)}}
          if(code==45||code==48)for(i in 0..5){val y=size.height*(.16f+i*.15f)
           drawRect(Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.30f),Color.Transparent)),topLeft=Offset(0f,y),size=androidx.compose.ui.geometry.Size(size.width,size.height*.09f))}
-         if(cloud>=35||code>=2){val n=(cloud/7).coerceIn(4,14)
-          for(i in 0 until n){val x=(rnd(i,311)*1.15f-.07f)*size.width;val y=(.06f+rnd(i,313)*.34f)*size.height;val r=size.width*(.20f+rnd(i,317)*.14f)
-           val cc=if(code>=3)Color(0xFF5E7488) else Color.White
-           drawOval(Brush.radialGradient(listOf(cc.copy(alpha=.26f),Color.Transparent),Offset(x,y),r),topLeft=Offset(x-r,y-r*.26f),size=androidx.compose.ui.geometry.Size(r*2,r*.52f))}}
+         if(cloud>=20||code>=2){
+          val grey=code>=3||code in 51..99
+          if(grey)drawRect(Brush.verticalGradient(listOf(Color(0xFF5E7488).copy(alpha=.30f+.36f*cloud/100f),Color.Transparent),0f,size.height*.66f),size=androidx.compose.ui.geometry.Size(size.width,size.height*.66f))
+          val n=if(grey)(8+cloud/5).coerceIn(8,28) else (3+cloud/8).coerceIn(3,12)
+          for(i in 0 until n){val x=(rnd(i,311)*1.15f-.07f)*size.width;val y=(.04f+rnd(i,313)*.38f)*size.height;val r=size.width*(.20f+rnd(i,317)*.14f)
+           val cc=if(grey)Color(0xFF5E7488) else Color.White
+           val ca=if(grey).38f+.36f*cloud/100f else .24f
+           for(k in 0..2){val px=x+(k-1)*r*.45f;val pr=r*(.66f-(k%2)*.15f)
+            drawOval(Brush.radialGradient(listOf(cc.copy(alpha=ca),Color.Transparent),Offset(px,y),pr),topLeft=Offset(px-pr,y-pr*.28f),size=androidx.compose.ui.geometry.Size(pr*2,pr*.56f))}}}
          if(w?.day!=false&&(code==0||code==1)&&cloud<45){
           val prog=if(ssM>srM)((nowM-srM).toFloat()/(ssM-srM)).coerceIn(0f,1f) else .5f
           val sx=size.width*(.16f+.68f*prog);val sy=size.height*(.40f-.26f*kotlin.math.sin(prog*3.14159f))
-          drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE9A8).copy(alpha=.75f),Color.Transparent),Offset(sx,sy),54.dp.toPx()),54.dp.toPx(),Offset(sx,sy))
-          drawCircle(Color(0xFFFFF3C4),17.dp.toPx(),Offset(sx,sy))}
+          drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE9A8).copy(alpha=.85f),Color(0xFFFFC95E).copy(alpha=.30f),Color.Transparent),Offset(sx,sy),86.dp.toPx()),86.dp.toPx(),Offset(sx,sy))
+          for(k in 0..11){val a=k*3.14159f/6f;val r1=22.dp.toPx();val r2=(36f+(k%2)*16f).dp.toPx()
+           drawLine(Color(0xFFFFE9A8).copy(alpha=.38f),Offset(sx+kotlin.math.cos(a)*r1,sy+kotlin.math.sin(a)*r1),Offset(sx+kotlin.math.cos(a)*r2,sy+kotlin.math.sin(a)*r2),2.4.dp.toPx(),androidx.compose.ui.graphics.StrokeCap.Round)}
+          drawCircle(Color(0xFFFFF3C4),17.dp.toPx(),Offset(sx,sy))
+          for(k in 0..14){val yy=size.height*(.58f+.30f*k/14f);val half=(6f+k*1.1f).dp.toPx()
+           drawLine(Color(0xFFFFE9A8).copy(alpha=.40f-k*.02f),Offset(sx-half,yy),Offset(sx+half,yy),2.dp.toPx(),androidx.compose.ui.graphics.StrokeCap.Round)}}
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.38f),Color.Black.copy(alpha=.10f),Color.Black.copy(alpha=.58f)))))
         Text("⠿",color=Color.White.copy(alpha=.75f),fontSize=20.sp,

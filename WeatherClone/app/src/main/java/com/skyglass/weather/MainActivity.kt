@@ -200,7 +200,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    else if(fresh) requestGps()
  }
  var lastManualRefresh by remember{mutableIntStateOf(0)}
- // BATCH architecture (v3.20.26): ONE multi-location Open-Meteo request
+ // BATCH architecture (v3.20.27): ONE multi-location Open-Meteo request
  // for every stale/missing saved city on launch; swipe = instant cache,
  // zero network. Refresh at most every 30 min (manual pull throttled
  // 60 s); HTTP 429 = silent 15-min backoff, cache stays on screen.
@@ -691,6 +691,19 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   if(isDayTime){drawScene("day",1f)}else{drawScene("night",1f)}
   drawScene("sunrise",wSunrise);drawScene("sunset",wSunset)
   if(sceneImgs.isEmpty())drawRect(Brush.verticalGradient(listOf(Color(0xFF33507F),Color(0xFF1E6FA8),Color(0xFF14573F)),0f,sceneBottom),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
+  // Condition grade over the painted scene (Prem: weather must read
+  // in the scene itself): snow whitens ground, rain/thunder wet-dark,
+  // fog pales, heavy cloud greys the sky.
+  val coverF=cloudCover.coerceIn(0,100)/100f
+  if(snow){
+   drawRect(Color(0xFFDCEBF5).copy(alpha=.20f),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
+   drawRect(Brush.verticalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.62f)),sceneBottom*.62f,sceneBottom),topLeft=Offset(0f,sceneBottom*.62f),size=androidx.compose.ui.geometry.Size(W,sceneBottom*.38f))
+  }
+  if(rain)drawRect(Color(0xFF1C2E3E).copy(alpha=.30f),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
+  if(thunder)drawRect(Color(0xFF101A28).copy(alpha=.44f),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
+  if(fog)drawRect(Color(0xFFE8EEF2).copy(alpha=.34f),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
+  if(!snow&&!rain&&!thunder&&!fog&&(code>=3||coverF>.55f))
+   drawRect(Brush.verticalGradient(listOf(Color(0xFF5E7488).copy(alpha=.22f+.34f*coverF),Color.Transparent),0f,sceneBottom*.62f),size=androidx.compose.ui.geometry.Size(W,sceneBottom*.62f))
   // Visible sun disc by real time of day (Prem: no sun even daytime).
   // Drawn before clouds so cloud cover covers it when cloudy.
   if(isDayTime&&sunProg in 0f..1f){
@@ -700,16 +713,48 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    val cloudF=(1f-cloudCover.coerceIn(0,100)/130f).coerceIn(.08f,1f)
    val sunA=(clearF*cloudF).coerceIn(0f,1f)
    if(sunA>.03f){
-    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE9A8).copy(alpha=.72f*sunA),Color.Transparent),Offset(sunX,sunY),96.dp.toPx()),96.dp.toPx(),Offset(sunX,sunY))
-    drawCircle(Color(0xFFFFF6D8).copy(alpha=.96f*sunA),27.dp.toPx(),Offset(sunX,sunY))
-    drawCircle(Color(0xFFFFD76B).copy(alpha=.55f*sunA),27.dp.toPx(),Offset(sunX,sunY),style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+    // Proper glare: wide halo, rotating rays, bright core, and a
+    // shimmering reflection column on the lake below the sun.
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE9A8).copy(alpha=.80f*sunA),Color(0xFFFFC95E).copy(alpha=.28f*sunA),Color.Transparent),Offset(sunX,sunY),150.dp.toPx()),150.dp.toPx(),Offset(sunX,sunY))
+    for(k in 0..11){
+     val a=phase*6.283f*.25f+k*3.14159f/6f
+     val r1=34.dp.toPx();val r2=(58f+(k%2)*26f).dp.toPx()
+     drawLine(Color(0xFFFFE9A8).copy(alpha=.34f*sunA),Offset(sunX+cos(a)*r1,sunY+sin(a)*r1),Offset(sunX+cos(a)*r2,sunY+sin(a)*r2),3.dp.toPx(),StrokeCap.Round)
+    }
+    drawCircle(Color(0xFFFFF6D8).copy(alpha=.98f*sunA),27.dp.toPx(),Offset(sunX,sunY))
+    drawCircle(Color(0xFFFFD76B).copy(alpha=.65f*sunA),27.dp.toPx(),Offset(sunX,sunY),style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+    val lakeTop=sceneBottom*.56f
+    for(k in 0..26){
+     val yy=lakeTop+(sceneBottom*.24f)*(k/26f)
+     val wob=sin(phase*6.283f*3f+k*1.9f)*7.dp.toPx()
+     val half=(9f+k*1.15f).dp.toPx()
+     drawLine(Color(0xFFFFE9A8).copy(alpha=(.42f-k*.011f)*sunA),Offset(sunX-half+wob,yy),Offset(sunX+half+wob,yy),2.2.dp.toPx(),StrokeCap.Round)
+    }
    }
   }
   // Animated drifting clouds over the painted sky
   val cloudCol=mix(Color(0xFF7E97BE),Color(0xFFEAF3FA),Color(0xFFF6C9A8))
   val cloudDark=mix(Color(0xFF46618C),Color(0xFF7FA6C2),Color(0xFF9A7E96))
-  val cloudCount=(cloudCover.coerceIn(0,100)/4).coerceAtLeast(if(code>=2)6 else 2)
-  for(i in 0 until cloudCount){val x=((i*.173f+phase*(.030f+(i%3)*.022f))%1.35f-.15f)*W;val y=(.10f+(i%7)*.075f)*sceneBottom;val r=W*(.24f+(i%3)*.07f);val cc=(if(i%2==0)cloudCol else cloudDark).copy(alpha=.20f);drawOval(Brush.radialGradient(listOf(cc,Color.Transparent),Offset(x,y),r),topLeft=Offset(x-r,y-r*.28f),size=androidx.compose.ui.geometry.Size(r*2,r*.56f))}
+  // Visible cloud layer: density/alpha follow real cloud cover;
+  // overcast/rain/snow/thunder clouds are grey and cover the sky,
+  // clear skies keep only a few wisps (sun stays visible).
+  val greyCloud=code>=3||rain||thunder||snow||fog
+  val cloudCount=when{
+   code==0&&coverF<.2f->2
+   greyCloud->(10+coverF*22f).toInt()
+   else->(3+coverF*14f).toInt()}
+  val cloudAlpha=when{greyCloud->.34f+.40f*coverF;code==2->.26f+.22f*coverF;else->.16f}
+  for(i in 0 until cloudCount){
+   val x=((i*.173f+phase*(.030f+(i%3)*.022f))%1.35f-.15f)*W
+   val y=(.05f+(i%7)*.070f)*sceneBottom
+   val r=W*(.24f+(i%3)*.07f)
+   val base=if(greyCloud)mix(Color(0xFF3E5064),Color(0xFF66798C),Color(0xFF6E5E6E)) else if(i%2==0)cloudCol else cloudDark
+   // layered puffs so clouds read as clouds, not one soft oval
+   for(k in 0..3){
+    val px=x+(k-1.5f)*r*.42f;val py=y+((k%2)*2-1)*r*.07f;val pr=r*(.62f-(k%2)*.14f)
+    drawOval(Brush.radialGradient(listOf(base.copy(alpha=cloudAlpha),Color.Transparent),Offset(px,py),pr),topLeft=Offset(px-pr,py-pr*.30f),size=androidx.compose.ui.geometry.Size(pr*2,pr*.60f))
+   }
+  }
   // Water shimmer sparkle over the painted lake
   for(i in 0..34){
    var hh=(i+1)*374761393+41*668265263;hh=(hh xor (hh ushr 13))*1274126177;hh=hh xor (hh ushr 16)
