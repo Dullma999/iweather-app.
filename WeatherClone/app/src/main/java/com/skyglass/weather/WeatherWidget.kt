@@ -84,19 +84,33 @@ open class WeatherWidget : AppWidgetProvider() {
                 "solid" -> R.drawable.widget_bg_solid
                 else -> R.drawable.widget_bg_glass
             })
-            views.setTextViewText(R.id.widget_city, place.name.substringBefore(","))
+            views.setTextViewText(R.id.widget_city, "⌖ " + pinName(place.name).ifBlank { "My Location" })
+            views.setTextViewText(R.id.widget_region, place.name.substringAfter(",", "").trim())
+            views.setTextViewText(R.id.widget_updated, when(mode){"radar"->"● Live";"camera"->"● Live";else->""})
             views.setTextViewText(R.id.widget_temp, current?.let { "${it.optDouble("temperature_2m").roundToInt()}°" } ?: "—")
+            views.setTextViewText(R.id.widget_icon, current?.let { Data.symbol(it.optInt("weather_code"), it.optInt("is_day",1)==1) } ?: "☁︎")
             val cond = current?.let { Data.condition(it.optInt("weather_code")) } ?: "Open app to refresh"
+            val feels = current?.optDouble("apparent_temperature", Double.NaN)
             views.setTextViewText(R.id.widget_detail, cond +
-                if (hi != null && !hi.isNaN() && lo != null && !lo.isNaN()) " · H:${hi.roundToInt()}° L:${lo.roundToInt()}°" else "")
+                (if (feels != null && !feels.isNaN()) "\nFeels like ${feels.roundToInt()}°" else "") +
+                if (hi != null && !hi.isNaN() && lo != null && !lo.isNaN()) "\nH:${hi.roundToInt()}°  L:${lo.roundToInt()}°" else "")
+            val imp = prefs.getBoolean("imperial", false)
+            val su = if (imp) "mph" else "km/h"
+            val hIdx0 = run { val tt = hourly?.optJSONArray("time"); val nh = current?.optString("time")?.take(13) ?: ""; (0 until (tt?.length() ?: 0)).firstOrNull { tt!!.optString(it).take(13) == nh } ?: 0 }
+            views.setTextViewText(R.id.widget_wind, "≋︎ Wind\n${current?.optDouble("wind_speed_10m")?.roundToInt() ?: "—"} $su")
+            views.setTextViewText(R.id.widget_humidity, "💧︎ Humidity\n${current?.optInt("relative_humidity_2m") ?: "—"}%")
+            views.setTextViewText(R.id.widget_visibility, "◉︎ Visibility\n" + Units.visKm((hourly?.num("visibility", hIdx0) ?: 0) / 1000.0, imp))
+            views.setTextViewText(R.id.widget_precip, "❄︎ Precipitation\n${daily?.num("precipitation_probability_max", 1) ?: 0}% · " + Units.precipMm(daily?.optJSONArray("precipitation_sum")?.optDouble(1) ?: 0.0, imp))
             // Extra lines fill bigger sizes / specific modes.
             var extra = ""
             val times = hourly?.optJSONArray("time")
             val nowH = current?.optString("time")?.take(13) ?: ""
             val start = (0 until (times?.length() ?: 0)).firstOrNull { times!!.optString(it).take(13) == nowH } ?: 0
             when (mode) {
-                "hourly" -> extra = (start until min(start + 6, times?.length() ?: 0)).joinToString("   ") { i ->
-                    "${times!!.optString(i).takeLast(5)} ${hourly!!.num("temperature_2m", i)}° ${Data.symbol(hourly.num("weather_code", i))}"
+                "hourly" -> extra = "Hourly                         Today ›\n" + (start until min(start + 6, times?.length() ?: 0)).joinToString("   ") { i ->
+                    val hr = times!!.optString(i).takeLast(5).substringBefore(":").toIntOrNull() ?: 0
+                    val label = if (i == start) "Now" else "${if (hr % 12 == 0) 12 else hr % 12} ${if (hr < 12) "AM" else "PM"}"
+                    "$label ${Data.symbol(hourly!!.num("weather_code", i), hourly.num("is_day", i) == 1)} ${hourly.num("temperature_2m", i)}°"
                 }
                 "daily" -> {
                     val days = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
@@ -112,7 +126,7 @@ open class WeatherWidget : AppWidgetProvider() {
                     extra = "Wind ${current?.optDouble("wind_speed_10m")?.roundToInt() ?: "—"} $su · gusts ${current?.optDouble("wind_gusts_10m")?.roundToInt() ?: "—"} $su\nTap for driving mode, cameras & alerts"
                 }
                 "compact" -> extra = ""
-                "radar" -> extra = "Live precipitation radar — tap to open map"
+                "radar" -> extra = "Radar  ● Live\nLive precipitation — tap to open map"
                 "camera" -> {
                     val fav = prefs.getStringSet("cam_favs", emptySet())!!.firstOrNull()
                     extra = if (fav != null) "★ " + (fav.split("|").getOrNull(0) ?: "Favourite camera")

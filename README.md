@@ -2,9 +2,18 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.20
+## Latest release — v3.20.21
 
-Approved preview polish: home header spacing fixed (city name no longer clipped), fake green overlay blobs removed, premium gradient location cards, glass widgets (hourly/radar/compact), and driving mode with bigger speed, alert cards and camera shortcut. Painterly lake scene: original day, sunrise, sunset and night landscape images (cloudy sky, distant hills, reflective lake, detailed grassy shore with tufts/rocks/path) crossfading by each city\'s real sunrise/sunset, with animated drifting clouds, water shimmer, snow/rain/fog effects, and grass/bushes swaying with the real wind speed. Header text stays readable on the left; scene crop-fills the band on phone and tablet.
+Preview-matched redesign: centered thin temperature hero with city/region
+top bar and condition pill, deep-teal gradient cards, hourly forecast with
+Now highlight and 12-hour times, 10-day rows with chance/low/gradient bar/
+high, four-across metric cards, and a Home/Map/Alerts/Settings bottom bar.
+Locations: large Weather header, tall scene-backed city cards with current
+pill, chance, huge thin temperature and H/L, Add Location card and bottom
+nav. Widgets: glass grid with wind/humidity/visibility/precipitation and
+hourly strip. Driving: Truck Nav dashboard with map-style speed card, alert
+banner, metric tiles, road-condition status rows, live camera panel and
+bottom nav. Backup branch backup-v3.20.19 preserved untouched. Painterly lake scene: original day, sunrise, sunset and night landscape images (cloudy sky, distant hills, reflective lake, detailed grassy shore with tufts/rocks/path) crossfading by each city\'s real sunrise/sunset, with animated drifting clouds, water shimmer, snow/rain/fog effects, and grass/bushes swaying with the real wind speed. Header text stays readable on the left; scene crop-fills the band on phone and tablet.
 
 Animated same-place lake scene: distant hills, shimmering lake and
 green foreground that follow each city's real sunrise/sunset —

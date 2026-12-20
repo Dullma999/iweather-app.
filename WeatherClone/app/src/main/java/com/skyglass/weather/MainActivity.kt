@@ -61,9 +61,9 @@ fun wxThemeFor(code:Int,day:Boolean):WxTheme{
  // blue-teal cards, white text, opaque enough that snow/rain particles
  // behind the cards do not show through inside the boxes.
  return WxDark.copy(
-  card=Color(0xFF1D4A52).copy(alpha=.90f),
+  card=Color(0xFF123E4D).copy(alpha=.92f),
   border=Color.White.copy(alpha=.22f),
-  chip=Color(0xFF1D4A52).copy(alpha=.80f),
+  chip=Color(0xFF16485A).copy(alpha=.72f),
   accent=Color(0xFFBFE6FF))
 }
 // GPS place shown as pin + city, never written "My Location".
@@ -200,8 +200,20 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  Box(Modifier.fillMaxSize()){Sky(code,day,c?.optInt("cloud_cover",50)?:50,c?.optDouble("wind_speed_10m",0.0)?:0.0,minsOf(c?.optString("time")),minsOf(d?.optJSONArray("sunrise")?.optString(todayIdx)),minsOf(d?.optJSONArray("sunset")?.optString(todayIdx)));
  Column(Modifier.fillMaxSize()){
  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) {
-  Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=topInset+14.dp)){
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){CircleBtn("☷︎"){search=true};Spacer(Modifier.weight(1f));Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){if(saved.none{it.split("|").let{a->a.size==3&&a[1]==place.lat.toString()&&a[2]==place.lon.toString()}})CircleBtn("+"){choose(place,true)};CircleBtn("⚙︎"){showSettings=true}}}
+  Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=topInset+10.dp)){
+   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.weight(1f).clickable{search=true}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+     PinIcon(24);Spacer(Modifier.width(7.dp))
+     Text(pinName(Data.displayPlace(this@MainActivity,place).name).ifBlank{"My Location"},color=Color.White,fontSize=27.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text("  ⌄",color=Color.White.copy(alpha=.85f),fontSize=20.sp)
+     val region=place.name.substringAfter(",","").trim()
+     if(region.isNotEmpty()) Text("  $region",color=Color.White.copy(alpha=.78f),fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+    Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
+     if(saved.none{it.split("|").let{a->a.size==3&&a[1]==place.lat.toString()&&a[2]==place.lon.toString()}})CircleBtn("+"){choose(place,true)}
+     CircleBtn("⌕"){search=true};CircleBtn("⋮"){showSettings=true}
+    }
+   }
   }
  }
  Box(Modifier.weight(1f).fillMaxWidth()){
@@ -209,10 +221,26 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  if(page != pagerState.currentPage) {
    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){ Text(cityList[page].name,color=wxThemeFor(code,day).fg,fontSize=30.sp) }
  } else {
-  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,top=4.dp,bottom=64.dp),horizontalAlignment=Alignment.Start){
+  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,top=4.dp,bottom=118.dp),horizontalAlignment=Alignment.Start){
 Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={requestGps()}){Text("\u27A4\uFE0E Showing ${pinName(place.name)} \u2014 tap to use your location",color=Color.White,fontSize=13.sp)} }
- val hdrName=pinName(Data.displayPlace(this@MainActivity,place).name); val hdrShadow=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF1E3A4A).copy(alpha=.55f),Offset(0f,2f),6f))
- Row(verticalAlignment=Alignment.CenterVertically){if(isGpsPlace(Data.displayPlace(this@MainActivity,place).name)){PinIcon(27);Spacer(Modifier.width(7.dp))};Text(hdrName,fontSize=if(hdrName.length>20)26.sp else 32.sp,lineHeight=40.sp,fontWeight=FontWeight.Bold,color=Color.White,style=hdrShadow,fontFamily=FontFamily.SansSerif)}; val shownTemp by animateIntAsState((observed?.tempC?.let{if(imperial)it*9/5+32 else it}?:c?.optDouble("temperature_2m"))?.roundToInt()?:0,spring(dampingRatio=.9f,stiffness=120f),label="temp"); Text(if(c!=null)"$shownTemp\u00B0" else "\u2014",fontSize=96.sp,fontWeight=FontWeight.Bold,color=Color.White,style=hdrShadow,lineHeight=100.sp,letterSpacing=(-2).sp,fontFamily=FontFamily.SansSerif); Text(observed?.condition?:Data.condition(code),fontSize=26.sp,fontWeight=FontWeight.Bold,color=Color.White,style=hdrShadow,fontFamily=FontFamily.SansSerif); if(observed!=null) Text(observed!!.source,fontSize=12.sp,color=Color.White.copy(alpha=.85f),style=hdrShadow,fontFamily=FontFamily.SansSerif); if(d!=null) Text("\u2191${d.num("temperature_2m_max",todayIdx)}\u00B0 / \u2193${d.num("temperature_2m_min",todayIdx)}\u00B0",fontSize=17.sp,fontWeight=FontWeight.Bold,color=Color.White,style=hdrShadow,fontFamily=FontFamily.SansSerif); if(c!=null) Text("Feels like ${c.optDouble("apparent_temperature").roundToInt()}\u00B0",fontSize=15.sp,fontWeight=FontWeight.Bold,color=Color.White,style=hdrShadow,fontFamily=FontFamily.SansSerif)
+ val hdrShadow=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF102A3A).copy(alpha=.60f),Offset(0f,2f),7f))
+ Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
+  val shownTemp by animateIntAsState((observed?.tempC?.let{if(imperial)it*9/5+32 else it}?:c?.optDouble("temperature_2m"))?.roundToInt()?:0,spring(dampingRatio=.9f,stiffness=120f),label="temp")
+  Text(if(c!=null)"$shownTemp\u00B0" else "\u2014",fontSize=118.sp,fontWeight=FontWeight.Light,color=Color.White,style=hdrShadow,lineHeight=118.sp,letterSpacing=(-3).sp,fontFamily=FontFamily.SansSerif)
+  Text(observed?.condition?:Data.condition(code),fontSize=30.sp,lineHeight=34.sp,fontWeight=FontWeight.SemiBold,color=Color.White,style=hdrShadow,fontFamily=FontFamily.SansSerif)
+  if(c!=null&&d!=null) Text("Feels like ${c.optDouble("apparent_temperature").roundToInt()}\u00B0   H:${d.num("temperature_2m_max",todayIdx)}\u00B0   L:${d.num("temperature_2m_min",todayIdx)}\u00B0",fontSize=16.sp,color=Color.White.copy(alpha=.94f),style=hdrShadow,fontFamily=FontFamily.SansSerif)
+  val pill=when{
+   wxAlerts.isNotEmpty()->"⚠︎ "+wxAlerts.first().title
+   rainSoon!=null->"☂︎ Rain starting in ~$rainSoon min"
+   observed!=null->"${Data.symbol(code,day)} ${observed!!.condition} · ${observed!!.source.substringBefore(" ·")}"
+   else->"${Data.symbol(code,day)} ${Data.condition(code)}"
+  }
+  Spacer(Modifier.height(10.dp))
+  Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF123E4D).copy(alpha=.58f)).border(.7.dp,Color.White.copy(alpha=.42f),RoundedCornerShape(50)).padding(horizontal=16.dp,vertical=7.dp)){
+   Text(pill,color=Color.White,fontSize=14.sp,fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+  }
+  if(observed!=null) Text(observed!!.source,fontSize=11.sp,color=Color.White.copy(alpha=.78f),style=hdrShadow,modifier=Modifier.padding(top=6.dp))
+ }
  if(error.isNotEmpty()) Text(error,color=LocalWx.current.warn);
  for(a in wxAlerts.take(3)){ Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF7A1F1F).copy(alpha=.75f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text("⚠︎ "+a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text(a.area+" · "+a.source,color=Color.White.copy(alpha=.85f),fontSize=13.sp)}} }
  if(rainSoon!=null) Text("Rain starting in ~$rainSoon min",color=LocalWx.current.accent,fontSize=16.sp,fontWeight=FontWeight.Medium); if(data==null&&error.isEmpty()) CircularProgressIndicator(Modifier.padding(24.dp)); if(gpsMessage.isNotEmpty()) Text(gpsMessage)
@@ -221,7 +249,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  val cfg=LocalConfiguration.current
  val sceneDp=when{cfg.screenWidthDp>=840->520;cfg.screenWidthDp>=600->470;else->365}
  val sceneCap=(cfg.screenHeightDp*.58f).toInt().coerceAtLeast(330)
- Spacer(Modifier.height((minOf(sceneDp,sceneCap)-292).coerceAtLeast(36).dp))
+ Spacer(Modifier.height((minOf(sceneDp,sceneCap)-330).coerceAtLeast(22).dp))
  if(h!=null&&c!=null){val times=h.optJSONArray("time"); val now=c.optString("time").take(13); val start=(0 until (times?.length()?:0)).firstOrNull{times!!.optString(it).take(13)==now}?:0
   MinutePrecipCard(code,minuteVals,imperial)
   HourlyCard(h,start,times,hourlyMode,{hourlyMode=it},imperial,speedUnit){
@@ -229,9 +257,9 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
    else if(hourlyMode==2){selectedMetric="wind";metricDay=todayIdx}
    else selectedDay=todayIdx
   }
- if(d!=null){Glass(when(hourlyMode){1->"10-DAY PRECIPITATION · TAP A DAY";2->"10-DAY WIND · TAP A DAY";else->"10-DAY FORECAST · TAP A DAY FOR DETAILS"}){val lows=(todayIdx until todayIdx+10).map{d.num("temperature_2m_min",it)};val highs=(todayIdx until todayIdx+10).map{d.num("temperature_2m_max",it)};val low=lows.min();val range=(highs.max()-low).coerceAtLeast(1);val precipVals=(todayIdx until todayIdx+10).map{d.optJSONArray("precipitation_sum")?.optDouble(it)?:0.0};val precipMax=(precipVals.maxOrNull()?:0.0).coerceAtLeast(1.0);val gustVals=(todayIdx until todayIdx+10).map{d.num("wind_gusts_10m_max",it)};val gustMax=(gustVals.maxOrNull()?:0).coerceAtLeast(1);for(i in todayIdx until todayIdx+10){val date=d.optJSONArray("time")?.optString(i);val k=i-todayIdx;Row(Modifier.fillMaxWidth().clickable{selectedDay=i}.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text(if(i==todayIdx)"Today" else runCatching{LocalDate.parse(date ?: "").dayOfWeek.getDisplayName(TextStyle.SHORT,Locale.ENGLISH)}.getOrDefault("—"),Modifier.width(62.dp));Column(Modifier.width(42.dp),horizontalAlignment=Alignment.CenterHorizontally){WxIcon(Data.symbol(d.num("weather_code",i)),21);val ch=d.num("precipitation_probability_max",i);if(ch>=20)Text("$ch%",color=LocalWx.current.accent,fontSize=11.sp)};when(hourlyMode){1->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=(precipVals[k]/precipMax).toFloat().coerceIn(0f,1f);if(frac>0f)drawLine(Color(0xFF4DA3FF),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text(Units.precipMm(precipVals[k],imperial),Modifier.padding(start=10.dp).width(74.dp),fontSize=14.sp)};2->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=gustVals[k].toFloat()/gustMax;drawLine(Color(0xFF7ED6A5),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text("${d.num("wind_speed_10m_max",i)}/${gustVals[k]} $speedUnit",Modifier.padding(start=10.dp).width(104.dp),fontSize=13.sp)};else->{Text("${lows[k]}°",Modifier.width(40.dp),color=LocalWx.current.dim);Canvas(Modifier.weight(1f).height(8.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),5.dp.toPx(),StrokeCap.Round);drawLine(Brush.horizontalGradient(listOf(Color(0xFF5AC8FA),Color(0xFF7ED6A5),Color(0xFFFFD60A))),Offset(size.width*(lows[k]-low)/range,mid),Offset(size.width*(highs[k]-low)/range,mid),5.dp.toPx(),StrokeCap.Round);if(i==todayIdx&&c!=null){val cur=c.optDouble("temperature_2m").roundToInt();val fx=size.width*(cur-low).toFloat()/range;drawCircle(Color.White,4.5.dp.toPx(),Offset(fx.coerceIn(5f,size.width-5f),mid))}};Text("${highs[k]}°",Modifier.padding(start=10.dp).width(40.dp))}};Text("›",color=LocalWx.current.faint,fontSize=20.sp)};if(i<todayIdx+9) HorizontalDivider(color=LocalWx.current.border)}}}
+ if(d!=null){Glass(when(hourlyMode){1->"10-DAY PRECIPITATION";2->"10-DAY WIND";else->"10-DAY FORECAST"},trailing=if(lastUpdated>0)"Updated "+java.text.SimpleDateFormat("h:mm a",Locale.ENGLISH).format(java.util.Date(lastUpdated))+"  ⟳" else ""){val lows=(todayIdx until todayIdx+10).map{d.num("temperature_2m_min",it)};val highs=(todayIdx until todayIdx+10).map{d.num("temperature_2m_max",it)};val low=lows.min();val range=(highs.max()-low).coerceAtLeast(1);val precipVals=(todayIdx until todayIdx+10).map{d.optJSONArray("precipitation_sum")?.optDouble(it)?:0.0};val precipMax=(precipVals.maxOrNull()?:0.0).coerceAtLeast(1.0);val gustVals=(todayIdx until todayIdx+10).map{d.num("wind_gusts_10m_max",it)};val gustMax=(gustVals.maxOrNull()?:0).coerceAtLeast(1);for(i in todayIdx until todayIdx+10){val date=d.optJSONArray("time")?.optString(i);val k=i-todayIdx;Row(Modifier.fillMaxWidth().clickable{selectedDay=i}.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text(if(i==todayIdx)"Today" else runCatching{LocalDate.parse(date ?: "").dayOfWeek.getDisplayName(TextStyle.SHORT,Locale.ENGLISH)}.getOrDefault("—"),Modifier.width(54.dp));Row(Modifier.width(86.dp),verticalAlignment=Alignment.CenterVertically){WxIcon(Data.symbol(d.num("weather_code",i)),23);Spacer(Modifier.width(7.dp));Text("${d.num("precipitation_probability_max",i)}%",color=Color(0xFF7FC4FF),fontSize=14.sp,fontFamily=FontFamily.SansSerif)};when(hourlyMode){1->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=(precipVals[k]/precipMax).toFloat().coerceIn(0f,1f);if(frac>0f)drawLine(Color(0xFF4DA3FF),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text(Units.precipMm(precipVals[k],imperial),Modifier.padding(start=10.dp).width(74.dp),fontSize=14.sp)};2->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=gustVals[k].toFloat()/gustMax;drawLine(Color(0xFF7ED6A5),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text("${d.num("wind_speed_10m_max",i)}/${gustVals[k]} $speedUnit",Modifier.padding(start=10.dp).width(104.dp),fontSize=13.sp)};else->{Text("${lows[k]}°",Modifier.width(40.dp),color=LocalWx.current.dim);Canvas(Modifier.weight(1f).height(8.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),5.dp.toPx(),StrokeCap.Round);drawLine(Brush.horizontalGradient(listOf(Color(0xFF1E6FE8),Color(0xFF5AC8FA),Color(0xFFBFE6D8),Color(0xFFF2D8A0))),Offset(size.width*(lows[k]-low)/range,mid),Offset(size.width*(highs[k]-low)/range,mid),5.dp.toPx(),StrokeCap.Round);if(i==todayIdx&&c!=null){val cur=c.optDouble("temperature_2m").roundToInt();val fx=size.width*(cur-low).toFloat()/range;drawCircle(Color.White,4.5.dp.toPx(),Offset(fx.coerceIn(5f,size.width-5f),mid))}};Text("${highs[k]}°",Modifier.padding(start=10.dp).width(40.dp))}}};if(i<todayIdx+9) HorizontalDivider(color=LocalWx.current.border)}}}
  if(c!=null){
-  Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,c.optDouble("temperature_2m").roundToInt(),Data.symbol(code,day)){showRadar=true}; Text("Tap map to open: Precipitation/Temperature/Air Quality/Wind/Snow layers + 12h forecast · v3.20.20",fontSize=12.sp,color=LocalWx.current.dim) }
+  Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,c.optDouble("temperature_2m").roundToInt(),Data.symbol(code,day)){showRadar=true}; Text("Tap map to open: Precipitation/Temperature/Air Quality/Wind/Snow layers + 12h forecast · v3.20.21",fontSize=12.sp,color=LocalWx.current.dim) }
   val aqi=air?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.takeIf{!it.isNaN()} ?: air?.optJSONObject("hourly")?.let{hh->val tt=hh.optJSONArray("time");val nowH=c.optString("time").take(13);val ai=(0 until (tt?.length()?:0)).firstOrNull{tt!!.optString(it).take(13)==nowH};if(ai!=null)hh.optJSONArray("us_aqi")?.optDouble(ai,Double.NaN)?.takeIf{!it.isNaN()} else null}
   TileGrid{
   if(h!=null) WinterCard(h,c)
@@ -242,17 +270,52 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
   InfoTile("MOON PHASE","Tap for phase and illumination") { MoonCard() }
   }
  }
- if(c!=null&&d!=null){val idx=(0 until (h?.optJSONArray("time")?.length()?:0)).firstOrNull{h!!.optJSONArray("time").optString(it).take(13)==c.optString("time").take(13)}?:0; val cards=listOf("HUMIDITY" to "${c.optInt("relative_humidity_2m")}%","UV INDEX" to "${h?.num("uv_index",idx)?:0}\nDaily max ${d.num("uv_index_max",todayIdx)}","VISIBILITY" to Units.visKm((h?.num("visibility",idx)?:0)/1000.0,imperial),"PRESSURE" to Units.pressureHpa(c.optDouble("surface_pressure"),imperial),"CLOUD COVER" to "${c.optInt("cloud_cover")}%","DEW POINT" to "${h?.num("dew_point_2m",idx)?:0}°","RAIN CHANCE" to "${d.num("precipitation_probability_max",todayIdx)}% today"); TileGrid{for(item in cards){Glass(item.first,onClick={selectedMetric=when(item.first){"FEELS LIKE"->"feels";"HUMIDITY"->"humidity";"WIND"->"wind";"UV INDEX"->"uv";"SUNRISE","SUNSET"->"sun";"PRECIPITATION"->"precipitation";"VISIBILITY"->"visibility";"PRESSURE"->"pressure";"CLOUD COVER"->"cloud";"DEW POINT"->"dew";"RAIN CHANCE"->"chance";else->null};metricDay=todayIdx},modifier=Modifier.fillMaxWidth(.485f)){Text(item.second,fontSize=22.sp,modifier=Modifier.heightIn(min=48.dp))}}}}
+ if(c!=null&&d!=null){val idx=(0 until (h?.optJSONArray("time")?.length()?:0)).firstOrNull{h!!.optJSONArray("time").optString(it).take(13)==c.optString("time").take(13)}?:0
+  val metricRows=listOf(
+   listOf(
+    listOf("≋︎","WIND","${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit","Gusts ${c.optDouble("wind_gusts_10m").roundToInt()}","wind"),
+    listOf("💧︎","HUMIDITY","${c.optInt("relative_humidity_2m")}%","Dew point ${h?.num("dew_point_2m",idx)?:0}°","humidity"),
+    listOf("◉︎","VISIBILITY",Units.visKm((h?.num("visibility",idx)?:0)/1000.0,imperial),Data.condition(code),"visibility"),
+    listOf("◔︎","PRESSURE",Units.pressureHpa(c.optDouble("surface_pressure"),imperial),"Surface","pressure")),
+   listOf(
+    listOf("☀︎","UV INDEX","${h?.num("uv_index",idx)?:0}","Daily max ${d.num("uv_index_max",todayIdx)}","uv"),
+    listOf("☁︎","CLOUD","${c.optInt("cloud_cover")}%","Cover","cloud"),
+    listOf("❄︎","DEW POINT","${h?.num("dew_point_2m",idx)?:0}°","Now","dew"),
+    listOf("☂︎","RAIN CHANCE","${d.num("precipitation_probability_max",todayIdx)}%","Today","chance")))
+  for(row in metricRows){
+   Row(Modifier.fillMaxWidth().padding(bottom=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+    for(item in row){
+     Column(Modifier.weight(1f).heightIn(min=104.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=.90f),Color(0xFF0B3245).copy(alpha=.95f))),RoundedCornerShape(18.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.25f),RoundedCornerShape(18.dp)).clickable{selectedMetric=item[4];metricDay=todayIdx}.padding(11.dp)){
+      Text("${item[0]} ${item[1]}",fontSize=10.sp,letterSpacing=.7.sp,color=Color(0xFFB9DDE8),fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+      Spacer(Modifier.height(7.dp))
+      Text(item[2],fontSize=19.sp,fontWeight=FontWeight.SemiBold,color=Color.White,fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+      Text(item[3],fontSize=11.sp,color=Color.White.copy(alpha=.72f),fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+     }
+    }
+   }
+  }
+ }
  Spacer(Modifier.height(24.dp))
  if(lastUpdated>0) Text("Last updated "+java.text.SimpleDateFormat("h:mm a",Locale.ENGLISH).format(java.util.Date(lastUpdated))+" · pull down to refresh",fontSize=12.sp,color=LocalWx.current.dim)
- Text("Weather: Open-Meteo forecast · Environment Canada observed · RainViewer radar · v3.20.20",fontSize=12.sp,color=LocalWx.current.dim,modifier=Modifier.padding(12.dp))
+ Text("Weather: Open-Meteo forecast · Environment Canada observed · RainViewer radar · v3.20.21",fontSize=12.sp,color=LocalWx.current.dim,modifier=Modifier.padding(12.dp))
  } } } } }
  }
  }
  }
  // Page dots pinned to the very bottom as an overlay (Prem: "put that
  // down") - no black bar behind the city title.
- Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=10.dp),horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){cityList.forEach{city->Box(Modifier.size(if(city.lat==place.lat&&city.lon==place.lon)8.dp else 6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=if(city.lat==place.lat&&city.lon==place.lon)1f else .35f)).clickable{choose(city)})}}
+ Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()){
+  Row(Modifier.fillMaxWidth().padding(bottom=7.dp),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){cityList.forEach{city->Box(Modifier.padding(horizontal=3.5.dp).size(if(city.lat==place.lat&&city.lon==place.lon)8.dp else 6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=if(city.lat==place.lat&&city.lon==place.lon)1f else .35f)).clickable{choose(city)})}}
+  Row(Modifier.fillMaxWidth().background(Color(0xFF0B3547).copy(alpha=.94f)).border(.5.dp,Color.White.copy(alpha=.14f)).navigationBarsPadding().padding(horizontal=18.dp,vertical=9.dp),horizontalArrangement=Arrangement.SpaceBetween){
+   listOf(Triple("⌂︎","Home",true),Triple("▦︎","Map",false),Triple("♩︎","Alerts",false),Triple("⚙︎","Settings",false)).forEach{(icon,label,active)->
+    Column(Modifier.width(72.dp).clickable{when(label){"Map"->showRadar=true;"Alerts"->if(alertsOn)showSettings=true else showAlertPrompt=true;"Settings"->showSettings=true;else->refresh++}},horizontalAlignment=Alignment.CenterHorizontally){
+     Text(icon,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=23.sp,lineHeight=25.sp)
+     Text(label,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=12.sp,fontFamily=FontFamily.SansSerif)
+     if(active)Box(Modifier.padding(top=3.dp).width(34.dp).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=.55f)))
+    }
+   }
+  }
+ }
  if(selectedMetric!=null&&d!=null&&h!=null&&c!=null) MetricDetailDialog(selectedMetric!!,place.name.substringBefore(","),d,h,c,air,metricDay,todayIdx,{metricDay=it},{selectedMetric=null})
  if(selectedDay!=null&&d!=null&&h!=null&&c!=null) DayDetailDialog(place.name.substringBefore(","),d,h,c,selectedDay!!,todayIdx,{selectedDay=it},{selectedDay=null})
  if(showRadar) androidx.compose.ui.window.Dialog(onDismissRequest={showRadar=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("Weather map",Modifier.weight(1f),color=Color.White,fontSize=21.sp);TextButton(onClick={showRadar=false}){Text("Done")}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=c?.optDouble("temperature_2m")?.roundToInt(),symbol=Data.symbol(code,day))} }
@@ -267,7 +330,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
 }
 fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundToInt()?:0
 @Composable fun WxIcon(symbol:String,size:Int){Text(symbol,fontSize=size.sp,color=LocalWx.current.fg.copy(alpha=.95f),fontFamily=FontFamily.SansSerif)}
-@Composable fun CircleBtn(label:String,onClick:()->Unit){val wx=LocalWx.current;Box(Modifier.size(38.dp).clip(RoundedCornerShape(50)).background(wx.chip).border(.5.dp,wx.border,RoundedCornerShape(50)).clickable{onClick()},contentAlignment=Alignment.Center){Text(label,color=wx.fg,fontSize=17.sp,fontFamily=FontFamily.SansSerif,maxLines=1,softWrap=false)}}
+@Composable fun CircleBtn(label:String,onClick:()->Unit){val wx=LocalWx.current;Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).background(wx.chip).border(.5.dp,wx.border,RoundedCornerShape(50)).clickable{onClick()},contentAlignment=Alignment.Center){Text(label,color=wx.fg,fontSize=19.sp,fontFamily=FontFamily.SansSerif,maxLines=1,softWrap=false)}}
 @Composable fun PillBtn(label:String,onClick:()->Unit){val wx=LocalWx.current;Box(Modifier.clip(RoundedCornerShape(50)).background(wx.chip).border(.5.dp,wx.border,RoundedCornerShape(50)).clickable{onClick()}.padding(horizontal=13.dp,vertical=6.dp)){Text(label,color=wx.fg.copy(alpha=.92f),fontSize=13.sp,fontFamily=FontFamily.SansSerif,maxLines=1,softWrap=false)}}
 // iOS-Weather-style hourly card (original implementation): segmented pill
 // top-right with a sliding highlight, title/subtitle crossfade-slide, and
@@ -278,13 +341,13 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  val titles=listOf("Conditions" to "Temperature (°${if(imperial)"F" else "C"})",
   "Precipitation" to "Intensity & Chance","Wind" to "Speed & Gusts")
  val glyphs=listOf("☁︎","❄︎","≋︎")
- Column(Modifier.fillMaxWidth().padding(bottom=10.dp).background(wx.card,RoundedCornerShape(20.dp))
-  .border(.5.dp,wx.border,RoundedCornerShape(20.dp)).clickable{onTap()}.padding(16.dp)){
+ Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=.90f),Color(0xFF0B3245).copy(alpha=.95f))),RoundedCornerShape(24.dp))
+  .border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).clickable{onTap()}.padding(horizontal=18.dp,vertical=16.dp)){
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){
    key(mode){val titleIn=remember{Animatable(0f)};LaunchedEffect(mode){titleIn.snapTo(0f);titleIn.animateTo(1f,tween(340,easing=FastOutSlowInEasing))}
     Column(Modifier.weight(1f).graphicsLayer{alpha=titleIn.value;translationX=(1f-titleIn.value)*36f}){
-     Text(titles[mode].first,fontSize=17.sp,fontWeight=FontWeight.SemiBold,color=wx.fg,fontFamily=FontFamily.SansSerif)
-     Text(titles[mode].second,fontSize=13.sp,color=wx.dim,fontFamily=FontFamily.SansSerif)}}
+     Text(if(mode==0)"HOURLY FORECAST" else titles[mode].first.uppercase(),fontSize=13.sp,letterSpacing=1.1.sp,fontWeight=FontWeight.Medium,color=Color(0xFFB9DDE8),fontFamily=FontFamily.SansSerif)
+     Text(if(mode==0)"Next 24 hours" else titles[mode].second,fontSize=13.sp,color=wx.dim,fontFamily=FontFamily.SansSerif)}}
    // Segmented pill with sliding highlight.
    val segW=44.dp
    val slideX by animateDpAsState(segW*mode,spring(dampingRatio=.82f,stiffness=420f),label="segSlide")
@@ -298,7 +361,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
       color=if(mode==mi)wx.fg else wx.dim)}}}
    }
   }
-  Spacer(Modifier.height(12.dp))
+  Spacer(Modifier.height(12.dp));HorizontalDivider(color=Color.White.copy(alpha=.14f));Spacer(Modifier.height(12.dp))
   key(mode){val m=mode
    // Grow-in progress so bars / gust line animate on every switch.
    val growAnim=remember{Animatable(0f)}; val grow=growAnim.value
@@ -306,8 +369,9 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    val colW=56.dp
    Column(Modifier.horizontalScroll(rememberScrollState()).graphicsLayer{alpha=.25f+.75f*grow;translationX=(1f-grow)*48f}){
     Row{for(k in 0 until count){val i=start+k
-     Box(Modifier.width(colW),contentAlignment=Alignment.Center){
-      Text(if(k==0)"Now" else times!!.optString(i).takeLast(5),
+     Box(Modifier.width(colW).clip(RoundedCornerShape(10.dp)).background(if(k==0)Color.White.copy(alpha=.18f) else Color.Transparent).padding(vertical=4.dp),contentAlignment=Alignment.Center){
+      val hr=times!!.optString(i).takeLast(5).substringBefore(":").toIntOrNull()?:0
+      Text(if(k==0)"Now" else "${if(hr%12==0)12 else hr%12} ${if(hr<12)"AM" else "PM"}",
        fontSize=14.sp,color=wx.fg,fontFamily=FontFamily.SansSerif)}}}
     Spacer(Modifier.height(8.dp))
     when(m){
@@ -359,7 +423,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
        Column(Modifier.width(colW).height(62.dp),horizontalAlignment=Alignment.CenterHorizontally){
         WxIcon(Data.symbol(h.num("weather_code",i),h.num("is_day",i)==1),26)
         val ch=h.num("precipitation_probability",i)
-        Text(if(ch>0)"$ch%" else " ",fontSize=12.sp,color=Color(0xFF6EC6FF),
+        Text(if(ch>0)"❄︎ $ch%" else " ",fontSize=12.sp,color=Color(0xFF6EC6FF),
          fontFamily=FontFamily.SansSerif)}}}
       Spacer(Modifier.height(6.dp))
       Row{for(k in 0 until count){val i=start+k
@@ -379,8 +443,8 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  val wx=LocalWx.current
  val snow=code in 71..77||code in 85..86
  val total=vals.sum()
- Column(Modifier.fillMaxWidth().padding(bottom=10.dp).background(wx.card,RoundedCornerShape(20.dp))
-  .border(.5.dp,wx.border,RoundedCornerShape(20.dp)).padding(16.dp)){
+ Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=.90f),Color(0xFF0B3245).copy(alpha=.95f))),RoundedCornerShape(24.dp))
+  .border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).padding(horizontal=18.dp,vertical=16.dp)){
   Text(if(snow)"Snow — next hour" else "Rain — next hour",fontSize=17.sp,
    fontWeight=FontWeight.SemiBold,color=wx.fg,fontFamily=FontFamily.SansSerif)
   Text("${Units.precipMm(total,imperial)} expected in the next 60 minutes",
@@ -408,11 +472,11 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
     Text(it,fontSize=11.sp,color=wx.dim,fontFamily=FontFamily.SansSerif)}}
  }
 }
-@Composable fun Glass(title:String,onClick:(()->Unit)?=null,modifier:Modifier=Modifier.fillMaxWidth(),content:@Composable ColumnScope.()->Unit){
+@Composable fun Glass(title:String,onClick:(()->Unit)?=null,modifier:Modifier=Modifier.fillMaxWidth(),trailing:String="",content:@Composable ColumnScope.()->Unit){
  val interaction=remember{MutableInteractionSource()}; val pressed by interaction.collectIsPressedAsState()
  val scale by animateFloatAsState(if(pressed&&onClick!=null).975f else 1f,spring(dampingRatio=.75f,stiffness=380f),label="press")
  val wx=LocalWx.current
- Column(modifier.padding(bottom=10.dp).graphicsLayer{scaleX=scale;scaleY=scale;alpha=if(pressed&&onClick!=null).92f else 1f}.then(if(onClick!=null)Modifier.clickable(interactionSource=interaction,indication=null){onClick()} else Modifier).background(wx.card,RoundedCornerShape(20.dp)).border(.5.dp,wx.border,RoundedCornerShape(20.dp)).padding(16.dp)){Text(title,fontSize=13.sp,letterSpacing=.8.sp,fontWeight=FontWeight.Medium,color=wx.faint,fontFamily=FontFamily.SansSerif);Spacer(Modifier.height(10.dp));content()}}
+ Column(modifier.padding(bottom=10.dp).graphicsLayer{scaleX=scale;scaleY=scale;alpha=if(pressed&&onClick!=null).92f else 1f}.then(if(onClick!=null)Modifier.clickable(interactionSource=interaction,indication=null){onClick()} else Modifier).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=.90f),Color(0xFF0B3245).copy(alpha=.95f))),RoundedCornerShape(24.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).padding(horizontal=18.dp,vertical=16.dp)){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,Modifier.weight(1f),fontSize=13.sp,letterSpacing=1.1.sp,fontWeight=FontWeight.Medium,color=Color(0xFFB9DDE8),fontFamily=FontFamily.SansSerif);if(trailing.isNotEmpty())Text(trailing,fontSize=13.sp,color=Color.White.copy(alpha=.82f),fontFamily=FontFamily.SansSerif)};Spacer(Modifier.height(10.dp));content()}}
 @Composable fun InfoTile(title:String,summary:String,defaultExpanded:Boolean=false,content:@Composable ColumnScope.()->Unit){
  val ctx=LocalContext.current; val key="tile_"+title.lowercase().replace(Regex("[^a-z0-9]+"),"_")
  var expanded by remember(key){val pr=Data.prefs(ctx)
@@ -427,7 +491,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   }
   mutableStateOf(pr.getBoolean(key,defaultExpanded))}
  val wx=LocalWx.current; val inGrid=LocalInGrid.current
- Column(Modifier.fillMaxWidth(if(expanded||!inGrid)1f else .485f).padding(bottom=8.dp).heightIn(min=if(expanded)0.dp else 76.dp).background(wx.card,RoundedCornerShape(16.dp)).border(.5.dp,wx.border,RoundedCornerShape(16.dp)).clickable{expanded=!expanded;Data.prefs(ctx).edit().putBoolean(key,expanded).apply()}.padding(horizontal=14.dp,vertical=11.dp)){
+ Column(Modifier.fillMaxWidth(if(expanded||!inGrid)1f else .485f).padding(bottom=8.dp).heightIn(min=if(expanded)0.dp else 76.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=.90f),Color(0xFF0B3245).copy(alpha=.95f))),RoundedCornerShape(20.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.25f),RoundedCornerShape(20.dp)).clickable{expanded=!expanded;Data.prefs(ctx).edit().putBoolean(key,expanded).apply()}.padding(horizontal=14.dp,vertical=11.dp)){
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,fontSize=11.sp,letterSpacing=.8.sp,fontWeight=FontWeight.Medium,color=wx.faint,fontFamily=FontFamily.SansSerif,maxLines=if(expanded)1 else 2,overflow=TextOverflow.Ellipsis);Text(summary,fontSize=14.sp,color=wx.fg.copy(alpha=.94f),fontFamily=FontFamily.SansSerif,maxLines=if(expanded)1 else 2,overflow=TextOverflow.Ellipsis)};Text(if(expanded)"▾" else "▸",color=wx.dim,fontSize=18.sp)}
   if(expanded){Spacer(Modifier.height(10.dp));content()}
  }

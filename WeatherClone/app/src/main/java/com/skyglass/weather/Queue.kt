@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -147,7 +148,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                Text("Version 3.20.20", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.20.21", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -222,56 +223,234 @@ fun DrivingModeDialog(
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF0B1020)).systemBarsPadding()
-                .verticalScroll(rememberScrollState()).padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            Modifier.fillMaxSize().background(Color(0xFF040B14)).systemBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("🧭 Driving mode", Modifier.weight(1f), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = onDismiss) { Text("Done") }
-            }
-            Spacer(Modifier.height(24.dp))
-            val shown = speedKmh?.let { if (imperial) it * 0.621371 else it }
-            Text(if (shown != null) "${shown.roundToInt()}" else "—", color = Color.White, fontSize = 132.sp, lineHeight = 138.sp, fontWeight = FontWeight.Thin)
-            Text(speedUnit, color = Color.White.copy(alpha = .75f), fontSize = 22.sp)
-            Text(gpsNote, color = Color.White.copy(alpha = .6f), fontSize = 13.sp)
-            Spacer(Modifier.height(28.dp))
-            Text(place.name.substringBefore(","), color = Color.White, fontSize = 26.sp)
-            if (temp != null) Text("$temp°  $cond", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
-            if (wind != null) Text("Wind $wind $speedUnit${if (gust != null) " · gusts $gust $speedUnit" else ""}", color = Color.White.copy(alpha = .85f), fontSize = 18.sp)
-            val gustKmh = gust?.let { if (imperial) it / 0.621371 else it.toDouble() }
-            if (gustKmh != null && gustKmh >= 60) {
-                Spacer(Modifier.height(10.dp))
-                Text("⚠ Strong gusts — high-profile vehicle caution", color = Color(0xFFFFC46B), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(20.dp))
-            if (alerts.isEmpty()) {
-                Text("No active alerts for your saved places", color = Color.White.copy(alpha = .7f), fontSize = 16.sp)
-            } else {
-                for (a in alerts.take(3)) {
-                    Box(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                            .background(Color(0xFF7A1F1F).copy(alpha = .8f), RoundedCornerShape(12.dp)).padding(14.dp)
-                    ) {
-                        Column {
-                            Text("⚠︎ " + a.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Text(a.area + " · " + a.source, color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
-                        }
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).background(Color(0xFF101E2C))
+                    .border(.7.dp, Color.White.copy(alpha = .22f), RoundedCornerShape(50))
+                    .clickable { onDismiss() }, contentAlignment = Alignment.Center) {
+                    Text("‹", color = Color.White, fontSize = 30.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF0E2A3D))
+                    .border(1.dp, Color(0xFF35C4E8).copy(alpha = .65f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center) { Text("🚛︎", fontSize = 25.sp) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("TRUCK NAV", color = Color.White.copy(alpha = .72f), fontSize = 12.sp, letterSpacing = 1.2.sp)
+                    Text("Weather Mode", color = Color.White, fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+                    Text("● Active · GPS", color = Color(0xFF35C4E8), fontSize = 14.sp)
+                }
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(50)).background(Color(0xFF101E2C))
+                    .border(.7.dp, Color.White.copy(alpha = .22f), RoundedCornerShape(50)),
+                    contentAlignment = Alignment.Center) {
+                    Text("♩︎", color = Color.White, fontSize = 24.sp)
+                    if (alerts.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(5.dp)
+                        .clip(RoundedCornerShape(50)).background(Color(0xFFE5484D))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)) {
+                        Text("${alerts.size}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            Button(onClick = onCameras, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) { Text("📷  Highway cameras near me", fontSize = 18.sp) }
-            Spacer(Modifier.height(18.dp))
-            Text(
-                "Screen stays awake in driving mode. Live traffic: no free keyless traffic feed is " +
-                "available to this app, so traffic is not shown rather than guessed.",
-                color = Color.White.copy(alpha = .55f), fontSize = 13.sp, lineHeight = 19.sp
+            Spacer(Modifier.height(16.dp))
+            val shown = speedKmh?.let { if (imperial) it * 0.621371 else it }
+            val gustKmh = gust?.let { if (imperial) it / 0.621371 else it.toDouble() }
+            // Speed dashboard card over a dark map-like gradient (preview).
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF10263D), Color(0xFF071627), Color(0xFF0B3049))))
+                .border(.8.dp, Color(0xFF35C4E8).copy(alpha = .35f), RoundedCornerShape(24.dp))
+                .padding(20.dp)) {
+                Canvas(Modifier.matchParentSize()) {
+                    val route = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width * .58f, size.height)
+                        cubicTo(size.width * .60f, size.height * .72f, size.width * .72f, size.height * .58f, size.width * .78f, size.height * .28f)
+                        cubicTo(size.width * .82f, size.height * .12f, size.width * .88f, size.height * .06f, size.width * .94f, 0f)
+                    }
+                    drawPath(route, Color(0xFF1E9BE0).copy(alpha = .75f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    for (i in 0..7) drawLine(Color.White.copy(alpha = .07f),
+                        Offset(size.width * i / 7f, 0f), Offset(size.width * (i - 1) / 7f, size.height), 1.dp.toPx())
+                }
+                Column {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("GPS SPEED  ⌖", Modifier.weight(1f), color = Color.White.copy(alpha = .78f),
+                            fontSize = 14.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+                        if (temp != null) Box(Modifier.clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = .38f))
+                            .border(.6.dp, Color.White.copy(alpha = .30f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 5.dp)) {
+                            Text("$temp°  $cond", color = Color.White, fontSize = 14.sp)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(if (shown != null) "${shown.roundToInt()}" else "—", color = Color.White,
+                            fontSize = 118.sp, lineHeight = 118.sp, fontWeight = FontWeight.Bold)
+                        Text(speedUnit, color = Color(0xFF35C4E8), fontSize = 22.sp,
+                            modifier = Modifier.padding(bottom = 18.dp, start = 4.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        for (t in 0..10) Box(Modifier.width(2.dp).height(if (t % 5 == 0) 14.dp else 8.dp)
+                            .background(Color(0xFF35C4E8).copy(alpha = .75f)))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .14f))) {
+                        Box(Modifier.fillMaxWidth(((shown ?: 0.0) / if (imperial) 85.0 else 140.0).toFloat().coerceIn(0f, 1f))
+                            .height(5.dp).clip(RoundedCornerShape(50))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF35C4E8), Color(0xFF7ED6A5)))))
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text("PLACE", color = Color.White.copy(alpha = .62f), fontSize = 11.sp, letterSpacing = 1.sp)
+                            Text(pinName(place.name).ifBlank { "My Location" }, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("WIND", color = Color.White.copy(alpha = .62f), fontSize = 11.sp, letterSpacing = 1.sp)
+                            Text("${wind ?: "—"} $speedUnit", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("GUSTS", color = Color.White.copy(alpha = .62f), fontSize = 11.sp, letterSpacing = 1.sp)
+                            Text("${gust ?: "—"} $speedUnit", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Text(gpsNote, color = Color.White.copy(alpha = .58f), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            // Alert banner (real alerts; otherwise condition caution / clear).
+            val alertTitle = alerts.firstOrNull()?.title ?: when {
+                gustKmh != null && gustKmh >= 60 -> "Strong Wind Alert"
+                cond.contains("Snow", true) -> "Snow Alert"
+                cond.contains("Rain", true) || cond.contains("Thunder", true) -> "Rain Alert"
+                else -> "No Active Alerts"
+            }
+            val alertSub = alerts.firstOrNull()?.let { it.area + " · " + it.source } ?: when {
+                gustKmh != null && gustKmh >= 60 -> "High-profile vehicle caution · gusts ${gust} $speedUnit"
+                cond.contains("Snow", true) -> "Snow around ${pinName(place.name)} · drive with care"
+                cond.contains("Rain", true) -> "Wet roads around ${pinName(place.name)}"
+                else -> "No active alerts for your saved places"
+            }
+            val alertHot = alerts.isNotEmpty() || (gustKmh != null && gustKmh >= 60) || cond.contains("Snow", true)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(Brush.horizontalGradient(if (alertHot)
+                    listOf(Color(0xFF6E1414), Color(0xFF3D0E18), Color(0xFF17324A))
+                    else listOf(Color(0xFF123E4D), Color(0xFF0B3245))))
+                .border(.8.dp, if (alertHot) Color(0xFFFF8A5C).copy(alpha = .55f) else Color.White.copy(alpha = .18f), RoundedCornerShape(20.dp))
+                .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (alertHot) "⚠︎" else "✓", color = if (alertHot) Color(0xFFFFB25C) else Color(0xFF7ED6A5), fontSize = 38.sp)
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(alertTitle, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(alertSub, color = Color.White.copy(alpha = .86f), fontSize = 14.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                listOf(
+                    Triple("❄︎", "${temp ?: "—"}°", cond),
+                    Triple("≋︎", "${wind ?: "—"} $speedUnit", "Wind"),
+                    Triple("≋︎", "${gust ?: "—"} $speedUnit", "Gusts"),
+                    Triple("♩︎", "${alerts.size}", "Alerts")
+                ).forEach { (icon, value, label) ->
+                    Column(Modifier.weight(1f).heightIn(min = 92.dp).clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF0D1D2E)).border(.7.dp, Color.White.copy(alpha = .16f), RoundedCornerShape(18.dp))
+                        .padding(11.dp)) {
+                        Text(icon, color = Color(0xFF7FC4FF), fontSize = 20.sp)
+                        Text(value, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(label, color = Color.White.copy(alpha = .68f), fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("ROAD CONDITIONS", Modifier.weight(1f), color = Color.White.copy(alpha = .82f),
+                    fontSize = 14.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.SemiBold)
+                Text("Live weather ›", color = Color.White.copy(alpha = .62f), fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            val roadRows = listOf(
+                Triple("◉︎  Road Surface", cond + " around " + pinName(place.name).ifBlank { "you" },
+                    if (cond.contains("Snow", true) || cond.contains("Rain", true)) "CAUTION" else "NORMAL"),
+                Triple("≋︎  Crosswind", "Wind ${wind ?: "—"} $speedUnit · gusts ${gust ?: "—"} $speedUnit",
+                    if (gustKmh != null && gustKmh >= 60) "STRONG" else "MODERATE"),
+                Triple("♩︎  Alerts", if (alerts.isEmpty()) "No active alerts nearby" else alerts.first().area,
+                    if (alerts.isEmpty()) "CLEAR" else "ACTIVE")
             )
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF0D1D2E))
+                .border(.7.dp, Color.White.copy(alpha = .16f), RoundedCornerShape(20.dp)).padding(horizontal = 16.dp)) {
+                roadRows.forEachIndexed { i, (title, sub, pill) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text(sub, color = Color.White.copy(alpha = .68f), fontSize = 13.sp)
+                        }
+                        Box(Modifier.clip(RoundedCornerShape(50))
+                            .background(when (pill) { "STRONG", "ACTIVE" -> Color(0xFF5A2A12); "CAUTION" -> Color(0xFF123E5A); else -> Color(0xFF123E33) })
+                            .padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text("● $pill", color = when (pill) { "STRONG", "ACTIVE" -> Color(0xFFFFB25C); "CAUTION" -> Color(0xFF7FC4FF); else -> Color(0xFF7ED6A5) },
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (i < roadRows.lastIndex) HorizontalDivider(color = Color.White.copy(alpha = .10f))
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("HIGHWAY CAMERA", Modifier.weight(1f), color = Color.White.copy(alpha = .82f),
+                    fontSize = 14.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.SemiBold)
+                Text("● LIVE", color = Color(0xFFFF6B6B), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(22.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF274B63), Color(0xFF0B1E30), Color(0xFF071627))))
+                .border(.8.dp, Color.White.copy(alpha = .20f), RoundedCornerShape(22.dp))
+                .clickable { onCameras() }.padding(16.dp)) {
+                Canvas(Modifier.matchParentSize()) {
+                    val road = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width * .38f, size.height); lineTo(size.width * .47f, size.height * .42f)
+                        lineTo(size.width * .53f, size.height * .42f); lineTo(size.width * .64f, size.height); close()
+                    }
+                    drawPath(road, Color.White.copy(alpha = .16f))
+                    for (i in 0..4) drawLine(Color.White.copy(alpha = .55f),
+                        Offset(size.width * .505f, size.height * (.48f + i * .12f)),
+                        Offset(size.width * .505f, size.height * (.54f + i * .12f)), 3.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+                Box(Modifier.align(Alignment.TopStart).clip(RoundedCornerShape(8.dp)).background(Color(0xFFE5484D))
+                    .padding(horizontal = 9.dp, vertical = 4.dp)) {
+                    Text("● LIVE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.align(Alignment.BottomStart)) {
+                    Text("📷  Highway cameras near me", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Tap to open live official cameras", color = Color.White.copy(alpha = .78f), fontSize = 14.sp)
+                }
+                Text("⤢", color = Color.White, fontSize = 24.sp, modifier = Modifier.align(Alignment.TopEnd))
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF0D1D2E))
+                .border(.7.dp, Color.White.copy(alpha = .16f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf(Triple("▦︎", "Map", false), Triple("☁︎", "Weather", true),
+                    Triple("≋︎", "Conditions", false), Triple("📷︎", "Camera", false), Triple("⋯", "More", false)
+                ).forEach { (icon, label, active) ->
+                    Column(Modifier.width(64.dp).clickable { if (label == "Camera") onCameras() else if (label == "More") onDismiss() },
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.clip(RoundedCornerShape(50))
+                            .background(if (active) Color(0xFF123E5A) else Color.Transparent)
+                            .border(.6.dp, if (active) Color(0xFF35C4E8).copy(alpha = .6f) else Color.Transparent, RoundedCornerShape(50))
+                            .padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                            Text(icon, color = if (active) Color(0xFF35C4E8) else Color.White.copy(alpha = .72f), fontSize = 20.sp, lineHeight = 22.sp)
+                        }
+                        Text(label, color = if (active) Color(0xFF35C4E8) else Color.White.copy(alpha = .72f), fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Screen stays awake in driving mode. Live traffic is not shown: no free keyless traffic feed is available, so traffic is not guessed.",
+                color = Color.White.copy(alpha = .52f), fontSize = 12.sp, lineHeight = 17.sp)
+            Spacer(Modifier.height(20.dp))
         }
     }
-}
-
 // ---------- Extra cards: black ice, insights, precip graph, sun ----------
 private fun hourIdx(h: JSONObject, c: JSONObject): Int {
     val times = h.optJSONArray("time") ?: return 0
@@ -694,7 +873,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.20 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.20.21 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -745,7 +924,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.20")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.21")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }

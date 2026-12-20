@@ -13,6 +13,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -27,7 +31,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-data class CityWx(val temp:Int,val code:Int,val day:Boolean,val hi:Int,val lo:Int,val time:String)
+data class CityWx(val temp:Int,val code:Int,val day:Boolean,val hi:Int,val lo:Int,val time:String,val chance:Int=0)
 
 // One multi-location Open-Meteo request for every saved city (real data).
 fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
@@ -36,7 +40,7 @@ fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
  val lons=places.joinToString(","){it.lon.toString()}
  val url="https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&timezone=auto"+
   (if(imperial)"&temperature_unit=fahrenheit" else "")+
-  "&forecast_days=1&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min"
+  "&forecast_days=1&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
  val arr=Data.getArray(url)
  val out=mutableMapOf<String,CityWx>()
  for(i in 0 until minOf(arr.length(),places.size)){
@@ -48,7 +52,7 @@ fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
    c.optInt("is_day",1)==1,
    d?.optJSONArray("temperature_2m_max")?.optDouble(0)?.roundToInt()?:0,
    d?.optJSONArray("temperature_2m_min")?.optDouble(0)?.roundToInt()?:0,
-   c.optString("time"))
+   c.optString("time"),d?.optJSONArray("precipitation_probability_max")?.optDouble(0)?.roundToInt()?:0)
  }
  return out
 }
@@ -56,9 +60,9 @@ fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
 fun fmtCityTime(iso:String):String{
  return try{
   val t=LocalDateTime.parse(iso)
-  t.format(DateTimeFormatter.ofPattern("EEE, MMMM d 'at' HH:mm",Locale.ENGLISH))
+  t.format(DateTimeFormatter.ofPattern("h:mm a",Locale.ENGLISH))
  }catch(e:Exception){
-  LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEE, MMMM d 'at' HH:mm",Locale.ENGLISH))
+  LocalDateTime.now().format(DateTimeFormatter.ofPattern("h:mm a",Locale.ENGLISH))
  }
 }
 
@@ -77,7 +81,7 @@ fun fmtCityTime(iso:String):String{
  var dragIndex by remember{mutableIntStateOf(-1)}
  var dragOffset by remember{mutableFloatStateOf(0f)}
  val density=LocalDensity.current
- val cardStepPx=with(density){126.dp.toPx()}
+ val cardStepPx=with(density){192.dp.toPx()}
 
  val places=order.mapNotNull{entry->
   val a=entry.split("|")
@@ -101,14 +105,17 @@ fun fmtCityTime(iso:String):String{
  ){
   Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()
    .padding(horizontal=16.dp)){
-   Row(Modifier.fillMaxWidth().padding(vertical=10.dp),
+   Row(Modifier.fillMaxWidth().padding(top=14.dp,bottom=4.dp),
     verticalAlignment=Alignment.CenterVertically){
-    Text("‹",color=Color.White,fontSize=34.sp,
-     modifier=Modifier.clickable{onClose()}.padding(end=14.dp))
-    Text("Weather",color=Color.White,fontSize=27.sp,fontWeight=FontWeight.Bold,
-     fontFamily=FontFamily.SansSerif,modifier=Modifier.weight(1f))
-    Text("⌕",color=Color.White,fontSize=30.sp,
-     modifier=Modifier.clickable{searchMode=!searchMode}.padding(horizontal=8.dp))
+    Column(Modifier.weight(1f)){
+     Text("Weather",color=Color.White,fontSize=44.sp,lineHeight=48.sp,fontWeight=FontWeight.Bold,
+      fontFamily=FontFamily.SansSerif)
+     Text("${places.size} Locations  ·  Updated ${fmtCityTime("")}",
+      color=Color(0xFFB8C0C4),fontSize=15.sp,fontFamily=FontFamily.SansSerif)
+    }
+    Box(Modifier.size(52.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1B1D20))
+     .clickable{searchMode=!searchMode},contentAlignment=Alignment.Center){
+     Text("⌕",color=Color.White,fontSize=27.sp)}
    }
    if(searchMode){
     OutlinedTextField(query,{query=it},label={Text("Search city")},singleLine=true,
@@ -141,7 +148,7 @@ fun fmtCityTime(iso:String):String{
     }
    }else{
     Text("Long-press drag to reorder · swipe left to delete",
-     color=Color(0xFF8A9499),fontSize=12.sp,modifier=Modifier.padding(bottom=8.dp))
+     color=Color(0xFF8A9499),fontSize=12.sp,modifier=Modifier.padding(top=6.dp,bottom=10.dp))
     LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=40.dp)){
      item{
       Row(Modifier.fillMaxWidth().padding(bottom=12.dp)
@@ -174,10 +181,12 @@ fun fmtCityTime(iso:String):String{
          .padding(end=22.dp),contentAlignment=Alignment.CenterEnd){
          Text("Delete",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp)}
        }){
-       Row(Modifier.fillMaxWidth().padding(bottom=12.dp).heightIn(min=112.dp)
+       Box(Modifier.fillMaxWidth().padding(bottom=14.dp).height(178.dp)
         .zIndex(if(dragIndex==index)1f else 0f)
         .graphicsLayer{translationY=if(dragIndex==index)dragOffset else 0f}
-        .background(Brush.horizontalGradient(listOf(Color(0xFF24343E),Color(0xFF16262E))),RoundedCornerShape(26.dp)).border(1.dp,Color(0xFF3A5566),RoundedCornerShape(26.dp))
+        .clip(RoundedCornerShape(26.dp))
+        .background(Brush.verticalGradient(listOf(Color(0xFF1A2B3D),Color(0xFF0A1420))))
+        .border(1.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(26.dp))
         .pointerInput(entry){
          detectDragGesturesAfterLongPress(
           onDragStart={dragIndex=index;dragOffset=0f},
@@ -197,33 +206,69 @@ fun fmtCityTime(iso:String):String{
            }
           })
         }
-        .clickable{onChoose(p,true)}
-        .padding(horizontal=18.dp,vertical=16.dp),
-        verticalAlignment=Alignment.CenterVertically){
-        Column(Modifier.weight(1f)){
+        .clickable{onChoose(p,true)}){
+        val sceneCtx=LocalContext.current
+        val scene=remember{SceneImages.load(sceneCtx)}[if(w?.day==false)"night" else "day"]
+        if(scene!=null) Image(scene,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,alpha=.62f)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha=.42f),Color.Black.copy(alpha=.18f),Color.Black.copy(alpha=.62f)))))
+        Text("⠿",color=Color.White.copy(alpha=.75f),fontSize=20.sp,
+         modifier=Modifier.align(Alignment.TopEnd).padding(top=14.dp,end=16.dp))
+        Column(Modifier.fillMaxSize().padding(horizontal=20.dp,vertical=17.dp)){
          Row(verticalAlignment=Alignment.CenterVertically){
-          if(isGpsPlace(p.name)){PinIcon(19);Spacer(Modifier.width(6.dp))}
+          if(isGpsPlace(p.name)){PinIcon(22);Spacer(Modifier.width(7.dp))}
           Text(pinName(p.name).ifBlank{"My Location"},color=Color.White,
-           fontSize=23.sp,lineHeight=27.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,
-           maxLines=1)
+           fontSize=31.sp,lineHeight=35.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,
+           maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
+          if(isGpsPlace(p.name)){
+           Spacer(Modifier.width(9.dp))
+           Box(Modifier.clip(RoundedCornerShape(50)).border(.7.dp,Color.White.copy(alpha=.55f),RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha=.28f)).padding(horizontal=10.dp,vertical=4.dp)){
+            Text("⌖ Current Location",color=Color.White,fontSize=12.sp,fontFamily=FontFamily.SansSerif,maxLines=1)}
+          }
          }
-         val region=if(isGpsPlace(p.name))"Current location"
-          else p.name.substringAfter(",","").trim()
-         if(region.isNotEmpty()) Text(region,color=Color(0xFFB8C0C4),fontSize=15.sp,lineHeight=19.sp,maxLines=1)
-         Text(fmtCityTime(w?.time?:""),color=Color(0xFFB8C0C4),fontSize=15.sp,lineHeight=19.sp,maxLines=1)
-        }
-        Column(horizontalAlignment=Alignment.End){
-         Row(verticalAlignment=Alignment.CenterVertically){
-          Text(if(w!=null)Data.symbol(w.code,w.day) else "☁︎",
-           color=Color.White,fontSize=30.sp)
-          Spacer(Modifier.width(8.dp))
-          Text(if(w!=null)"${w.temp}°" else "—",color=Color.White,fontSize=34.sp,
-           fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
+         Spacer(Modifier.weight(1f))
+         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom){
+          Column(Modifier.weight(1f)){
+           Text(fmtCityTime(w?.time?:""),color=Color.White.copy(alpha=.82f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)
+           Text(if(w!=null)Data.condition(w.code) else "Loading…",color=Color.White,fontSize=21.sp,fontFamily=FontFamily.SansSerif,maxLines=1)
+           if(w!=null) Text("${Data.symbol(w.code,w.day)}  ${w.chance}%",color=Color(0xFF8FCBFF),fontSize=17.sp,fontFamily=FontFamily.SansSerif)
+          }
+          Column(horizontalAlignment=Alignment.End){
+           Row(verticalAlignment=Alignment.CenterVertically){
+            Text(if(w!=null)Data.symbol(w.code,w.day) else "☁︎",color=Color.White,fontSize=38.sp)
+            Spacer(Modifier.width(9.dp))
+            Text(if(w!=null)"${w.temp}°" else "—",color=Color.White,fontSize=62.sp,lineHeight=62.sp,
+             fontWeight=FontWeight.Light,fontFamily=FontFamily.SansSerif)
+           }
+           if(w!=null) Text("▲ H: ${w.hi}°    ▼ L: ${w.lo}°",color=Color.White,fontSize=15.sp,fontFamily=FontFamily.SansSerif)
+          }
          }
-         if(w!=null) Text(Data.condition(w.code),color=Color(0xFFD7E6EE),fontSize=14.sp)
-         if(w!=null) Text("H:${w.hi}°  L:${w.lo}°",color=Color(0xFFB8C0C4),fontSize=15.sp)
         }
        }
+      }
+     }
+     item{
+      Row(Modifier.fillMaxWidth().padding(bottom=12.dp)
+       .border(1.dp,Color.White.copy(alpha=.35f),RoundedCornerShape(24.dp))
+       .clickable{searchMode=true}.padding(horizontal=18.dp,vertical=18.dp),
+       verticalAlignment=Alignment.CenterVertically){
+       Box(Modifier.size(46.dp).clip(RoundedCornerShape(50)).background(Color(0xFF24272B)),
+        contentAlignment=Alignment.Center){Text("+",color=Color.White,fontSize=28.sp)}
+       Spacer(Modifier.width(16.dp))
+       Column{
+        Text("Add Location",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.SemiBold,fontFamily=FontFamily.SansSerif)
+        Text("Search for a city or postal code",color=Color(0xFF9AA3A8),fontSize=14.sp,fontFamily=FontFamily.SansSerif)
+       }
+      }
+     }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical=10.dp),horizontalArrangement=Arrangement.SpaceBetween){
+     listOf(Triple("⌖","Locations",true),Triple("▦︎","Hourly",false),Triple("☁︎","10-Day",false),Triple("⚙︎","Settings",false)).forEach{(icon,label,active)->
+      Column(Modifier.width(78.dp).clickable{onClose()},horizontalAlignment=Alignment.CenterHorizontally){
+       Box(Modifier.clip(RoundedCornerShape(50)).background(if(active)Color.White else Color.Transparent)
+        .padding(horizontal=20.dp,vertical=5.dp),contentAlignment=Alignment.Center){
+        Text(icon,color=if(active)Color.Black else Color.White.copy(alpha=.78f),fontSize=21.sp,lineHeight=23.sp)}
+       Text(label,color=if(active)Color.White else Color.White.copy(alpha=.78f),fontSize=12.sp,fontFamily=FontFamily.SansSerif)
       }
      }
     }
