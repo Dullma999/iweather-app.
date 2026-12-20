@@ -46,13 +46,13 @@ object ObservedWx {
     // Environment Canada nearest station (Canada only; bbox query).
     fun ec(place: Place): Observed? {
         if (place.lat !in 41.0..84.0 || place.lon !in -142.0..-52.0) return null
-        val bbox = "${place.lon - 1.2},${place.lat - 0.8},${place.lon + 1.2},${place.lat + 0.8}"
+        val bbox = "${place.lon - 0.7},${place.lat - 0.5},${place.lon + 0.7},${place.lat + 0.5}"
         val j = Data.get(
             "https://api.weather.gc.ca/collections/citypageweather-realtime/items" +
                 "?f=json&bbox=$bbox&limit=60"
         )
         val feats = j.optJSONArray("features") ?: return null
-        var best: Observed? = null; var bestDist = 90.0
+        var best: Observed? = null; var bestDist = 50.0
         for (i in 0 until feats.length()) {
             val f = feats.optJSONObject(i) ?: continue
             val coords = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
@@ -98,7 +98,7 @@ object ObservedWx {
         val url = "$host$path/256/$z/$xTile/$yTile/2/1_1.png"
         val conn = URL(url).openConnection() as java.net.HttpURLConnection
         conn.connectTimeout = 10000; conn.readTimeout = 10000
-        conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.24")
+        conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.25")
         val bmp = try {
             conn.inputStream.use { BitmapFactory.decodeStream(it) }
         } finally { conn.disconnect() } ?: return false

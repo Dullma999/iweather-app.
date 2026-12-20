@@ -1,0 +1,1 @@
+GlassSky 3.20.25: fast city swipe loading fixed — per-city data never mixes, correct daytime scene and hourly by city local time, observed station only nearby, no false saved/offline message, locations bar collapses on scroll.

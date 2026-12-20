@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -89,6 +90,10 @@ fun fmtCityTime(iso:String):String{
  var dragOffset by remember{mutableFloatStateOf(0f)}
  val density=LocalDensity.current
  val cardStepPx=with(density){192.dp.toPx()}
+ val listState=rememberLazyListState()
+ // Upper bar collapses on scroll like the main screen hero.
+ val collapse=if(listState.firstVisibleItemIndex>0)1f
+  else (listState.firstVisibleItemScrollOffset/240f).coerceIn(0f,1f)
 
  val places=order.mapNotNull{entry->
   val a=entry.split("|")
@@ -112,13 +117,16 @@ fun fmtCityTime(iso:String):String{
  ){
   Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()
    .padding(horizontal=16.dp)){
-   Row(Modifier.fillMaxWidth().padding(top=14.dp,bottom=4.dp),
+   Row(Modifier.fillMaxWidth().padding(top=(14-6*collapse).dp,bottom=4.dp),
     verticalAlignment=Alignment.CenterVertically){
-    Column(Modifier.weight(1f)){
+    Column(Modifier.weight(1f).graphicsLayer{
+      scaleX=1f-collapse*.38f; scaleY=1f-collapse*.38f
+      transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,.5f)
+    }){
      Text("Weather",color=Color.White,fontSize=44.sp,lineHeight=48.sp,fontWeight=FontWeight.Bold,
-      fontFamily=FontFamily.SansSerif)
-     Text("${places.size} Locations  ·  Updated ${fmtCityTime("")}",
-      color=Color(0xFFB8C0C4),fontSize=15.sp,fontFamily=FontFamily.SansSerif)
+      fontFamily=FontFamily.SansSerif,maxLines=1)
+     if(collapse<.85f) Text("${places.size} Locations  ·  Updated ${fmtCityTime("")}",
+      color=Color(0xFFB8C0C4).copy(alpha=1f-collapse),fontSize=15.sp,fontFamily=FontFamily.SansSerif,maxLines=1)
     }
     Box(Modifier.size(52.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1B1D20))
      .clickable{searchMode=!searchMode},contentAlignment=Alignment.Center){
@@ -156,7 +164,7 @@ fun fmtCityTime(iso:String):String{
    }else{
     Text("Long-press drag to reorder · swipe left to delete",
      color=Color(0xFF8A9499),fontSize=12.sp,modifier=Modifier.padding(top=6.dp,bottom=10.dp))
-    LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=40.dp)){
+    LazyColumn(state=listState,modifier=Modifier.weight(1f),contentPadding=PaddingValues(bottom=40.dp)){
      item{
       Row(Modifier.fillMaxWidth().padding(bottom=12.dp)
        .background(Brush.horizontalGradient(listOf(Color(0xFF24343E),Color(0xFF16262E))),RoundedCornerShape(26.dp)).border(1.dp,Color(0xFF3A5566),RoundedCornerShape(26.dp))

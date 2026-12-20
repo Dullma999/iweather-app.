@@ -2,7 +2,9 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.24
+## Latest release — v3.20.25
+
+Fast city-swipe loading fix: per-city state keyed by coordinates (forecast/observed/air/alerts never mix between cities), only the settled page loads, stale requests cancelled, cache shown instantly with no false saved/offline message and no retry storm on rate limits. Scene, hourly start and today use each city's local time (UTC offset + sunrise/sunset), so daytime cities no longer show night. Observed station only within ~50 km. Locations upper bar collapses on scroll like the main screen.
 
 Realistic weather in location cards (scene + snow/rain/fog/cloud/sun per city condition and sunrise/sunset) and bigger 2-across metric boxes with scene/condition backgrounds. Snow always cm, rain always mm. Fast city swiping uses settled-page loading, debounce, 20-minute cache and retry so it no longer falsely says offline. Search icon opens search + keyboard directly; worldwide city/village search merges Open-Meteo with Nominatim/OpenStreetMap (Malerkotla and villages included). Reopening reverts to My Location. Long source text removed from home/radar (now in Settings → About); observed-at message kept. Visible sun disc in daytime by time, covered by clouds when cloudy. Location pin only on My Location. Transparent glass home cards/tiles/bottom bar (scene shows through subtly, text readable). Preview-matched redesign with classic left-side hero: pin + city,
 big temperature, condition, H/L and feels-like on the left, deep-teal gradient cards, hourly forecast with
