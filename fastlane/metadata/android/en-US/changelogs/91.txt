@@ -1,0 +1,1 @@
+Removed the ⋮ button and Alerts bottom menu; radar now dark with city labels and strong precipitation colours, 12h forecast reuses loaded data (no extra request).

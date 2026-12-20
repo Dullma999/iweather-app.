@@ -9,6 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -24,7 +28,8 @@ import androidx.compose.ui.viewinterop.AndroidView
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boolean=false, temp:Int?=null, symbol:String="") {
+fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boolean=false, temp:Int?=null, symbol:String="", seedJson:String?=null) {
+    val seedState=rememberUpdatedState(seedJson)
     var loadedFor by remember { mutableStateOf<Triple<Double,Double,Boolean>?>(null) }
     AndroidView(
         factory={ ctx ->
@@ -44,10 +49,13 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                 settings.loadWithOverviewMode=false
                 settings.textZoom=100
                 settings.allowFileAccess=true
-                settings.userAgentString="GlassSkyWeather/3.20.31 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString="GlassSkyWeather/3.20.32 (+https://github.com/Dullma999/iweather-app.)"
                 webViewClient=object : WebViewClient() {
                     override fun onPageFinished(view:WebView, url:String) {
                         view.evaluateJavascript("window.__skyglassResize&&window.__skyglassResize()",null)
+                        // Hand the page the forecast already loaded in the
+                        // app so the 12h map needs no extra Open-Meteo call.
+                        seedState.value?.let { view.evaluateJavascript("window.__skyglassSeed&&window.__skyglassSeed($it)",null) }
                     }
                     override fun onReceivedError(view:WebView, request:WebResourceRequest, error:WebResourceError) {
                         if(request.isForMainFrame) {
@@ -55,7 +63,7 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                         }
                     }
                 }
-                setBackgroundColor(0xFFDFE8F2.toInt())
+                setBackgroundColor(0xFF0B1220.toInt())
                 layoutParams=android.view.ViewGroup.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT)
@@ -79,4 +87,61 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
         },
         modifier=modifier
     )
+}
+
+/**
+ * Build the 12h forecast-grid seed from forecasts ALREADY loaded/cached
+ * in the app (the multi-location batch for saved cities + My Location).
+ * Opening the radar must not fire another Open-Meteo request — that is
+ * what produced HTTP 429 on the 12h grid. Only cities sharing the centre
+ * city's UTC offset are included so hourly indices line up in absolute
+ * time; values are normalised to metric (the page converts for display).
+ */
+fun buildRadarSeed(ctx:Context, center:Place, cities:List<Place>):String? {
+    val centerData=Data.cached(ctx,center) ?: return null
+    val ch=centerData.optJSONObject("hourly") ?: return null
+    val timesArr=ch.optJSONArray("time") ?: return null
+    val offset=centerData.optLong("utc_offset_seconds",0L)
+    val nowHour=centerData.optJSONObject("current")?.optString("time")?.take(13) ?: return null
+    var start=-1
+    for(i in 0 until timesArr.length()){ if(timesArr.optString(i).take(13)>=nowHour){ start=i; break } }
+    if(start<1) start=1
+    val from=start-1; val to=minOf(timesArr.length(),start+15)
+    if(to-from<4) return null
+    val imp=Units.imperial(ctx)
+    fun epoch(iso:String):Long = runCatching{
+        java.time.LocalDateTime.parse(iso.take(16)).toEpochSecond(java.time.ZoneOffset.UTC)-offset
+    }.getOrDefault(0L)
+    val times=JSONArray(); for(i in from until to) times.put(epoch(timesArr.optString(i)))
+    val points=JSONArray()
+    val vars=JSONObject()
+    val series=mapOf("temp" to "temperature_2m","precip" to "precipitation",
+        "snow" to "snowfall","wind" to "wind_speed_10m","gust" to "wind_gusts_10m")
+    val varArrays=series.keys.associateWith{ JSONArray() }
+    val ordered=(listOf(center)+cities).distinctBy{ "${it.lat},${it.lon}" }
+    var count=0
+    for(city in ordered){
+        if(count>=30) break
+        if(kotlin.math.abs(city.lat-center.lat)>4.0||kotlin.math.abs(city.lon-center.lon)>5.0) continue
+        val d=if(city.lat==center.lat&&city.lon==center.lon) centerData else Data.cached(ctx,city) ?: continue
+        if(d.optLong("utc_offset_seconds",Long.MIN_VALUE)!=offset) continue
+        val h=d.optJSONObject("hourly") ?: continue
+        if((h.optJSONArray("time")?.length()?:0)<to) continue
+        points.put(JSONObject().put("lat",city.lat).put("lon",city.lon))
+        for((name,key) in series){
+            val a=h.optJSONArray(key); val out=JSONArray()
+            for(i in from until to){
+                var v=a?.optDouble(i,Double.NaN) ?: Double.NaN
+                if(!v.isNaN()&&imp){ v=when(name){ "temp"->(v-32)*5/9; "wind","gust"->v/0.621371; else->v } }
+                out.put(if(v.isNaN()) JSONObject.NULL else v)
+            }
+            varArrays.getValue(name).put(out)
+        }
+        count++
+    }
+    if(count==0) return null
+    for((name,arr) in varArrays) vars.put(name,arr)
+    vars.put("aqi",JSONArray())
+    return JSONObject().put("points",points).put("times",times)
+        .put("startIdx",1).put("vars",vars).put("source","loaded forecast").toString()
 }

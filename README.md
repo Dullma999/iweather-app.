@@ -1,6 +1,6 @@
 # GlassSky Weather
 
-v3.20.31: Confederation Bridge live status card for PEI locations only (official confederationbridge.com status, advisory, bridge wind/gusts updated every 6 min). v3.20.30: My Location Unknown/spinner fix — GPS cache lookup falls back to legacy keys and the nearest cached city within 25 km (GPS coords move and dedupe removed the saved GPS copy), the locations multi-location batch seeds the full GPS cache, and 429 backoff/timeouts never blank home when any cache exists.
+v3.20.32: upper ⋮ button and Alerts bottom-menu item removed (alerts stay in Settings, banners and notifications); full-screen radar dark map with city labels above the radar, strong precipitation colours, and the 12h forecast reuses the already-loaded forecast / cached grid with no extra Open-Meteo request (no 429). v3.20.31: Confederation Bridge live status card for PEI locations only (official confederationbridge.com status, advisory, bridge wind/gusts updated every 6 min). v3.20.30: My Location Unknown/spinner fix — GPS cache lookup falls back to legacy keys and the nearest cached city within 25 km (GPS coords move and dedupe removed the saved GPS copy), the locations multi-location batch seeds the full GPS cache, and 429 backoff/timeouts never blank home when any cache exists.
 
 Location cards are a little smaller; My Location is always pinned at the top and never saved/duplicated; saved cities are deduped by rounded coordinates and name with stable order (GPS auto-locate no longer adds duplicates).
 
@@ -17,7 +17,7 @@ Fast city-swipe loading fix: per-city state keyed by coordinates (forecast/obser
 Realistic weather in location cards (scene + snow/rain/fog/cloud/sun per city condition and sunrise/sunset) and bigger 2-across metric boxes with scene/condition backgrounds. Snow always cm, rain always mm. Fast city swiping uses settled-page loading, debounce, 20-minute cache and retry so it no longer falsely says offline. Search icon opens search + keyboard directly; worldwide city/village search merges Open-Meteo with Nominatim/OpenStreetMap (Malerkotla and villages included). Reopening reverts to My Location. Long source text removed from home/radar (now in Settings → About); observed-at message kept. Visible sun disc in daytime by time, covered by clouds when cloudy. Location pin only on My Location. Transparent glass home cards/tiles/bottom bar (scene shows through subtly, text readable). Preview-matched redesign with classic left-side hero: pin + city,
 big temperature, condition, H/L and feels-like on the left, deep-teal gradient cards, hourly forecast with
 Now highlight and 12-hour times, 10-day rows with chance/low/gradient bar/
-high, bigger metric cards, and a Home/Map/Alerts/Settings bottom bar.
+high, bigger metric cards, and a Home/Map/Settings bottom bar.
 Locations: large Weather header, tall scene-backed city cards with current
 pill, chance, huge thin temperature and H/L, Add Location card and bottom
 nav. Widgets: glass grid with wind/humidity/visibility/precipitation and

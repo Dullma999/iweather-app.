@@ -227,7 +227,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  // so a >30-min cache (or an expired 429 backoff) actually refreshes
  // instead of sitting at e.g. "Updated 12:04 PM" all afternoon.
  LaunchedEffect(Unit){while(true){delay(60_000);autoTick++}}
- // BATCH architecture (v3.20.31): ONE multi-location Open-Meteo request
+ // BATCH architecture (v3.20.32): ONE multi-location Open-Meteo request
  // for every stale/missing saved city on launch; swipe = instant cache,
  // zero network. Refresh at most every 30 min (manual pull throttled
  // 60 s); HTTP 429 = silent 15-min backoff, cache stays on screen.
@@ -352,7 +352,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
     }
     Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
      if(!isGpsPlace(place.name)&&saved.none{it.split("|").let{a->a.size==3&&((a[1].toDoubleOrNull()?.let{la->a[2].toDoubleOrNull()?.let{lo->Data.placeKey(la,lo)==Data.placeKey(place.lat,place.lon)}}==true)||Data.nameKey(a[0])==Data.nameKey(place.name))}})CircleBtn("+"){choose(place,true)}
-     CircleBtn("⌕"){searchDirect=true;search=true};CircleBtn("⋮"){showSettings=true}
+     CircleBtn("⌕"){searchDirect=true;search=true}
     }
    }
   }
@@ -504,8 +504,8 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()){
   Row(Modifier.fillMaxWidth().padding(bottom=7.dp),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){cityList.forEach{city->Box(Modifier.padding(horizontal=3.5.dp).size(if(city.lat==place.lat&&city.lon==place.lon)8.dp else 6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=if(city.lat==place.lat&&city.lon==place.lon)1f else .35f)).clickable{choose(city)})}}
   Row(Modifier.fillMaxWidth().background(Color(0xFF0B3547).copy(alpha=.80f)).border(.5.dp,Color.White.copy(alpha=.14f)).navigationBarsPadding().padding(horizontal=18.dp,vertical=9.dp),horizontalArrangement=Arrangement.SpaceBetween){
-   listOf(Triple("⌂︎","Home",true),Triple("▦︎","Map",false),Triple("♩︎","Alerts",false),Triple("⚙︎","Settings",false)).forEach{(icon,label,active)->
-    Column(Modifier.width(72.dp).clickable{when(label){"Map"->showRadar=true;"Alerts"->if(alertsOn)showSettings=true else showAlertPrompt=true;"Settings"->showSettings=true;else->refresh++}},horizontalAlignment=Alignment.CenterHorizontally){
+   listOf(Triple("⌂︎","Home",true),Triple("▦︎","Map",false),Triple("⚙︎","Settings",false)).forEach{(icon,label,active)->
+    Column(Modifier.width(72.dp).clickable{when(label){"Map"->showRadar=true;"Settings"->showSettings=true;else->refresh++}},horizontalAlignment=Alignment.CenterHorizontally){
      Text(icon,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=23.sp,lineHeight=25.sp)
      Text(label,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=12.sp,fontFamily=FontFamily.SansSerif)
      if(active)Box(Modifier.padding(top=3.dp).width(34.dp).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=.55f)))
@@ -515,7 +515,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  }
  if(selectedMetric!=null&&d!=null&&h!=null&&c!=null) MetricDetailDialog(selectedMetric!!,place.name.substringBefore(","),d,h,c,shownAir,metricDay,todayIdx,{metricDay=it},{selectedMetric=null})
  if(selectedDay!=null&&d!=null&&h!=null&&c!=null) DayDetailDialog(place.name.substringBefore(","),d,h,c,selectedDay!!,todayIdx,{selectedDay=it},{selectedDay=null})
- if(showRadar) androidx.compose.ui.window.Dialog(onDismissRequest={showRadar=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("Weather map",Modifier.weight(1f),color=Color.White,fontSize=21.sp);TextButton(onClick={showRadar=false}){Text("Done")}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=c?.optDouble("temperature_2m")?.roundToInt(),symbol=Data.symbol(code,day))} }
+ if(showRadar) androidx.compose.ui.window.Dialog(onDismissRequest={showRadar=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("Weather map",Modifier.weight(1f),color=Color.White,fontSize=21.sp);TextButton(onClick={showRadar=false}){Text("Done")}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=c?.optDouble("temperature_2m")?.roundToInt(),symbol=Data.symbol(code,day),seedJson=remember(place.lat,place.lon,dataKey){buildRadarSeed(this@MainActivity,place,cityList)})} }
  if(showRoute) RouteDialog{showRoute=false}
   if(showCameras) CamerasDialog(place){showCameras=false}
   if(showDriving) DrivingModeDialog(place,c?.optDouble("temperature_2m")?.roundToInt(),Data.condition(code),c?.optDouble("wind_speed_10m")?.roundToInt(),c?.optDouble("wind_gusts_10m")?.roundToInt(),speedUnit,imperial,wxAlerts,{showDriving=false;showCameras=true}){showDriving=false}
