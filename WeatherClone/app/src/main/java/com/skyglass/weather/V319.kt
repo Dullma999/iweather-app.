@@ -133,6 +133,48 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     val times = h.optJSONArray("time")
     fun tLabel(i: Int) = times?.optString(i)?.takeLast(5) ?: ""
 
+    // Confederation Bridge status — PEI locations only. Official Strait
+    // Crossing site (confederationbridge.com) server-renders live status,
+    // advisory and a wind table updated every 6 minutes; parse that.
+    // Never invent a status: if parsing fails, link to the official page.
+    if (place.lat in 45.95..47.15 && place.lon in -64.55..-61.85) {
+        var bridgeSummary by remember(place.lat, place.lon) {
+            mutableStateOf(prefs.getString("bridge_summary", "Tap for live bridge status") ?: "Tap for live bridge status")
+        }
+        AsyncLines("CONFEDERATION BRIDGE · PEI", place.lat to place.lon, bridgeSummary, defaultExpanded = true) {
+            val out = mutableListOf<String>()
+            try {
+                val html = Data.getText("https://www.confederationbridge.com/")
+                val text = html.replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ")
+                    .replace(Regex("\\s+"), " ")
+                val status = Regex("Confederation Bridge is currently ([^.]+)\\.").find(text)?.groupValues?.get(1)?.trim()
+                val traffic = Regex("(Traffic is running smoothly|Traffic[^.]{0,60}(?:slow|delay|stopped)[^.]*\\.)", RegexOption.IGNORE_CASE)
+                    .find(text)?.groupValues?.get(1)?.trim()
+                val advisory = Regex("Advisory to travellers (.+?) (?:Current Wind Speed|Notice:)").find(text)?.groupValues?.get(1)?.trim()
+                val wind = Regex("(\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2} [AP]M) (-?\\d+)°C (\\d+) km/h (\\d+) km/h ([A-Z]{1,3})").find(text)
+                if (status != null) {
+                    out.add("🌉 Bridge " + status.replaceFirstChar { it.uppercase() })
+                    bridgeSummary = "🌉 " + status.replaceFirstChar { it.uppercase() } +
+                        (wind?.let { " · wind ${it.groupValues[3]} km/h, gusts ${it.groupValues[4]}" } ?: "")
+                    prefs.edit().putString("bridge_summary", bridgeSummary).apply()
+                }
+                if (traffic != null) out.add(traffic)
+                if (!advisory.isNullOrBlank() && advisory.length < 220) out.add("Advisory: $advisory")
+                if (wind != null) {
+                    out.add("Wind at bridge: ${wind.groupValues[3]} km/h ${wind.groupValues[5]}, gusts ${wind.groupValues[4]} km/h, ${wind.groupValues[2]}°C")
+                    out.add("Updated ${wind.groupValues[1]} (official, every 6 min)")
+                    val gust = wind.groupValues[4].toIntOrNull() ?: 0
+                    if (gust >= 70) out.add("⚠ High gusts — high-sided vehicles may be restricted; check official status before crossing.")
+                }
+                if (out.isEmpty()) out.add("Status unavailable in app right now — tap official link below.")
+            } catch (e: Exception) {
+                out.add("Could not load official bridge status — check connection, or open the official page below.")
+            }
+            out.add("Official: confederationbridge.com · 1-888-432-5897")
+            out
+        }
+    }
+
     // Winter driving index + hourly driving score (real forecast values)
     fun driveScore(i: Int): Int {
         var s = 100.0

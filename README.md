@@ -1,6 +1,6 @@
 # GlassSky Weather
 
-v3.20.30: My Location Unknown/spinner fix — GPS cache lookup falls back to legacy keys and the nearest cached city within 25 km (GPS coords move and dedupe removed the saved GPS copy), the locations multi-location batch seeds the full GPS cache, and 429 backoff/timeouts never blank home when any cache exists.
+v3.20.31: Confederation Bridge live status card for PEI locations only (official confederationbridge.com status, advisory, bridge wind/gusts updated every 6 min). v3.20.30: My Location Unknown/spinner fix — GPS cache lookup falls back to legacy keys and the nearest cached city within 25 km (GPS coords move and dedupe removed the saved GPS copy), the locations multi-location batch seeds the full GPS cache, and 429 backoff/timeouts never blank home when any cache exists.
 
 Location cards are a little smaller; My Location is always pinned at the top and never saved/duplicated; saved cities are deduped by rounded coordinates and name with stable order (GPS auto-locate no longer adds duplicates).
 
