@@ -56,19 +56,20 @@ object Data {
   var best:JSONObject?=null; var bestDist=25.0
   for((k,v) in pr.all){
    if(v !is String||v.isBlank()) continue
-   val j=when{
+   when{
     k=="cache"->runCatching{JSONObject(v)}.getOrNull()?.also{
       val la=it.optDouble("latitude",Double.NaN); val lo=it.optDouble("longitude",Double.NaN)
       if(la.isNaN()||lo.isNaN()||distKm(p.lat,p.lon,la,lo)>bestDist) return@also
       best=it; bestDist=distKm(p.lat,p.lon,la,lo) }
     k.startsWith("cache_")->{
-      var rest=k.removePrefix("cache_")
-      when{
-       rest.endsWith("_$u")->rest=rest.removeSuffix("_$u")
-       rest.endsWith("_met")||rest.endsWith("_imp")->null
+      val rest0=k.removePrefix("cache_")
+      val coords:String?=when{
+       rest0.endsWith("_$u")->rest0.removeSuffix("_$u")
+       rest0.endsWith("_met")||rest0.endsWith("_imp")->null
        u!="met"->null
-       else->rest
-      }?.let{coords->
+       else->rest0
+      }
+      coords?.let{coords->
        val a=coords.split(",")
        val la=a.getOrNull(0)?.toDoubleOrNull(); val lo=a.getOrNull(1)?.toDoubleOrNull()
        if(la!=null&&lo!=null){
