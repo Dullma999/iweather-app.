@@ -98,7 +98,7 @@ object ObservedWx {
         val url = "$host$path/256/$z/$xTile/$yTile/2/1_1.png"
         val conn = URL(url).openConnection() as java.net.HttpURLConnection
         conn.connectTimeout = 10000; conn.readTimeout = 10000
-        conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.22")
+        conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.23")
         val bmp = try {
             conn.inputStream.use { BitmapFactory.decodeStream(it) }
         } finally { conn.disconnect() } ?: return false

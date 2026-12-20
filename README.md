@@ -2,9 +2,9 @@
 
 A free and open-source Android weather app. The background matches the actual weather, and tapping any card or forecast day opens its full details.
 
-## Latest release — v3.20.22
+## Latest release — v3.20.23
 
-Preview-matched redesign with classic left-side hero: pin + city,
+Transparent glass home cards/tiles/bottom bar (scene shows through subtly, text readable). Preview-matched redesign with classic left-side hero: pin + city,
 big temperature, condition, H/L and feels-like on the left, deep-teal gradient cards, hourly forecast with
 Now highlight and 12-hour times, 10-day rows with chance/low/gradient bar/
 high, four-across metric cards, and a Home/Map/Alerts/Settings bottom bar.
