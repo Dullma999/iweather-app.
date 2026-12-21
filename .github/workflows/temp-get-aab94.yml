@@ -1,0 +1,25 @@
+name: temp-get-aab94
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyGlass-AAB
+          run-id: 50724425912
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifact
+      - name: Publish AAB as draft release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          find artifact -type f -print
+          AAB=$(find artifact -name '*.aab' | head -n 1)
+          test -n "$AAB"
+          cp "$AAB" GlassSky-3.20.35-94.aab
+          gh release create temp-aab94 GlassSky-3.20.35-94.aab --repo "$GITHUB_REPOSITORY" --draft --title temp-aab94 --notes temp
