@@ -227,7 +227,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  // so a >30-min cache (or an expired 429 backoff) actually refreshes
  // instead of sitting at e.g. "Updated 12:04 PM" all afternoon.
  LaunchedEffect(Unit){while(true){delay(60_000);autoTick++}}
- // BATCH architecture (v3.20.32): ONE multi-location Open-Meteo request
+ // BATCH architecture (v3.20.33): ONE multi-location Open-Meteo request
  // for every stale/missing saved city on launch; swipe = instant cache,
  // zero network. Refresh at most every 30 min (manual pull throttled
  // 60 s); HTTP 429 = silent 15-min backoff, cache stays on screen.
@@ -383,6 +383,25 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  }
  if(error.isNotEmpty()) Text(error,color=LocalWx.current.warn);
  for(a in wxAlerts.take(3)){ Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF7A1F1F).copy(alpha=.75f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text("⚠︎ "+a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text(a.area+" · "+a.source,color=Color.White.copy(alpha=.85f),fontSize=13.sp)}} }
+ // Snow squall/whiteout + empty-trailer gust warnings from real hourly
+ // forecast (next 12 h): heavy snow rate, snow + low visibility + gusts,
+ // and strong gusts that push a high/empty trailer.
+ if(h!=null){val wTimes=h.optJSONArray("time");val wStart=(0 until (wTimes?.length()?:0)).firstOrNull{wTimes!!.optString(it).take(13)>=cityNow.toString().take(13)}?:0
+  var squallAt=-1;var whiteout=false;var maxGustKmh=0.0;var gustAt=-1
+  for(i in wStart until minOf(wStart+12,wTimes?.length()?:0)){
+   val snow=h.optJSONArray("snowfall")?.optDouble(i,0.0)?:0.0
+   val vis=(h.optJSONArray("visibility")?.optDouble(i,Double.NaN)?:Double.NaN)/1000.0
+   val wcode=h.optJSONArray("weather_code")?.optInt(i,-1)?:-1
+   val gustRaw=h.optJSONArray("wind_gusts_10m")?.optDouble(i,0.0)?:0.0
+   val gustKmh=if(imperial)gustRaw/0.621371 else gustRaw
+   if(gustKmh>maxGustKmh){maxGustKmh=gustKmh;gustAt=i}
+   val snowing=snow>=0.3||wcode in 71..77||wcode==85||wcode==86
+   if(squallAt<0&&(snow>=1.0||(snowing&&!vis.isNaN()&&vis<1.0&&gustKmh>=40))){squallAt=i;whiteout=!vis.isNaN()&&vis<0.4}
+  }
+  fun wTime(i:Int)=wTimes?.optString(i)?.takeLast(5)?:""
+  if(squallAt>=0) Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF7A4A1F).copy(alpha=.82f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text(if(whiteout)"⚠︎ Whiteout / snow squall warning" else "⚠︎ Snow squall warning",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text("Heavy snow and near-zero visibility possible around "+wTime(squallAt)+" near "+place.name.substringBefore(",")+". Slow down, increase following distance, consider waiting it out.",color=Color.White.copy(alpha=.9f),fontSize=13.sp)}}
+  if(maxGustKmh>=60) Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF7A4A1F).copy(alpha=.82f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text("⚠︎ Wind gust warning — empty trailer",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text("Gusts to "+Units.speedKmh(maxGustKmh,imperial)+" around "+wTime(gustAt)+" near "+place.name.substringBefore(",")+". Strong push on an empty/high trailer — slow down, both hands on the wheel"+(if(maxGustKmh>=80)", consider parking until gusts drop." else "."),color=Color.White.copy(alpha=.9f),fontSize=13.sp)}}
+ }
  if(rainSoon!=null) Text("Rain starting in ~$rainSoon min",color=LocalWx.current.accent,fontSize=16.sp,fontWeight=FontWeight.Medium); if(shownData==null&&error.isEmpty()) CircularProgressIndicator(Modifier.padding(24.dp)); if(gpsMessage.isNotEmpty()) Text(gpsMessage)
  // Cards start below the dedicated scene band (365dp phone, 470dp+
  // tablet) so lake/greenery are fully visible under the header.
@@ -519,7 +538,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  if(showRoute) RouteDialog{showRoute=false}
   if(showCameras) CamerasDialog(place){showCameras=false}
   if(showDriving) DrivingModeDialog(place,c?.optDouble("temperature_2m")?.roundToInt(),Data.condition(code),c?.optDouble("wind_speed_10m")?.roundToInt(),c?.optDouble("wind_gusts_10m")?.roundToInt(),speedUnit,imperial,wxAlerts,{showDriving=false;showCameras=true}){showDriving=false}
-  if(showSettings) SettingsDialog(imperial,alertsOn,{imperial=!imperial;Data.prefs(this@MainActivity).edit().putBoolean("imperial",imperial).apply()},{alertsOn=!alertsOn;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",alertsOn).putBoolean("alerts_prompted",true).apply();if(alertsOn){requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}},{showSettings=false;showRoute=true},{showSettings=false;showDriving=true},{showSettings=false;showCameras=true},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareForecastText(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx),if(wxAlerts.isNotEmpty())" ⚠ "+wxAlerts.first().title else "")}}){showSettings=false}
+  if(showSettings) SettingsDialog(imperial,alertsOn,{imperial=!imperial;Data.prefs(this@MainActivity).edit().putBoolean("imperial",imperial).apply()},{alertsOn=!alertsOn;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",alertsOn).putBoolean("alerts_prompted",true).apply();if(alertsOn){requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}},{showSettings=false;showRoute=true},{showSettings=false;showDriving=true},{showSettings=false;showCameras=true},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareForecastText(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx),if(wxAlerts.isNotEmpty())" ⚠ "+wxAlerts.first().title else "")}},saved,{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply();refresh++}){showSettings=false}
  if(showAlertPrompt) AlertDialog(onDismissRequest={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()},title={Text("Weather alert notifications?")},text={Text("Get severe weather (Environment Canada / NWS) and rain-starting notifications in the background, checked about every 30 minutes — even when the app is closed. You can change this anytime in Settings.")},confirmButton={TextButton(onClick={showAlertPrompt=false;alertsOn=true;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",true).putBoolean("alerts_prompted",true).apply();requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}){Text("Turn on alerts")}},dismissButton={TextButton(onClick={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()}){Text("Not now")}})
  if(search) LocationsScreen(saved,place,imperial,{search=false},{p,saveIt->choose(p,saveIt)},{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply()},{search=false;requestGps()},startSearch=searchDirect,gpsPlace=gpsPlace)
  }

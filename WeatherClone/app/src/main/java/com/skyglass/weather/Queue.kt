@@ -49,6 +49,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import java.net.URL
 import kotlin.math.*
 
@@ -61,6 +63,8 @@ fun SettingsDialog(
     onUnits: () -> Unit, onAlerts: () -> Unit,
     onRoute: () -> Unit, onDriving: () -> Unit, onCameras: () -> Unit,
     onShareCard: () -> Unit, onShareText: () -> Unit,
+    savedCities: List<String> = emptyList(),
+    onImportCities: (List<String>) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
@@ -142,13 +146,97 @@ fun SettingsDialog(
                 }
                 Text("Widgets: conditions, hourly, 10-day, radar, favourite camera, driving and compact. Long-press a widget to resize; each widget can pick its own city when added.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
             }
+
+            Glass("BACKUP SAVED CITIES") {
+                var backupMsg by remember { mutableStateOf("") }
+                var importText by remember { mutableStateOf("") }
+                fun exportJson(): String {
+                    val arr = JSONArray()
+                    for (e in Data.dedupeSaved(savedCities)) {
+                        val a = e.split("|"); if (a.size != 3) continue
+                        arr.put(JSONObject().put("name", a[0])
+                            .put("lat", a[1].toDoubleOrNull() ?: continue)
+                            .put("lon", a[2].toDoubleOrNull() ?: continue))
+                    }
+                    return JSONObject().put("app", "GlassSky Weather").put("version", 1)
+                        .put("cities", arr).toString(2)
+                }
+                fun doImport(raw: String) {
+                    val entries = mutableListOf<String>()
+                    val t = raw.trim()
+                    runCatching {
+                        val arr = when {
+                            t.startsWith("{") -> JSONObject(t).optJSONArray("cities") ?: JSONArray()
+                            t.startsWith("[") -> JSONArray(t)
+                            else -> JSONArray()
+                        }
+                        for (i in 0 until arr.length()) {
+                            val o = arr.optJSONObject(i) ?: continue
+                            val name = o.optString("name").replace("|", " ").trim()
+                            val lat = o.optDouble("lat", Double.NaN); val lon = o.optDouble("lon", Double.NaN)
+                            if (name.isNotBlank() && !lat.isNaN() && !lon.isNaN() &&
+                                lat in -90.0..90.0 && lon in -180.0..180.0)
+                                entries += "$name|$lat|$lon"
+                        }
+                    }
+                    if (entries.isEmpty()) { // plain "name|lat|lon" lines fallback
+                        for (line in t.lines()) {
+                            val a = line.trim().split("|")
+                            if (a.size == 3 && a[1].toDoubleOrNull() != null && a[2].toDoubleOrNull() != null)
+                                entries += line.trim()
+                        }
+                    }
+                    if (entries.isEmpty()) { backupMsg = "No cities found in that file/text."; return }
+                    val before = Data.dedupeSaved(savedCities).size
+                    val merged = Data.dedupeSaved(savedCities + entries)
+                    onImportCities(merged)
+                    backupMsg = "Imported ${merged.size - before} new " +
+                        (if (merged.size - before == 1) "city" else "cities") +
+                        " (${merged.size} saved total, duplicates skipped)."
+                }
+                val saveLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                    if (uri != null) backupMsg = runCatching {
+                        ctx.contentResolver.openOutputStream(uri)?.use {
+                            it.write(exportJson().toByteArray(Charsets.UTF_8)) }
+                        "Backup file saved (${Data.dedupeSaved(savedCities).size} cities)."
+                    }.getOrElse { "Could not save backup file." }
+                }
+                val openLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) runCatching {
+                        val raw = ctx.contentResolver.openInputStream(uri)
+                            ?.bufferedReader()?.use { it.readText() } ?: ""
+                        doImport(raw)
+                    }.onFailure { backupMsg = "Could not read that file." }
+                }
+                Text("${Data.dedupeSaved(savedCities).size} saved cities. Export before uninstalling or switching phones, then import to restore them.",
+                    fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                TextButton(onClick = { saveLauncher.launch("glasssky-cities.json") }) {
+                    Text("⬇ Export saved cities (JSON file)", fontSize = 17.sp) }
+                TextButton(onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"; putExtra(Intent.EXTRA_TEXT, exportJson())
+                        putExtra(Intent.EXTRA_SUBJECT, "GlassSky saved cities backup") }
+                    runCatching { ctx.startActivity(Intent.createChooser(send, "Share saved cities backup")) }
+                }) { Text("Share backup as text", fontSize = 17.sp) }
+                TextButton(onClick = { openLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
+                    Text("⬆ Import saved cities (file)", fontSize = 17.sp) }
+                OutlinedTextField(value = importText, onValueChange = { importText = it },
+                    label = { Text("Or paste backup text here") }, minLines = 2, maxLines = 4,
+                    modifier = Modifier.fillMaxWidth())
+                TextButton(onClick = { doImport(importText) }) {
+                    Text("Import pasted text", fontSize = 17.sp) }
+                if (backupMsg.isNotEmpty())
+                    Text(backupMsg, fontSize = 14.sp, color = Color(0xFFFFD5A0))
+            }
             Glass("SHARE") {
                 TextButton(onClick = onShareCard) { Text("Share weather card image", fontSize = 17.sp) }
                 TextButton(onClick = onShareText) { Text("Share forecast as text", fontSize = 17.sp) }
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                Text("Version 3.20.32", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.20.33", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -880,7 +968,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.32 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.20.33 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -931,7 +1019,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.32")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.33")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }

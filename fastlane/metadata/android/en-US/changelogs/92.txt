@@ -1,0 +1,1 @@
+GlassSky 3.20.33: export/import saved cities backup in Settings, real widget previews, snow squall and empty-trailer gust warnings.
