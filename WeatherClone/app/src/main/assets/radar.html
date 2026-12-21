@@ -204,7 +204,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       fcLayer.on('load',drop); setTimeout(drop,1500); }
     range.max=12; range.step=1; range.value=frameIndex;
     stamp.textContent=fmtTime(t)+' \u00b7 +'+Math.round(frameIndex)+'h forecast';
-    status.textContent='Forecast precipitation \u00b7 EC HRDPS v3.20.43';
+    status.textContent='Forecast precipitation \u00b7 EC HRDPS v'+((navigator.userAgent.match(/GlassSkyWeather\/([0-9.]+)/)||[])[1]||'');
   }
   var grid=null, gridMarkers=null, gridLabels=null; // {points:[{lat,lon}], times:[epoch], vars:{precip:[[..]],temp,snow,wind,gust,aqi}}
   var range=document.getElementById('time'), stamp=document.getElementById('stamp'), playBtn=document.getElementById('play');
@@ -348,7 +348,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     drawHeat();
     range.max=12; range.step=0.1; range.value=frameIndex;
     stamp.textContent=fmtTime(stampEpoch);
-    status.textContent=(layer==='precip'&&!heatVals.length)?'Forecast \u00b7 no precipitation in view \u00b7 Open-Meteo v3.20.43':'Forecast \u00b7 '+(grid.source||'Open-Meteo')+' v3.20.43';
+    status.textContent=(layer==='precip'&&!heatVals.length)?'Forecast \u00b7 no precipitation in view \u00b7 Open-Meteo v'+((navigator.userAgent.match(/GlassSkyWeather\/([0-9.]+)/)||[])[1]||''):'Forecast \u00b7 '+(grid.source||'Open-Meteo')+' v'+((navigator.userAgent.match(/GlassSkyWeather\/([0-9.]+)/)||[])[1]||'');
   }
   function render(i){
     if(layer==='clouds') return;

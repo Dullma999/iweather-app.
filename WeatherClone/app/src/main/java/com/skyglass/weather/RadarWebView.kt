@@ -49,7 +49,7 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                 settings.loadWithOverviewMode=false
                 settings.textZoom=100
                 settings.allowFileAccess=true
-                settings.userAgentString="GlassSkyWeather/3.20.36 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString="GlassSkyWeather/" + BuildConfig.VERSION_NAME + " (+https://github.com/Dullma999/iweather-app.)"
                 webViewClient=object : WebViewClient() {
                     override fun onPageFinished(view:WebView, url:String) {
                         view.evaluateJavascript("window.__skyglassResize&&window.__skyglassResize()",null)

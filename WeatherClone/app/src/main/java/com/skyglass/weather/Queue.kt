@@ -236,7 +236,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                Text("Version 3.20.36", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version " + BuildConfig.VERSION_NAME, fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -880,7 +880,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.36 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/" + BuildConfig.VERSION_NAME + " (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -980,7 +980,7 @@ private fun CamMedia(cam: Cam, refresh: Int, liveSeconds: Int, heightDp: Int) {
                         "ts=" + (System.currentTimeMillis() / 1000)
                     val conn = URL(u).openConnection()
                     conn.connectTimeout = 12000; conn.readTimeout = 12000
-                    conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.36")
+                    conn.setRequestProperty("User-Agent", "GlassSkyWeather/" + BuildConfig.VERSION_NAME)
                     conn.getInputStream().use { BitmapFactory.decodeStream(it) }
                 }.getOrNull()
             }
