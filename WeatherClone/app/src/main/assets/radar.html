@@ -139,9 +139,9 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
   // America we keep the RainViewer fallback.
   var inNA=(lat>=16&&lat<=68&&lon>=-172&&lon<=-49);
   var ecTimes=[]; // epoch seconds, oldest..latest observed
-  (function(){ var step=360, latest=Math.floor((Date.now()/1000-18*60)/step)*step;
+  (function(){ var step=360, latest=Math.floor((Date.now()/1000-12*60)/step)*step;
     for(var k=19;k>=0;k--) ecTimes.push(latest-k*step); })();
-  var ecPairs=[], ecActive=-1, ecFadeTimer=null, timelineIdx=19;
+  var ecPairs=[], ecActive=-1, ecFadeTimer=null, timelineIdx=19, ecPreloaded=false, ecErrors=0;
   function ecIso(epoch){ return new Date(epoch*1000).toISOString().slice(0,19)+'Z'; }
   function ecPair(){
     var pair=[];
@@ -168,7 +168,8 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     var next=ecActive===0?1:0;
     if(!ecPairs[next]) ecPairs[next]=ecPair();
     var incoming=ecPairs[next], outgoing=ecActive>=0?ecPairs[ecActive]:null;
-    incoming.forEach(function(l){ l.setParams({time:ecIso(ecTimes[frameIndex])}); });
+    incoming.forEach(function(l){ l.setParams({time:ecIso(ecTimes[frameIndex])});
+      l.once('tileerror',function(){ if(ecErrors<3&&frameIndex>0){ecErrors++; setTimeout(function(){showEc(frameIndex-1);},400);} }); });
     var faded=false;
     function fade(){ if(faded) return; faded=true;
       incoming.forEach(function(l){ l.setOpacity(0.92); });
@@ -254,7 +255,8 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     frameIndex=Math.max(0,Math.min(12,pos));
     ensureGridMarkers();
     var varName={precip:'precip',temp:'temp',aqi:'aqi',wind:'wind',snow:'snow'}[layer];
-    if(!grid.vars[varName]||!grid.vars[varName].length){
+    if(varName==='aqi'&&grid.aqiFailed){ status.textContent='Air quality unavailable \u00b7 tap 1h for radar'; return; }
+    if(!grid.vars[varName]||!grid.vars[varName].length||grid.vars[varName].every(function(x){return !x||x.every(function(v){return v===null||v===undefined;});})){
       // e.g. Air Quality is not in the loaded-forecast seed: fetch the
       // grid once, only because the user asked for this layer.
       var keep=grid; grid=null; loadGrid(); if(gridLoading){grid=keep;}
@@ -285,7 +287,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     }
     // Seed points are saved cities (far apart): cap the blob radius or one
     // city paints a giant grey disc over the whole map.
-    var blobR=Math.max(38,Math.min(110,spacing*0.95));
+    var blobR=Math.max(26,Math.min(170,spacing*0.82));
     var rawVals=[];
     grid.points.forEach(function(p,pi){
       var series=grid.vars[varName]&&grid.vars[varName][pi];
@@ -322,7 +324,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     drawHeat();
     range.max=12; range.step=0.1; range.value=frameIndex;
     stamp.textContent=fmtTime(stampEpoch);
-    status.textContent='Forecast \u00b7 '+(grid.source||'Open-Meteo');
+    status.textContent=(layer==='precip'&&!heatVals.length)?'Forecast \u00b7 no precipitation in view \u00b7 Open-Meteo v3.20.40':'Forecast \u00b7 '+(grid.source||'Open-Meteo')+' v3.20.40';
   }
   function render(i){
     if(layer==='clouds') return;
@@ -381,7 +383,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     document.getElementById('barttl').textContent=mode==='1h'?'Radar':'Forecast';
     if((layer==='precip'||layer==='snow')&&mode==='1h'&&inNA){ render(ecTimes.length-1); return; }
     if(layer==='precip'&&mode==='1h') status.textContent='Observed radar + nowcast \u00b7 RainViewer';
-    if(mode==='12h'&&!grid&&!gridLoading) loadGrid();
+    if(mode==='12h'&&!gridLoading&&(!grid||!gridCoversView())){ grid=null; loadGrid(); }
     render(0);
   }
   document.getElementById('m1').addEventListener('click',function(){setMode('1h');});
@@ -403,9 +405,15 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
   // via __skyglassSeed, or (b) a cached grid from an earlier fetch.
   // A network grid fetch happens only if the user picks 12h / a grid
   // layer and neither exists (that eager fetch caused HTTP 429).
-  var gridKey='grid_'+lat.toFixed(1)+'_'+lon.toFixed(1);
+  var gridKey='grid2_'+lat.toFixed(1)+'_'+lon.toFixed(1);
+  try{ for(var ki=localStorage.length-1;ki>=0;ki--){ var kk=localStorage.key(ki); if(kk&&kk.indexOf('grid_')===0) localStorage.removeItem(kk); } }catch(e){}
+  function gridCoversView(){
+    if(!grid||!grid.bounds) return false;
+    var b=map.getBounds(), g=grid.bounds;
+    return g.s<=b.getSouth()+0.02&&g.n>=b.getNorth()-0.02&&g.w<=b.getWest()+0.02&&g.e>=b.getEast()-0.02;
+  }
   function gridUsable(g){
-    return g&&g.regular&&g.points&&g.points.length>=9&&g.points.every(function(p){return p&&isFinite(p.lat)&&isFinite(p.lon);})&&g.times&&
+    return g&&g.regular&&g.bounds&&g.points&&g.points.length>=49&&g.points.every(function(p){return p&&isFinite(p.lat)&&isFinite(p.lon);})&&g.times&&
       g.times[g.times.length-1]>Date.now()/1000+3600;
   }
   function adoptGrid(g,source){
@@ -423,10 +431,17 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     if(cachedGrid) adoptGrid(cachedGrid,'cached forecast');
   }catch(e){}
   function loadGrid(){
-    if(gridLoading||grid) return; gridLoading=true; gridTries++;
-    var pts=[],lats=[],lons=[];
-    for(var i=-3;i<=3;i++) for(var j=-3;j<=3;j++){
-      var la=+(lat+i*0.11).toFixed(3), lo=+(lon+j*0.15).toFixed(3);
+    if(gridLoading) return; gridLoading=true; gridTries++;
+    // Grid MUST cover the visible map. The old fixed +-0.33/0.45 deg
+    // grid around the city painted one blob when zoomed out.
+    var b=map.getBounds().pad(0.18);
+    var gBounds={s:Math.max(-85,b.getSouth()),n:Math.min(85,b.getNorth()),w:b.getWest(),e:b.getEast()};
+    if(gBounds.n-gBounds.s<0.5){ var mc=(gBounds.n+gBounds.s)/2; gBounds.s=mc-0.25; gBounds.n=mc+0.25; }
+    if(gBounds.e-gBounds.w<0.7){ var mw=(gBounds.e+gBounds.w)/2; gBounds.w=mw-0.35; gBounds.e=mw+0.35; }
+    var pts=[],lats=[],lons=[],N=9;
+    for(var i=0;i<N;i++) for(var j=0;j<N;j++){
+      var la=+(gBounds.s+(gBounds.n-gBounds.s)*i/(N-1)).toFixed(3);
+      var lo=+(gBounds.w+(gBounds.e-gBounds.w)*j/(N-1)).toFixed(3);
       pts.push({lat:la,lon:lo}); lats.push(la); lons.push(lo);
     }
     var base='latitude='+lats.join(',')+'&longitude='+lons.join(',');
@@ -434,7 +449,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     var aUrl='https://air-quality-api.open-meteo.com/v1/air-quality?'+base+'&hourly=us_aqi&forecast_days=3&timeformat=unixtime&timezone=auto';
     function getJson(url){
       var ctl=('AbortController' in window)?new AbortController():null;
-      var to=ctl?setTimeout(function(){ctl.abort();},12000):null;
+      var to=ctl?setTimeout(function(){ctl.abort();},9000):null;
       return fetch(url,ctl?{signal:ctl.signal}:{}).then(function(r){
         if(to)clearTimeout(to);
         if(!r.ok) throw new Error('HTTP '+r.status);
@@ -451,7 +466,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       if(!fc[0]||!fc[0].hourly) throw new Error('forecast unavailable');
       var times=fc[0].hourly.time, now=Date.now()/1000, start=0;
       for(var k=0;k<times.length;k++){ if(times[k]<=now) start=k; }
-      grid={points:pts,times:times,startIdx:start,regular:true,source:'Open-Meteo',vars:{
+      grid={points:pts,times:times,startIdx:start,regular:true,bounds:gBounds,aqiFailed:!aq.length||aq.every(function(x){return !x||!x.hourly;}),source:'Open-Meteo',vars:{
         temp:fc.map(function(x){return x.hourly.temperature_2m;}),
         precip:fc.map(function(x){return x.hourly.precipitation;}),
         snow:fc.map(function(x){return x.hourly.snowfall;}),
@@ -484,9 +499,25 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     document.getElementById('srcbtn').style.display='none';
     mode='1h';
   }
+  var moveTimer=null;
+  map.on('moveend zoomend',function(){
+    if(preview) return;
+    clearTimeout(moveTimer);
+    moveTimer=setTimeout(function(){
+      var gridView=mode==='12h'||layer==='temp'||layer==='aqi'||layer==='wind';
+      if(gridView&&!gridLoading&&(!grid||!gridCoversView())){ grid=null; status.textContent='Forecast loading\u2026'; loadGrid(); }
+    },650);
+  });
   setBase(0);
   setTicks();
   setLayer('precip');
+  // First-open empty radar: WebView size settles after first paint and
+  // WMS tiles for the wrong viewport stay blank. Re-render Latest once
+  // size is real, and preload the previous frame pair behind it.
+  [350,1300].forEach(function(ms){ setTimeout(function(){
+    window.__skyglassResize();
+    if(!preview&&(layer==='precip'||layer==='snow')&&mode==='1h'&&inNA&&!playing) showEc(ecTimes.length-1);
+  },ms); });
   fetch('https://api.rainviewer.com/public/weather-maps.json')
     .then(function(r){ if(!r.ok) throw new Error('Radar service HTTP '+r.status); return r.json(); })
     .then(function(json){

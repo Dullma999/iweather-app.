@@ -21,7 +21,19 @@ import kotlinx.coroutines.*
 
 @Composable fun FourteenDaysDialog(city:String,d:JSONObject,airIn:JSONObject?,todayIdx:Int,imperial:Boolean,lat:Double=0.0,lon:Double=0.0,onDay:(Int)->Unit,onClose:()->Unit){
  var air by remember{mutableStateOf(airIn)}
- LaunchedEffect(city){ if(air?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.isNaN()!=false && lat!=0.0){ val a=try{withContext(Dispatchers.IO){Data.airQuality(Place(city,lat,lon))}}catch(e:Exception){null}; if(a!=null) air=a } }
+ var aqiFailed by remember{mutableStateOf(false)}
+ var aqiRetry by remember{mutableStateOf(0)}
+ LaunchedEffect(city,aqiRetry){
+  val have=air?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.takeIf{!it.isNaN()}
+  if(have==null){
+   aqiFailed=false
+   // Timeout + light retry: never spin on Loading forever.
+   var a=try{withTimeoutOrNull(9000){withContext(Dispatchers.IO){Data.airQualityLight(Place(city,lat,lon))}}}catch(e:Exception){null}
+   if(a?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.isNaN()!=false)
+     a=try{withTimeoutOrNull(9000){withContext(Dispatchers.IO){Data.airQuality(Place(city,lat,lon))}}}catch(e:Exception){null}
+   if(a!=null&&a.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.isNaN()==false) air=a else aqiFailed=true
+  }
+ }
  Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
   val idx=(todayIdx until minOf(todayIdx+14,d.optJSONArray("time")?.length()?:todayIdx)).toList()
   val highs=idx.map{d.num("temperature_2m_max",it)}; val lows=idx.map{d.num("temperature_2m_min",it)}
@@ -77,7 +89,8 @@ import kotlinx.coroutines.*
       Canvas(Modifier.fillMaxSize()){drawCircle(Color.White,6.dp.toPx(),Offset((size.width*f).coerceIn(6.dp.toPx(),size.width-6.dp.toPx()),size.height/2))}
      }
      if(pm25!=null||pm10!=null) Text(listOfNotNull(pm25?.let{"PM2.5 ${it.roundToInt()}"},pm10?.let{"PM10 ${it.roundToInt()}"}).joinToString(" · ")+" µg/m³",color=Color.White.copy(alpha=.8f),fontSize=14.sp,fontFamily=FontFamily.SansSerif,modifier=Modifier.padding(top=8.dp))
-    } else Text("Loading air quality…",color=Color.White.copy(alpha=.8f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)
+    } else if(aqiFailed) Text("Air quality unavailable · tap to retry",color=Color.White.copy(alpha=.85f),fontSize=16.sp,fontFamily=FontFamily.SansSerif,modifier=Modifier.clickable{aqiRetry++}.padding(vertical=6.dp))
+    else Text("Loading air quality…",color=Color.White.copy(alpha=.8f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)
    }
    Spacer(Modifier.height(14.dp))
    // 14-day list

@@ -121,6 +121,7 @@ object Data {
   if(isGpsName(p.name)) e.putString("cache",j.toString())
   e.apply()
  }
+ fun airQualityLight(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi&forecast_days=2&timezone=auto")
  fun airQuality(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi,uv_index,grass_pollen,birch_pollen,ragweed_pollen&past_days=1&forecast_days=14&timezone=auto")
  fun search(q:String):List<Place> {
   val query=q.trim(); if(query.length<2) return emptyList()
