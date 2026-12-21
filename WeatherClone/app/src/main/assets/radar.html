@@ -108,8 +108,8 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     var bubble=document.createElement('div');bubble.className='bubble';bubble.textContent=temp+'° '+symbol;
     L.marker([lat,lon],{interactive:false,pane:'location',icon:L.divIcon({className:'',html:bubble,iconSize:[92,34],iconAnchor:[46,58]})}).addTo(map);
   }
-  var layer='precip',mode='1h',generation=0,frames=[],index=0,shown=-1,playing=false,active=null,pending=null,playTimer=null,sliderTimer=null,moveTimer=null;
-  var capsCache={},frameCache=new Map(),view=null,viewVersion=0,activeEntry=null,pendingEntry=null,cacheClock=0,legendOpen=false,moving=false,failedFrames=0;
+  var layer='precip',mode='1h',generation=0,frames=[],index=0,shown=-1,playing=false,active=null,pending=null,playTimer=null,sliderTimer=null,moveTimer=null,prefetchTimer=null;
+  var capsCache={},frameCache=new Map(),view=null,viewVersion=0,activeEntry=null,pendingEntry=null,cacheClock=0,legendOpen=false,moving=false,failedFrames=0,deferredForecast=null;
   function query(q){return WMS+'?'+new URLSearchParams(q).toString();}
   function fmt(t){var d=new Date(t);return d.toLocaleDateString([],{month:'short',day:'numeric'})+' · '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});}
   function setStatus(s){status.textContent=s;}
@@ -130,6 +130,16 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   function caps(id){
     var prev=capsCache[id];
     if(prev&&Date.now()-prev.at<4*MIN)return prev.promise;
+    // Reuse verified provider metadata across the dashboard and fullscreen WebViews.
+    // Never use a prediction or invent a timestamp.
+    var storageKey='geomet-caps-v1:'+id;
+    try{
+      var saved=JSON.parse(localStorage.getItem(storageKey)||'null');
+      if(saved&&Date.now()-saved.at>=0&&Date.now()-saved.at<4*MIN&&
+         Array.isArray(saved.data.times)&&saved.data.times.length&&saved.data.times.every(Number.isFinite)&&Array.isArray(saved.data.styles)){
+        var cached=Promise.resolve(saved.data);capsCache[id]={at:saved.at,promise:cached};return cached;
+      }
+    }catch(e){}
     var ctl=new AbortController(),timeout=setTimeout(function(){ctl.abort();},12000);
     var promise=fetch(query({service:'WMS',version:'1.3.0',request:'GetCapabilities',layer:id}),{signal:ctl.signal,cache:'no-store'})
       .then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.text();})
@@ -141,7 +151,9 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
         var times=dim?parseTimes(dim.textContent):[];
         if(!times.length)throw Error('No available frames');
         var styleNames=children(el,'Style').map(function(s){return children(s,'Name')[0].textContent;});
-        return {times:times,styles:styleNames};
+        var data={times:times,styles:styleNames};
+        try{localStorage.setItem(storageKey,JSON.stringify({at:Date.now(),data:data}));}catch(e){}
+        return data;
       }).finally(function(){clearTimeout(timeout);});
     capsCache[id]={at:Date.now(),promise:promise};
     promise.catch(function(){if(capsCache[id]&&capsCache[id].promise===promise)delete capsCache[id];});
@@ -184,8 +196,13 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       return valid.map(function(t){return {time:t,specs:checked,kind:kind,source:source,opacity:opacity};});
     });
   }
-  function stopPlay(){playing=false;clearTimeout(playTimer);playTimer=null;playBtn.textContent='▶';}
-  function removeImage(group){if(group)group.forEach(function(img){img.off();if(map.hasLayer(img))map.removeLayer(img);});}
+  function stopPlay(){playing=false;clearTimeout(playTimer);clearTimeout(prefetchTimer);playTimer=null;playBtn.textContent='▶';}
+  function removeImage(group){if(group)group.forEach(function(img){
+    img.off();if(map.hasLayer(img))map.removeLayer(img);
+    // Detaching a Leaflet overlay alone may leave its download occupying a connection.
+    var el=img.getElement&&img.getElement();
+    if(el&&!el.complete)el.removeAttribute('src');
+  });}
   function discard(entry){
     if(!entry)return;
     clearTimeout(entry.timer);entry.state='cancelled';removeImage(entry.group);
@@ -193,8 +210,20 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   }
   function clearPending(){pending=null;pendingEntry=null;}
   function clearImages(){
-    clearPending();frameCache.forEach(discard);frameCache.clear();discard(activeEntry);
+    clearTimeout(prefetchTimer);clearPending();frameCache.forEach(discard);frameCache.clear();discard(activeEntry);
     activeEntry=null;active=null;shown=-1;view=null;viewVersion++;
+    legend.replaceChildren();legend.style.display='none';
+  }
+  function switchImages(){
+    // Keep already downloaded, correctly-labelled frames for instant tab/mode returns.
+    // Unfinished old requests can never reveal a previous layer.
+    clearTimeout(prefetchTimer);clearPending();
+    frameCache.forEach(function(entry){
+      if(entry.state==='ready')entry.group.forEach(function(img){img.setOpacity(0);});
+      else discard(entry);
+    });
+    if(activeEntry&&frameCache.get(activeEntry.key)!==activeEntry)discard(activeEntry);
+    activeEntry=null;active=null;shown=-1;
     legend.replaceChildren();legend.style.display='none';
   }
   function showLegend(f){
@@ -205,16 +234,20 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     var toggle=document.createElement('button'),body=document.createElement('div');
     body.className='legendBody';body.hidden=!legendOpen;
     toggle.id='legendToggle';toggle.type='button';
-    function label(){toggle.textContent=(f.specs.length>1?'Rain / snow legend':'Legend · '+f.specs[0].title)+(legendOpen?' ▲':' ▼');toggle.setAttribute('aria-expanded',String(legendOpen));body.hidden=!legendOpen;}
-    toggle.onclick=function(){legendOpen=!legendOpen;label();};label();
-    legend.appendChild(toggle);legend.appendChild(body);
-    f.specs.forEach(function(s){
+    var built=false;
+    function label(){toggle.textContent=(f.specs.length>1?'Rain / snow legend':'Legend · '+f.specs[0].title)+(legendOpen?' ▲':' ▼');toggle.setAttribute('aria-expanded',String(legendOpen));body.hidden=!legendOpen;if(legendOpen)loadLegend();}
+    function loadLegend(){
+      if(built)return;built=true;
+      f.specs.forEach(function(s){
       var item=document.createElement('div');item.className='legendItem';
       var title=document.createElement('div');title.className='ttl';title.textContent=s.title;item.appendChild(title);
       var im=document.createElement('img');im.alt='Official provider color scale';
       im.src=query({service:'WMS',version:'1.3.0',request:'GetLegendGraphic',format:'image/png',sld_version:'1.1.0',layer:s.id,style:s.style});
       im.onerror=function(){im.alt='Color scale unavailable';};item.appendChild(im);body.appendChild(item);
-    });
+      });
+    }
+    toggle.onclick=function(){legendOpen=!legendOpen;label();};
+    legend.appendChild(toggle);legend.appendChild(body);label();
     legend.style.display='block';
   }
   function schedule(){
@@ -232,7 +265,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     var sw=map.options.crs.project(L.latLng(v.s,v.w)),ne=map.options.crs.project(L.latLng(v.n,v.e));
     var a=map.latLngToContainerPoint([v.n,v.w]),z=map.latLngToContainerPoint([v.s,v.e]);
     var w=Math.max(1,Math.abs(z.x-a.x)),h=Math.max(1,Math.abs(z.y-a.y));
-    var scale=Math.min(1,(preview?520:1000)/Math.max(w,h));
+    var scale=Math.min(1,(preview?320:540)/Math.max(w,h));
     v.width=Math.max(64,Math.round(w*scale));v.height=Math.max(64,Math.round(h*scale));
     v.bbox=[sw.x,sw.y,ne.x,ne.y].join(',');v.bounds=[[v.s,v.w],[v.n,v.e]];
     return v;
@@ -253,7 +286,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   }
   function entryKey(f){return view.version+'|'+f.time+'|'+f.specs.map(function(s){return s.id+'/'+s.style;}).join(',');}
   function trimCache(){
-    var max=preview?3:5;
+    var max=preview?2:26; // retain a complete 2h observed loop plus short forecast
     while(frameCache.size>max){
       var victim=null;
       frameCache.forEach(function(e){if(e!==activeEntry&&e!==pendingEntry&&(!victim||e.used<victim.used))victim=e;});
@@ -262,7 +295,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   }
   function getEntry(i){
     var f=frames[i],key=entryKey(f),existing=frameCache.get(key);
-    if(existing&&existing.state!=='failed'&&existing.state!=='cancelled'){existing.used=++cacheClock;return existing;}
+    if(existing&&existing.state!=='failed'&&existing.state!=='cancelled'){existing.used=++cacheClock;existing.gen=generation;return existing;}
     if(existing)discard(existing);
     var v=view,gen=generation,requests=f.specs.map(function(spec){return mapRequest(f,spec,v);});
     var group=requests.map(function(req){return L.imageOverlay(req.url,req.bounds,{pane:'radar',opacity:0,interactive:false,attribution:attribution});});
@@ -280,9 +313,9 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     return entry;
   }
   function preload(){
-    if(!playing||moving||document.hidden||frames.length<2||!view)return;
+    if(preview||moving||document.hidden||frames.length<2||!view)return;
     // A bounded two-frame lookahead. No unbounded requests or speculative provider data.
-    var ahead=preview?1:2;
+    var ahead=playing?2:1;
     for(var k=1;k<=ahead&&k<frames.length;k++)getEntry((index+k)%frames.length);
     trimCache();
   }
@@ -301,7 +334,11 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       active.forEach(function(img){img.setOpacity(visible?f.opacity:0);});
       range.value=shown;stamp.textContent=fmt(f.time)+' · '+(f.kind==='forecast'?'Forecast':f.kind==='satellite'?'Satellite':'Observed');failedFrames=0;
       setStatus(f.source+(f.kind==='forecast'?' · model forecast':f.kind==='satellite'?' · satellite':' · observed radar'));showLegend(f);
-      preload();trimCache();schedule();
+      // Start optional forecast metadata/next-frame downloads only after radar is visible.
+      if(deferredForecast){var append=deferredForecast;deferredForecast=null;append();}
+      clearTimeout(prefetchTimer);
+      if(playing)preload();else if(!preview)prefetchTimer=setTimeout(function(){if(!pendingEntry)preload();},450);
+      trimCache();schedule();
     }else{
       discard(entry);failedFrames++;
       if(activeEntry&&covers(activeEntry.view,rawBounds())){
@@ -312,7 +349,12 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   }
   function render(i){
     if(!frames.length)return;
-    clearTimeout(playTimer);clearPending();index=Math.max(0,Math.min(frames.length-1,Math.round(i)));
+    clearTimeout(playTimer);clearTimeout(prefetchTimer);clearPending();index=Math.max(0,Math.min(frames.length-1,Math.round(i)));
+    // Scrubbing should not queue abandoned time steps ahead of the current request.
+    if(view&&!playing){
+      var target=entryKey(frames[index]);
+      frameCache.forEach(function(e){if(e.state==='loading'&&e.key!==target)discard(e);});
+    }
     try{
       if(!view||!covers(view,rawBounds())||Math.abs(map.getZoom()-view.zoom)>1)resetView();
       var entry=getEntry(index);pendingEntry=entry;pending=entry.group;
@@ -320,6 +362,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
         if(!activeEntry){range.value=index;setStatus('Loading '+entry.frame.source+'…');}
         else if(!covers(activeEntry.view,rawBounds()))setStatus('Updating map coverage…');
         else if(!playing)setStatus('Loading '+fmt(entry.frame.time)+'…');
+        else setStatus('Buffering next frame · '+activeEntry.frame.source);
       }else present(entry);
       trimCache();
     }catch(e){setStatus(e.message);stopPlay();}
@@ -331,11 +374,17 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     Array.from(new Set(positions)).forEach(function(i){var s=document.createElement('span');s.textContent=new Date(frames[i].time).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});ticks.appendChild(s);});
   }
   var lastRegion='';
+  function regionKey(r){
+    if(layer==='precip'||layer==='snow')return String(r.obs)+'/'+String(r.hr);
+    if(layer==='sat')return String(r.sat);
+    if(layer==='aqi')return String(r.aq);
+    return 'global';
+  }
   function start(){
-    generation++;var gen=generation;stopPlay();clearImages();failedFrames=0;frames=[];index=0;range.disabled=true;playBtn.disabled=true;stamp.textContent='—';
+    generation++;var gen=generation;stopPlay();switchImages();deferredForecast=null;failedFrames=0;frames=[];index=0;range.disabled=true;playBtn.disabled=true;playBtn.textContent='▶';stamp.textContent='—';
     bar.style.display=preview?'none':'flex';document.getElementById('barttl').textContent=layer==='sat'?'Satellite':mode==='12h'?'Forecast':(layer==='precip'||layer==='snow')?'Radar':'Forecast';
     document.getElementById('m1').disabled=layer==='sat';document.getElementById('m12').disabled=layer==='sat';
-    var r=region();lastRegion=JSON.stringify(r);setStatus('Loading live weather data…');
+    var r=region();lastRegion=regionKey(r);setStatus('Loading live weather data…');
     var promise;
     if(layer==='sat'){
       if(!r.sat){setStatus('GOES satellite unavailable in this region');stamp.textContent='Unavailable';return;}
@@ -348,16 +397,17 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       });}
       if(mode==='1h'&&r.obs){
         var observed=makeFrames(layer==='snow'?[snow]:[rain,snow],'observed','EC radar',0.92);
-        var upcoming=preview?null:forecast();if(upcoming)upcoming.catch(function(){});
         promise=observed.then(function(obs){
-          if(preview)return obs;
-          upcoming.then(function(fc){
-            if(gen!==generation)return;
-            var future=fc.filter(function(f){return f.time>obs[obs.length-1].time;});
-            if(future.length&&frames.length){frames=obs.concat(future);range.max=frames.length-1;range.disabled=false;playBtn.disabled=false;setTicks();}
-          }).catch(function(){});
+          if(gen!==generation||preview)return obs;
+          deferredForecast=function(){
+            forecast().then(function(fc){
+              if(gen!==generation)return;
+              var future=fc.filter(function(f){return f.time>obs[obs.length-1].time;});
+              if(future.length&&frames.length){frames=obs.concat(future);range.max=frames.length-1;range.disabled=false;playBtn.disabled=false;setTicks();}
+            }).catch(function(){});
+          };
           return obs;
-        },function(){return upcoming||forecast();});
+        },function(e){if(gen!==generation)throw e;return forecast();});
       }else promise=forecast();
     }else{
       if(layer==='aqi'&&!r.aq){setStatus('EC PM2.5 forecast unavailable in this region');stamp.textContent='Unavailable';return;}
@@ -369,31 +419,32 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       frames=fs;range.min=0;range.max=fs.length-1;range.step=1;range.disabled=fs.length<2;playBtn.disabled=fs.length<2;setTicks();
       var recent=fs.reduce(function(last,f,i){return f.kind!=='forecast'?i:last;},-1);
       index=recent>=0?recent:0;
-      if(preview&&fs.length>1){playing=true;playBtn.textContent='❚❚';}
+      // Dashboard preview is static; do not continually download hidden animation frames.
       render(index);
     }).catch(function(e){if(gen===generation){setStatus('Weather data unavailable · tap selected tab to retry');stamp.textContent='Unavailable';}});
   }
   document.querySelectorAll('#layertabs button').forEach(function(b){b.onclick=function(){
+    if(layer===b.dataset.layer&&activeEntry&&!failedFrames&&covers(activeEntry.view,rawBounds()))return;
     layer=b.dataset.layer;document.querySelectorAll('#layertabs button').forEach(function(btn){btn.classList.toggle('on',btn===b);});start();
   };});
-  function setMode(m){mode=m;document.getElementById('m1').classList.toggle('on',m==='1h');document.getElementById('m12').classList.toggle('on',m==='12h');start();}
+  function setMode(m){if(mode===m&&activeEntry&&!failedFrames&&covers(activeEntry.view,rawBounds()))return;mode=m;document.getElementById('m1').classList.toggle('on',m==='1h');document.getElementById('m12').classList.toggle('on',m==='12h');start();}
   document.getElementById('m1').onclick=function(){setMode('1h');};document.getElementById('m12').onclick=function(){setMode('12h');};
   playBtn.onclick=function(){if(playing)stopPlay();else if(frames.length>1){playing=true;playBtn.textContent='❚❚';if(!pending){preload();schedule();}}};
   range.oninput=function(){stopPlay();clearTimeout(sliderTimer);var gen=generation;sliderTimer=setTimeout(function(){if(gen===generation)render(Number(range.value));},140);};
-  map.on('movestart zoomstart',function(){moving=true;clearTimeout(playTimer);});
+  map.on('movestart zoomstart',function(){moving=true;clearTimeout(playTimer);clearTimeout(prefetchTimer);});
   map.on('move zoom',function(){
     if(activeEntry){var visible=covers(activeEntry.view,rawBounds());activeEntry.group.forEach(function(img){img.setOpacity(visible?activeEntry.frame.opacity:0);});}
   });
   map.on('moveend zoomend resize',function(){
     clearTimeout(moveTimer);moveTimer=setTimeout(function(){
       moving=false;
-      if(lastRegion!==JSON.stringify(region())){start();return;}
+      if(lastRegion!==regionKey(region())){start();return;}
       if(!frames.length)return;
       if(!view||!covers(view,rawBounds())||Math.abs(map.getZoom()-view.zoom)>1)render(shown>=0?shown:index);
       else if(!pending){preload();schedule();}
     },140);
   });
-  document.addEventListener('visibilitychange',function(){if(document.hidden)clearTimeout(playTimer);else if(playing&&!pending)schedule();});
+  document.addEventListener('visibilitychange',function(){if(document.hidden){clearTimeout(playTimer);clearTimeout(prefetchTimer);}else if(playing&&!pending)schedule();});
   window.__skyglassResize=function(){map.invalidateSize({pan:false,debounceMoveend:true});};
   window.addEventListener('resize',window.__skyglassResize);
   window.addEventListener('orientationchange',window.__skyglassResize);
