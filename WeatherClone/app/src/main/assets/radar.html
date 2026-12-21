@@ -135,7 +135,8 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     L.circleMarker([lat,lon],{radius:6,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
   }
 
-  var layer='precip', mode='1h', frameIndex=0, playing=false, timer=null, gridLoading=false, gridTries=0;
+  var layer='precip', mode='1h', frameIndex=0, playing=false, timer=null, gridLoading=false, gridTries=0, layerGen=0;
+  function stopPlay(){ playing=false; if(timer){clearInterval(timer);timer=null;} var pb=document.getElementById('play'); if(pb)pb.textContent='▶'; }
   var radarFrames=[], satFrames=[], host='';
   // Environment Canada MSC GeoMet: free 1 km North American composite,
   // separate real rain (mm/h) and snow (cm/h) layers, 6-min updates.
@@ -165,6 +166,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
   }
   function showEc(i){
     frameIndex=Math.max(0,Math.min(ecTimes.length-1,i)); timelineIdx=frameIndex;
+    clearFc();
     if(overlay){ map.removeLayer(overlay); overlay=null; }
     if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
     heatVals=[]; drawHeat();
@@ -173,9 +175,9 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     if(!ecPairs[next]) ecPairs[next]=ecPair();
     var incoming=ecPairs[next], outgoing=ecActive>=0?ecPairs[ecActive]:null;
     incoming.forEach(function(l){ l.setParams({time:ecIso(ecTimes[frameIndex])});
-      l.once('tileerror',function(){ if(ecErrors<3&&frameIndex>0){ecErrors++; setTimeout(function(){showEc(frameIndex-1);},400);} }); });
-    var faded=false;
-    function fade(){ if(faded) return; faded=true;
+      l.once('tileerror',function(){ var g=layerGen; if(ecErrors<3&&frameIndex>0){ecErrors++; setTimeout(function(){if(g===layerGen&&(layer==='precip'||layer==='snow'))showEc(frameIndex-1);},400);} }); });
+    var faded=false, gen=layerGen;
+    function fade(){ if(faded||gen!==layerGen) return; faded=true;
       incoming.forEach(function(l){ l.setOpacity(0.92); });
       if(outgoing) outgoing.forEach(function(l){ l.setOpacity(0); });
       ecActive=next;
@@ -190,6 +192,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
   }
 
   var fcLayer=null;
+  function clearFc(){ if(fcLayer){ map.removeLayer(fcLayer); fcLayer=null; } }
   function showForecastTiles(pos){
     // Real forecast tiles, no blobs: EC HRDPS 2.5km precipitation rate
     // WMS, hourly future TIME, same GeoMet host/style as 1h radar.
@@ -203,7 +206,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       layers:'HRDPS.CONTINENTAL_PR',format:'image/png',transparent:true,version:'1.3.0',
       time:ecIso(t),opacity:0.92,pane:'radar',
       attribution:'Forecast: Environment and Climate Change Canada HRDPS (GeoMet)'});
-    fcLayer.addTo(map); var fcErr=0; fcLayer.on('tileerror',function(){ if(++fcErr===4){ status.textContent='Forecast loading\u2026'; grid=null; loadGrid(); setTimeout(function(){ if(mode==='12h') showGrid(frameIndex); },2500); } });
+    fcLayer.addTo(map); var fcErr=0; fcLayer.on('tileerror',function(){ var g=layerGen; if(++fcErr===4&&g===layerGen){ status.textContent='Forecast loading\u2026'; grid=null; loadGrid(); setTimeout(function(){ if(g===layerGen&&mode==='12h'&&(layer==='precip'||layer==='snow')) showGrid(frameIndex); },2500); } });
     if(old){ var done=false; var drop=function(){ if(!done){done=true; map.removeLayer(old);} };
       fcLayer.on('load',drop); setTimeout(drop,1500); }
     range.max=12; range.step=1; range.value=frameIndex;
@@ -240,14 +243,14 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     return d.toLocaleDateString([],{weekday:'short'})+' '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   }
   function clearOverlay(){
-    clearEc();
+    clearEc(); clearFc();
     if(overlay){ map.removeLayer(overlay); overlay=null; }
     if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
     heatVals=[]; drawHeat();
   }
   function showTiles(frames,i,isSat){
-    clearEc();
-    if(!frames.length){ status.textContent='Layer loading…'; return; }
+    clearEc(); clearFc();
+    if(!frames.length){ status.textContent=isSat?'Satellite loading…':'Layer loading…'; if(isSat) fetchRainViewer(); return; }
     frameIndex=(i+frames.length)%frames.length;
     if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
     heatVals=[]; drawHeat();
@@ -276,6 +279,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     gridGroup.addTo(map);
   }
   function showGrid(pos){
+    clearFc(); // HRDPS precip tiles must never sit under Wind/Temp/etc.
     if(!(layer==='precip'||layer==='snow')||mode!=='1h'||!inNA) clearEc();
     if(!grid){ status.textContent=gridLoading?'Forecast loading\u2026':'Forecast unavailable \u00b7 tap 1h for observed radar'; if(!gridLoading) loadGrid(); return; }
     if(overlay){ map.removeLayer(overlay); overlay=null; }
@@ -382,7 +386,8 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     showGrid(i===undefined?0:i);
   }
   function setLayer(name){
-    clearOverlay(); // never stack layers: old tiles/heat/labels gone
+    layerGen++; stopPlay();
+    clearOverlay(); // never stack layers: EC+HRDPS+tiles+heat+labels gone
     layer=name;
     document.querySelectorAll('#layertabs button').forEach(function(b){b.classList.toggle('on',b.dataset.layer===name);});
     showLegend(name);
@@ -405,6 +410,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     document.getElementById('ticks').innerHTML=labels.map(function(t){return '<span>'+t+'</span>';}).join('');
   }
   function setMode(m){
+    layerGen++; stopPlay(); clearOverlay();
     mode=m;
     document.getElementById('m1').classList.toggle('on',m==='1h');
     document.getElementById('m12').classList.toggle('on',m==='12h');
@@ -485,6 +491,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
         return r.json();
       });
     }
+    var gen=layerGen;
     Promise.all([
       getJson(fUrl),
       getJson(aUrl).catch(function(){return null;})
@@ -505,6 +512,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
         aqi:aq.map(function(x){return x&&x.hourly?x.hourly.us_aqi:null;})
       }};
       try{ localStorage.setItem(gridKey,JSON.stringify(grid)); }catch(e){}
+      if(gen!==layerGen) return; // tab switched while loading: don't paint old layer
       if(layer!=='sat'&&layer!=='clouds'&&!((layer==='precip'||layer==='snow')&&mode==='1h')) render(frameIndex);
       else if((layer==='precip'||layer==='snow')&&mode==='1h'&&inNA&&timelineIdx>=ecTimes.length) render(timelineIdx);
     }).catch(function(e){
@@ -549,16 +557,25 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     if(!preview&&(layer==='precip'||layer==='snow')&&mode==='1h'&&inNA&&!playing) showEc(ecTimes.length-1);
   },ms); });
   if(preview){ var pvIdx=ecTimes.length-8; setInterval(function(){ if(inNA){ showEc(pvIdx); pvIdx=pvIdx>=ecTimes.length-1?ecTimes.length-8:pvIdx+1; } else if(radarFrames.length){ render(); } },900); }
-  fetch('https://api.rainviewer.com/public/weather-maps.json')
+  var rvLoading=false;
+  function fetchRainViewer(){
+    if(rvLoading) return; rvLoading=true;
+    var gen=layerGen;
+    fetch('https://api.rainviewer.com/public/weather-maps.json')
     .then(function(r){ if(!r.ok) throw new Error('Radar service HTTP '+r.status); return r.json(); })
     .then(function(json){
+      rvLoading=false;
       host=json.host.replace(/\/$/,'');
       radarFrames=((json.radar&&json.radar.past)||[]).concat((json.radar&&json.radar.nowcast)||[]);
       satFrames=(json.satellite&&json.satellite.infrared)||[];
-      if(layer==='sat'||((layer==='precip')&&mode==='1h'&&!inNA)) render();
-      else if(!grid) status.textContent='Radar ready';
+      if(layer==='sat'){ if(satFrames.length) render(); else status.textContent='Satellite unavailable right now \u00b7 tap Satellite to retry'; }
+      else if((layer==='precip')&&mode==='1h'&&!inNA) render();
+      else if(!grid&&layer==='precip') status.textContent='Radar ready';
     })
-    .catch(function(e){ status.textContent='Radar unavailable: '+e.message; });
+    .catch(function(e){ rvLoading=false;
+      status.textContent=(layer==='sat'?'Satellite unavailable: ':'Radar unavailable: ')+e.message+' \u00b7 tap tab to retry'; });
+  }
+  fetchRainViewer();
 })();
 </script>
 </body>
