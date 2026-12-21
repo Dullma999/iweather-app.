@@ -552,7 +552,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  }
  if(selectedMetric!=null&&d!=null&&h!=null&&c!=null) MetricDetailDialog(selectedMetric!!,place.name.substringBefore(","),d,h,c,shownAir,metricDay,todayIdx,{metricDay=it},{selectedMetric=null})
  if(selectedDay!=null&&d!=null&&h!=null&&c!=null) DayDetailDialog(place.name.substringBefore(","),d,h,c,selectedDay!!,todayIdx,{selectedDay=it},{selectedDay=null})
- if(show14&&d!=null) FourteenDaysDialog(place.name.substringBefore(","),d,shownAir,todayIdx,imperial,{show14=false;selectedDay=it}){show14=false}
+ if(show14&&d!=null) FourteenDaysDialog(place.name.substringBefore(","),d,shownAir,todayIdx,imperial,place.lat,place.lon,{show14=false;selectedDay=it}){show14=false}
  if(showRadar) androidx.compose.ui.window.Dialog(onDismissRequest={showRadar=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("Weather map",Modifier.weight(1f),color=Color.White,fontSize=21.sp);TextButton(onClick={showRadar=false}){Text("Done")}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=c?.optDouble("temperature_2m")?.roundToInt(),symbol=Data.symbol(code,day),seedJson=remember(place.lat,place.lon,dataKey){buildRadarSeed(this@MainActivity,place,cityList)})} }
  if(showRoute) RouteDialog{showRoute=false}
   if(showCameras) CamerasDialog(place){showCameras=false}

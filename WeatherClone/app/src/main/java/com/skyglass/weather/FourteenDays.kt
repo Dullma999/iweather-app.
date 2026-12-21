@@ -17,8 +17,11 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.*
 
-@Composable fun FourteenDaysDialog(city:String,d:JSONObject,air:JSONObject?,todayIdx:Int,imperial:Boolean,onDay:(Int)->Unit,onClose:()->Unit){
+@Composable fun FourteenDaysDialog(city:String,d:JSONObject,airIn:JSONObject?,todayIdx:Int,imperial:Boolean,lat:Double=0.0,lon:Double=0.0,onDay:(Int)->Unit,onClose:()->Unit){
+ var air by remember{mutableStateOf(airIn)}
+ LaunchedEffect(city){ if(air?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.isNaN()!=false && lat!=0.0){ val a=try{withContext(Dispatchers.IO){Data.airQuality(Place(city,lat,lon))}}catch(e:Exception){null}; if(a!=null) air=a } }
  Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
   val idx=(todayIdx until minOf(todayIdx+14,d.optJSONArray("time")?.length()?:todayIdx)).toList()
   val highs=idx.map{d.num("temperature_2m_max",it)}; val lows=idx.map{d.num("temperature_2m_min",it)}
@@ -61,6 +64,20 @@ import kotlin.math.roundToInt
      idx.forEachIndexed{k,i->val date=d.optJSONArray("time")?.optString(i);Text(if(k==0)"Now" else runCatching{LocalDate.parse(date?:"").dayOfWeek.getDisplayName(TextStyle.NARROW,Locale.ENGLISH)}.getOrDefault("·"),color=Color.White.copy(alpha=.7f),fontSize=11.sp,fontFamily=FontFamily.SansSerif)}
     }
     Row(Modifier.padding(top=6.dp)){Text("● High",color=Color(0xFFFFC46B),fontSize=13.sp,fontFamily=FontFamily.SansSerif);Spacer(Modifier.width(16.dp));Text("● Low",color=Color(0xFF5AC8FA),fontSize=13.sp,fontFamily=FontFamily.SansSerif)}
+   }
+   Spacer(Modifier.height(14.dp))
+   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.14f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(24.dp)).padding(16.dp)){
+    Text("AIR QUALITY",color=Color.White.copy(alpha=.75f),fontSize=13.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
+    if(aqi!=null){
+     Row(verticalAlignment=Alignment.CenterVertically){Text("${aqi.roundToInt()}",color=Color.White,fontSize=42.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
+      Spacer(Modifier.width(12.dp));Text("AQI · "+when{aqi<=50->"Good";aqi<=100->"Moderate";aqi<=150->"Unhealthy for sensitive groups";aqi<=200->"Unhealthy";else->"Very unhealthy"},color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold,fontFamily=FontFamily.SansSerif)}
+     Spacer(Modifier.height(8.dp))
+     Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(Color(0xFF75DCA3),Color(0xFFF4D96B),Color(0xFFFF7D8E),Color(0xFFB76BDE))))){
+      val f=(aqi/300.0).coerceIn(0.0,1.0).toFloat()
+      Canvas(Modifier.fillMaxSize()){drawCircle(Color.White,6.dp.toPx(),Offset((size.width*f).coerceIn(6.dp.toPx(),size.width-6.dp.toPx()),size.height/2))}
+     }
+     if(pm25!=null||pm10!=null) Text(listOfNotNull(pm25?.let{"PM2.5 ${it.roundToInt()}"},pm10?.let{"PM10 ${it.roundToInt()}"}).joinToString(" · ")+" µg/m³",color=Color.White.copy(alpha=.8f),fontSize=14.sp,fontFamily=FontFamily.SansSerif,modifier=Modifier.padding(top=8.dp))
+    } else Text("Loading air quality…",color=Color.White.copy(alpha=.8f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)
    }
    Spacer(Modifier.height(14.dp))
    // 14-day list
