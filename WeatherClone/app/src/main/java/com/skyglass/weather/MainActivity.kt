@@ -227,7 +227,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  var lastManualRefresh by remember{mutableIntStateOf(0)}
  // Refresh indicator watchdog: if a refresh is cancelled mid-flight
  // (auto-tick, city swipe) the spinner must still clear. Hard timeout.
- LaunchedEffect(refreshing){ if(refreshing){ delay(20_000); refreshing=false } }
+ LaunchedEffect(refreshing){ if(refreshing){ delay(8_000); refreshing=false } }
  var autoTick by remember{mutableIntStateOf(0)}
  // Stale-cache watchdog: while the app stays open, re-check every minute
  // so a >30-min cache (or an expired 429 backoff) actually refreshes
@@ -249,7 +249,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
   // for the shown city we must still try, never Unknown + spinner.
   if(now<prefs.getLong("om_backoff_until",0L)&&data!=null&&dataKey==Data.key(place)){refreshing=false;return@LaunchedEffect}
   if(manual&&now-prefs.getLong("last_batch_at",0L)<60_000L&&data!=null&&Data.cacheAgeMs(this@MainActivity,place)<=30*60*1000L){refreshing=false;return@LaunchedEffect}
-  refreshing=manual||data==null
+  refreshing=manual
   try{
    for(chunk in targets.chunked(20)){
     val results=withTimeoutOrNull(25_000L){withContext(Dispatchers.IO){Data.forecastAll(chunk,imperial)}}
@@ -303,7 +303,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  }
  LaunchedEffect(place,refresh){
    val target=place; val key="${target.lat},${target.lon}"; delay(2500)
-   val places=(listOf(target)+saved.mapNotNull{val a=it.split("|");if(a.size==3)runCatching{Place(a[0],a[1].toDouble(),a[2].toDouble())}.getOrNull() else null}).map{Data.displayPlace(this@MainActivity,it)}
+   val places=listOf(Data.displayPlace(this@MainActivity,target)) // banners: current city only, never other saved cities
    val alerts=try{withContext(Dispatchers.IO){Alerts.fetchFor(places)}}
      catch(e:CancellationException){throw e}catch(e:Exception){emptyList()}
    if("${place.lat},${place.lon}"!=key) return@LaunchedEffect
@@ -349,10 +349,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
     Row(Modifier.weight(1f).clickable{searchDirect=false;search=true}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
      if(isGpsPlace(place.name)){PinIcon(24);Spacer(Modifier.width(7.dp))}
-     Text(pinName(Data.displayPlace(this@MainActivity,place).name).ifBlank{"My Location"},Modifier.weight(1.15f),color=Color.White,fontSize=25.sp,lineHeight=30.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
-     Text("  ⌄",color=Color.White.copy(alpha=.85f),fontSize=20.sp)
-     val region=place.name.substringAfter(",","").trim()
-     if(region.isNotEmpty()&&homeScroll.value<240) Text("  $region",Modifier.weight(1f),color=Color.White.copy(alpha=.78f),fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text(pinName(Data.displayPlace(this@MainActivity,place).name).ifBlank{"My Location"},Modifier.weight(1f),color=Color.White,fontSize=25.sp,lineHeight=30.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
      if(c!=null) Text("  ${(blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${blendObserved?.condition?:Data.condition(code)}",
       color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false,fontFamily=FontFamily.SansSerif,
       modifier=Modifier.graphicsLayer{alpha=((homeScroll.value-260)/520f).coerceIn(0f,1f);translationY=(1f-alpha)*10f})

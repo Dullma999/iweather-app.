@@ -64,7 +64,7 @@ object Alerts {
     }
    }
   }
-  return out.distinctBy{it.id}
+  return out.distinctBy{(it.title.substringBefore(" —").trim()+"|"+it.area.trim()).lowercase()}
  }
  // True only if a notification was actually posted. Dedupe is recorded
  // AFTER posting, so an alert seen as an in-app banner (or while permission
