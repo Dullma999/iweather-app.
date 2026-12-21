@@ -285,7 +285,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     }
     // Seed points are saved cities (far apart): cap the blob radius or one
     // city paints a giant grey disc over the whole map.
-    var blobR=Math.max(52,Math.min(150,spacing*0.8));
+    var blobR=Math.max(38,Math.min(110,spacing*0.95));
     var rawVals=[];
     grid.points.forEach(function(p,pi){
       var series=grid.vars[varName]&&grid.vars[varName][pi];
@@ -405,7 +405,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
   // layer and neither exists (that eager fetch caused HTTP 429).
   var gridKey='grid_'+lat.toFixed(1)+'_'+lon.toFixed(1);
   function gridUsable(g){
-    return g&&g.points&&g.points.length>=2&&g.points.every(function(p){return p&&isFinite(p.lat)&&isFinite(p.lon);})&&g.times&&
+    return g&&g.regular&&g.points&&g.points.length>=9&&g.points.every(function(p){return p&&isFinite(p.lat)&&isFinite(p.lon);})&&g.times&&
       g.times[g.times.length-1]>Date.now()/1000+3600;
   }
   function adoptGrid(g,source){
@@ -425,8 +425,8 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
   function loadGrid(){
     if(gridLoading||grid) return; gridLoading=true; gridTries++;
     var pts=[],lats=[],lons=[];
-    for(var i=-2;i<=2;i++) for(var j=-2;j<=2;j++){
-      var la=+(lat+i*0.13).toFixed(3), lo=+(lon+j*0.18).toFixed(3);
+    for(var i=-3;i<=3;i++) for(var j=-3;j<=3;j++){
+      var la=+(lat+i*0.11).toFixed(3), lo=+(lon+j*0.15).toFixed(3);
       pts.push({lat:la,lon:lo}); lats.push(la); lons.push(lo);
     }
     var base='latitude='+lats.join(',')+'&longitude='+lons.join(',');
