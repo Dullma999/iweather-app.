@@ -1,7 +1,7 @@
 // Run: node WeatherClone/tests/radar-regression.cjs
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync(process.argv[2]||'WeatherClone/app/src/main/assets/radar.html','utf8').split('<script>')[1].split('</script>')[0];
-const exposed=src.replace('  setBase(0);start();','  globalThis.test={seed:(id,times)=>{capsCache[id]={at:Date.now(),promise:Promise.resolve({times,styles:[]})};},setModeForTest:v=>{mode=v;},parseTimes,mapRequest,clearImages,render,makeFrames,start,captureView,covers,rawBounds,preload,resetView,switchImages,regionKey,getState:()=>({active,pending,frames,index,shown,view,frameCache}),setFrames:(f)=>{frames=f;},setPlaying:v=>{playing=v;},nextGeneration:()=>{generation++;},setLayer:v=>{layer=v;}};');
+const exposed=src.replace('  setBase(0);start();','  globalThis.test={seed:(id,times)=>{capsCache[id]={at:Date.now(),promise:Promise.resolve({times,styles:[]})};},setTicks,nearest,position,setModeForTest:v=>{mode=v;},parseTimes,mapRequest,clearImages,render,makeFrames,start,captureView,covers,rawBounds,preload,resetView,switchImages,regionKey,getState:()=>({active,pending,frames,index,shown,view,frameCache}),setFrames:(f)=>{frames=f;},setPlaying:v=>{playing=v;},nextGeneration:()=>{generation++;},setLayer:v=>{layer=v;}};');
 function el(){return {style:{},dataset:{},children:[],childElementCount:0,replaceChildren(){this.children=[];this.childElementCount=0;},appendChild(x){this.children.push(x);this.childElementCount++;},classList:{toggle(){}},setAttribute(){},textContent:'',addEventListener(){}};}
 const els={};const document={hidden:false,getElementById(k){return els[k]??=el();},createElement:el,querySelectorAll(){return[];},addEventListener(){}};
 const overlays=new Set(), all=[], handlers={};
@@ -59,6 +59,11 @@ console.log('PASS: real timestamp parsing, independent WMS layers, atomic rain/s
  for(const [mode,expected] of [['1h',[6,12,60]],['12h',[6,12,60,66,720]]]){
    t.setModeForTest(mode);
    const future=await t.makeFrames([{id:'example'}],'forecast','EC',.76);
+   t.setFrames(future);t.setTicks();
+   assert.equal(els.time.max,mode==='1h'?60:720);
+   assert.equal(t.nearest(now),0);
+   assert.equal(t.nearest(now+els.time.max*60000),future.length-1);
+   assert.equal(els.ticks.children.length,3);
    assert.deepEqual(Array.from(future,x=>(x.time-now)/60000),expected);
  }
  console.log('PASS: phone-relative 60-minute and 12-hour forecast windows exclude past frames');

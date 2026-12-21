@@ -36,7 +36,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-data class CityWx(val temp:Int,val code:Int,val day:Boolean,val hi:Int,val lo:Int,val time:String,val chance:Int=0,val cloud:Int=50,val sunrise:String="",val sunset:String="")
+data class CityWx(val temp:Int,val code:Int,val day:Boolean,val hi:Int,val lo:Int,val time:String,val chance:Int=0,val cloud:Int=50,val sunrise:String="",val sunset:String="",val zone:String="")
 
 // One multi-location Open-Meteo request for every saved city (real data).
 fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
@@ -57,7 +57,7 @@ fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
    c.optInt("is_day",1)==1,
    d?.optJSONArray("temperature_2m_max")?.optDouble(0)?.roundToInt()?:0,
    d?.optJSONArray("temperature_2m_min")?.optDouble(0)?.roundToInt()?:0,
-   c.optString("time"),d?.optJSONArray("precipitation_probability_max")?.optDouble(0)?.roundToInt()?:0,c.optInt("cloud_cover",50),d?.optJSONArray("sunrise")?.optString(0)?:"",d?.optJSONArray("sunset")?.optString(0)?:"")
+   c.optString("time"),d?.optJSONArray("precipitation_probability_max")?.optDouble(0)?.roundToInt()?:0,c.optInt("cloud_cover",50),d?.optJSONArray("sunrise")?.optString(0)?:"",d?.optJSONArray("sunset")?.optString(0)?:"",j.optString("timezone"))
  }
  return out
 }
@@ -78,7 +78,7 @@ fun cityWxFromCache(ctx:android.content.Context,places:List<Place>):Map<String,C
    d?.optJSONArray("temperature_2m_max")?.optDouble(di)?.roundToInt()?:0,
    d?.optJSONArray("temperature_2m_min")?.optDouble(di)?.roundToInt()?:0,
    c.optString("time"),d?.optJSONArray("precipitation_probability_max")?.optDouble(di)?.roundToInt()?:0,
-   c.optInt("cloud_cover",50),d?.optJSONArray("sunrise")?.optString(di)?:"",d?.optJSONArray("sunset")?.optString(di)?:"")
+   c.optInt("cloud_cover",50),d?.optJSONArray("sunrise")?.optString(di)?:"",d?.optJSONArray("sunset")?.optString(di)?:"",j.optString("timezone"))
  }
  return out
 }
@@ -123,6 +123,11 @@ fun fmtCityTime(iso:String):String{
  // My Location always pinned at the top, never in the saved list.
  val displayPlaces=listOfNotNull(gpsPlace)+places
  val locCtx=LocalContext.current
+ var instant by remember{mutableStateOf(java.time.Instant.now())}
+ var fetched by remember{mutableStateOf<Long?>(null)}
+ LaunchedEffect(Unit){while(true){instant=java.time.Instant.now();delay(60000L-System.currentTimeMillis()%60000L)}}
+ val timeFormat=DateTimeFormatter.ofPattern(if(android.text.format.DateFormat.is24HourFormat(locCtx))"HH:mm" else "h:mm a",Locale.ENGLISH)
+ fun clock(zone:String?)=instant.atZone(runCatching{java.time.ZoneId.of(zone?:"")}.getOrDefault(java.time.ZoneId.systemDefault())).format(timeFormat)
  LaunchedEffect(order,imperial,gpsPlace?.lat,gpsPlace?.lon){
   // Instant seed from cache, then one multi-location refresh; also
   // seed the FULL cache (incl. GPS/My Location) from that same batch
@@ -130,7 +135,7 @@ fun fmtCityTime(iso:String):String{
   val seed=cityWxFromCache(locCtx,displayPlaces)
   if(seed.isNotEmpty()) wx=seed
   val fresh=runCatching{withContext(Dispatchers.IO){fetchCityWx(displayPlaces,imperial)}}.getOrDefault(emptyMap())
-  if(fresh.isNotEmpty()) wx=fresh
+  if(fresh.isNotEmpty()){wx=seed+fresh;fetched=System.currentTimeMillis()}
   val missing=displayPlaces.filter{Data.cached(locCtx,it)==null}
   if(missing.isNotEmpty()){
    runCatching{
@@ -166,7 +171,7 @@ fun fmtCityTime(iso:String):String{
     }){
      Text("Weather",color=Color.White,fontSize=44.sp,lineHeight=48.sp,fontWeight=FontWeight.Bold,
       fontFamily=FontFamily.SansSerif,maxLines=1)
-     if(collapse<.85f) Text("${displayPlaces.size} Locations  ·  Updated ${fmtCityTime("")}",
+     if(collapse<.85f) Text("${displayPlaces.size} Locations  ·  ${fetched?.let{"Checked "+android.text.format.DateFormat.getTimeFormat(locCtx).format(java.util.Date(it))}?:"Saved forecasts"}",
       color=Color(0xFFB8C0C4).copy(alpha=1f-collapse),fontSize=15.sp,fontFamily=FontFamily.SansSerif,maxLines=1)
     }
     Box(Modifier.size(52.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1B1D20))
@@ -254,7 +259,7 @@ fun fmtCityTime(iso:String):String{
         val sceneCtx=LocalContext.current
         val sceneImgs=remember{SceneImages.load(sceneCtx)}
         fun mins(iso:String?):Int{val t=iso?.takeLast(5)?:"";val a=t.split(":");return if(a.size==2)(a[0].toIntOrNull()?:12)*60+(a[1].toIntOrNull()?:0) else 720}
-        val nowM=mins(w?.time);val srM=mins(w?.sunrise);val ssM=mins(w?.sunset)
+        val nowM=mins(instant.atZone(runCatching{java.time.ZoneId.of(w?.zone?:"")}.getOrDefault(java.time.ZoneId.systemDefault())).toLocalDateTime().toString().take(16));val srM=mins(w?.sunrise);val ssM=mins(w?.sunset)
         val sceneKey=when{
          w!=null&&kotlin.math.abs(nowM-srM)<=80->"sunrise"
          w!=null&&kotlin.math.abs(nowM-ssM)<=80->"sunset"
@@ -314,7 +319,7 @@ fun fmtCityTime(iso:String):String{
          Spacer(Modifier.weight(1f))
          Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom){
           Column(Modifier.weight(1f)){
-           Text(fmtCityTime(w?.time?:""),color=Color.White.copy(alpha=.82f),fontSize=14.sp,fontFamily=FontFamily.SansSerif)
+           Text(clock(w?.zone),color=Color.White.copy(alpha=.82f),fontSize=14.sp,fontFamily=FontFamily.SansSerif)
            Text(if(w!=null)Data.condition(w.code) else "Loading…",color=Color.White,fontSize=18.sp,fontFamily=FontFamily.SansSerif,maxLines=1)
            if(w!=null) Text("${Data.symbol(w.code,w.day)}  ${w.chance}%",color=Color(0xFF8FCBFF),fontSize=13.sp,fontFamily=FontFamily.SansSerif)
           }
@@ -361,3 +366,4 @@ fun fmtCityTime(iso:String):String{
   }
  }
 }
+

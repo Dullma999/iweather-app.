@@ -35,6 +35,22 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
         val ctx = applicationContext
         val prefs = Data.prefs(ctx)
         prefs.edit().putLong("last_bg_check", System.currentTimeMillis()).apply()
+        if(prefs.getBoolean("dash_background",true)&&System.currentTimeMillis()>prefs.getLong("om_backoff_until",0L)){
+            val cities=prefs.getString("cities_ordered","").orEmpty().lines().mapNotNull{
+                val a=it.split("|")
+                if(a.size==3)runCatching{Place(a[0],a[1].toDouble(),a[2].toDouble())}.getOrNull() else null
+            }
+            val imp=Units.imperial(ctx)
+            val stale=(listOf(Data.place(ctx))+cities).distinctBy{Data.key(it)}.filter{Data.cacheAgeMs(ctx,it)>3600000L}
+            runCatching{
+                for(batch in stale.chunked(15)){
+                    val results=Data.forecastAll(batch,imp)
+                    batch.zip(results).forEach{(city,j)->
+                        if(kotlin.math.abs(j.optDouble("latitude")-city.lat)<0.6&&kotlin.math.abs(j.optDouble("longitude")-city.lon)<0.6&&j.has("hourly"))Data.storeCache(ctx,city,j,imp)
+                    }
+                }
+            }
+        }
         if (!prefs.getBoolean("alerts_on", false)) {
             prefs.edit().putString("last_bg_result", "Alerts are off").apply()
             return Result.success()
@@ -63,6 +79,12 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
                     Place(f[0], f[1].toDouble(), f[2].toDouble()),
                     Place(f[3], f[4].toDouble(), f[5].toDouble())
                 )
+                if(prefs.getBoolean("dash_route_risks",false))runCatching{
+                    var risk:String?=null
+                    val now=System.currentTimeMillis()
+                    planRoute(pts[0],pts[1],9,prefs.getFloat("route_speed_kmh",90f).toDouble(),now/1000,Units.imperial(ctx)){if(risk==null)risk=it}
+                    risk?.let{if(Alerts.post(ctx,"risk:${entry.hashCode()}:${now/10800000}","Route estimate · departing now",f[0].substringBefore(",")+" → "+f[3].substringBefore(",")+" · "+it))posted++}
+                }
                 Alerts.fetchFor(pts).forEach {
                     if (Alerts.post(ctx, "route:" + it.id, "🚛 Route alert: " + it.title,
                         "${f[0].substringBefore(",")} → ${f[3].substringBefore(",")} · " + it.area)) posted++

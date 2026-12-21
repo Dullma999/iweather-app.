@@ -19,7 +19,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 
-@Composable fun FourteenDaysDialog(city:String,d:JSONObject,airIn:JSONObject?,todayIdx:Int,imperial:Boolean,lat:Double=0.0,lon:Double=0.0,onDay:(Int)->Unit,onClose:()->Unit){
+@Composable fun FourteenDaysDialog(city:String,d:JSONObject,airIn:JSONObject?,todayIdx:Int,imperial:Boolean,lat:Double=0.0,lon:Double=0.0,scroll:ScrollState,go:(Int)->Unit,onDay:(Int)->Unit,onClose:()->Unit){
  val cache=Data.prefs(androidx.compose.ui.platform.LocalContext.current)
  val airKey="aqLast:$lat:$lon"
  var air by remember(lat,lon){mutableStateOf(airIn)}
@@ -38,7 +38,7 @@ import kotlinx.coroutines.*
    if(a!=null&&a.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.isNaN()==false) air=a else aqiFailed=true
   }
  }
- Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)){
+ TabPage(2,go,onClose){
   val idx=(todayIdx until minOf(todayIdx+14,d.optJSONArray("time")?.length()?:todayIdx)).toList()
   val highs=idx.map{d.num("temperature_2m_max",it)}; val lows=idx.map{d.num("temperature_2m_min",it)}
   val precip=idx.map{d.optJSONArray("precipitation_sum")?.optDouble(it)?:0.0}
@@ -48,7 +48,7 @@ import kotlinx.coroutines.*
   val aqi=air?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.takeIf{!it.isNaN()}
   val pm25=air?.optJSONObject("current")?.optDouble("pm2_5",Double.NaN)?.takeIf{!it.isNaN()}
   val pm10=air?.optJSONObject("current")?.optDouble("pm10",Double.NaN)?.takeIf{!it.isNaN()}
-  Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF164E6E),Color(0xFF0B3547)))).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)){
+  Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF164E6E),Color(0xFF0B3547)))).systemBarsPadding().verticalScroll(scroll).padding(16.dp)){
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){Text("14 Days",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
      Text(city,color=Color.White.copy(alpha=.75f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)}

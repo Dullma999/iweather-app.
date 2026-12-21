@@ -156,7 +156,7 @@ class MainActivity:ComponentActivity(){
  remember{val pr=Data.prefs(this);var mdl=pr.getString("wx_model","best_match")?:"best_match";if(Data.MODELS.none{it.first==mdl})mdl="best_match";if(!pr.getBoolean("model_safe_v49",false)){if(mdl!="best_match"){mdl="best_match";val e=pr.edit().putString("wx_model","best_match").putBoolean("model_safe_v49",true);pr.all.keys.filter{it.startsWith("cache")}.forEach{e.remove(it)};e.remove("last_batch_at").remove("om_backoff_until").apply()}else pr.edit().putBoolean("model_safe_v49",true).apply()};Data.selectedModel=mdl;Data.selectedTheme=pr.getString("wx_theme","transparent")?:"transparent";true}
  var alertsOn by remember{mutableStateOf(Data.prefs(this).getBoolean("alerts_on",false))}
  var wxAlerts by remember{mutableStateOf(emptyList<WxAlert>())}
- var rainSoon by remember{mutableStateOf<Int?>(null)}; var minuteVals by remember{mutableStateOf(emptyList<Double>())}; var observed by remember{mutableStateOf<Observed?>(null)}
+ var outlook by remember(place){mutableStateOf<HourOutlook?>(null)}; var rainSoon by remember{mutableStateOf<Int?>(null)}; var minuteVals by remember{mutableStateOf(emptyList<Double>())}; var observed by remember{mutableStateOf<Observed?>(null)}
  val homeScroll=rememberScrollState(); val navScope=rememberCoroutineScope()
  var dashboardRevision by remember{mutableIntStateOf(0)}
  var showAlertPrompt by remember{mutableStateOf(!Data.prefs(this).getBoolean("alerts_prompted",false)&&!alertsOn)}; var showRoute by remember{mutableStateOf(false)}; var showSettings by remember{mutableStateOf(false)}; var showDriving by remember{mutableStateOf(false)}; var showCameras by remember{mutableStateOf(false)}; var refreshing by remember{mutableStateOf(false)}; var lastUpdated by remember{mutableLongStateOf(Data.prefs(this).getLong("last_updated",0L))}
@@ -237,6 +237,11 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  // (auto-tick, city swipe) the spinner must still clear. Hard timeout.
  LaunchedEffect(refreshing){ if(refreshing){ delay(3_500); refreshing=false } }
  var autoTick by remember{mutableIntStateOf(0)}
+ DisposableEffect(Unit){
+  val observer=androidx.lifecycle.LifecycleEventObserver{_,event->if(event==androidx.lifecycle.Lifecycle.Event.ON_RESUME)autoTick++}
+  lifecycle.addObserver(observer)
+  onDispose{lifecycle.removeObserver(observer)}
+ }
  // Stale-cache watchdog: while the app stays open, re-check every minute
  // so a >30-min cache (or an expired 429 backoff) actually refreshes
  // instead of sitting at e.g. "Updated 12:04 PM" all afternoon.
@@ -251,7 +256,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
   // Current city from cache instantly (never "Unknown" if cache exists).
   Data.cached(this@MainActivity,place)?.let{data=it;dataKey=Data.key(place);error=""}
   val now=System.currentTimeMillis()
-  val targets=cityList.filter{manual||Data.cacheAgeMs(this@MainActivity,it)>30*60*1000L}
+  val targets=cityList.sortedBy{if(Data.key(it)==Data.key(place))0 else 1}.filter{manual||Data.cacheAgeMs(this@MainActivity,it)>15*60*1000L}
   if(targets.isEmpty()){refreshing=false;return@LaunchedEffect}
   // 429 backoff only when weather is already on screen; with no cache
   // for the shown city we must still try, never Unknown + spinner.
@@ -309,8 +314,8 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
     catch(e:CancellationException){throw e}catch(e:Exception){null}
   if("${place.lat},${place.lon}"==key){observed=o;observedKey=key}
  }
- LaunchedEffect(place,refresh){
-   val target=place; val key="${target.lat},${target.lon}"; delay(2500)
+ LaunchedEffect(place,refresh,remember(autoTick){System.currentTimeMillis()/900000}){
+   val target=place; val key="${target.lat},${target.lon}"; delay(500)
    val places=listOf(Data.displayPlace(this@MainActivity,target)) // banners: current city only, never other saved cities
    val alerts=try{withContext(Dispatchers.IO){Alerts.fetchFor(places)}}
      catch(e:CancellationException){throw e}catch(e:Exception){emptyList()}
@@ -320,9 +325,9 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    val ph=try{withContext(Dispatchers.IO){precipNextHour(target)}}
      catch(e:CancellationException){throw e}catch(e:Exception){null}
    if("${place.lat},${place.lon}"!=key) return@LaunchedEffect
-   rainSoon=ph?.first; minuteVals=ph?.second?:emptyList()
+   outlook=ph; rainSoon=ph?.first; minuteVals=ph?.second?:emptyList()
    val rs=rainSoon
-   if(alertsOn&&rs!=null) Alerts.post(this@MainActivity,"rain:${target.name}:${System.currentTimeMillis()/3600000}","🌧 Rain starting in ~$rs min","Precipitation expected soon in ${target.name.substringBefore(",")} (Open-Meteo).")
+   if(alertsOn&&rs!=null) Alerts.post(this@MainActivity,"rain:${target.name}:${System.currentTimeMillis()/3600000}","${ph?.kind?:"Precipitation"} starting in ~$rs min","Precipitation expected soon in ${target.name.substringBefore(",")} (Open-Meteo).")
  }
  LaunchedEffect(query){results=emptyList();searchError=""; if(query.length>=2){delay(450);try{results=withContext(Dispatchers.IO){Data.search(query)}}catch(e:CancellationException){throw e}catch(e:Exception){searchError="Search unavailable"}}}
  val placeKey="${place.lat},${place.lon}"
@@ -357,7 +362,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
     Row(Modifier.weight(1f).clickable{searchDirect=false;search=true}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
      if(isGpsPlace(place.name)){PinIcon(24);Spacer(Modifier.width(7.dp))}
-     Text(pinName(Data.displayPlace(this@MainActivity,place).name).ifBlank{"My Location"},Modifier.weight(1f),color=Color.White,fontSize=20.sp,lineHeight=23.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,maxLines=2,overflow=TextOverflow.Ellipsis)
+     Text(pinName(Data.displayPlace(this@MainActivity,place).name).ifBlank{"My Location"},Modifier.weight(1f),color=Color.White,fontSize=if(place.name.length>18)16.sp else 20.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,maxLines=3,overflow=TextOverflow.Ellipsis)
      if(c!=null&&homeScroll.value>260) Text("  ${(blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${blendObserved?.condition?:Data.condition(code)}",
       color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false,fontFamily=FontFamily.SansSerif,
       modifier=Modifier.graphicsLayer{alpha=((homeScroll.value-260)/520f).coerceIn(0f,1f);translationY=(1f-alpha)*10f})
@@ -378,7 +383,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
      if(nc!=null) Text("${nc.optDouble("temperature_2m").roundToInt()}\u00B0 ${Data.condition(nc.optInt("weather_code",-1))}",color=Color.White.copy(alpha=.9f),fontSize=20.sp)
    } }
  } else {
-  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom=90.dp).verticalScroll(homeScroll).padding(start=16.dp,end=16.dp,top=4.dp,bottom=18.dp),horizontalAlignment=Alignment.Start){
+  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom=114.dp).verticalScroll(homeScroll).padding(start=16.dp,end=16.dp,top=4.dp,bottom=18.dp),horizontalAlignment=Alignment.Start){
 Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={requestGps()}){Text("\u27A4\uFE0E Showing ${pinName(place.name)} \u2014 tap to use your location",color=Color.White,fontSize=13.sp)} }
  val hdrShadow=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF102A3A).copy(alpha=.60f),Offset(0f,2f),7f))
  Column(Modifier.fillMaxWidth().graphicsLayer{
@@ -409,6 +414,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
   if(shownObserved!=null) Text(shownObserved!!.source,fontSize=11.sp,lineHeight=14.sp,color=Color.White.copy(alpha=.78f),style=hdrShadow,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.fillMaxWidth().padding(top=4.dp,end=10.dp))
  }
  if(error.isNotEmpty()) Text(error,color=LocalWx.current.warn);
+ if(shownUpdated>0&&System.currentTimeMillis()-shownUpdated>1800000L)Text("Saved forecast · "+android.text.format.DateUtils.getRelativeTimeSpanString(shownUpdated).toString()+" · pull to retry",color=Color.White)
  for(a in wxAlerts.take(3)){ Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(when(a.severity.lowercase()){"extreme","severe","red"->Color(0xFF872337);"moderate","orange"->Color(0xFF94430D);"minor","yellow"->Color(0xFF77580B);else->Color(0xFF41466E)}.copy(alpha=.94f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text("⚠︎ "+a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text(a.area+" · "+a.source,color=Color.White.copy(alpha=.85f),fontSize=13.sp)}} }
  // Snow squall/whiteout + empty-trailer gust warnings from real hourly
  // forecast (next 12 h): heavy snow rate, snow + low visibility + gusts,
@@ -429,7 +435,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
   if(squallAt>=0) Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF7A4A1F).copy(alpha=.82f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text(if(whiteout)"⚠︎ Whiteout / snow squall warning" else "⚠︎ Snow squall warning",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text("Heavy snow and near-zero visibility possible around "+wTime(squallAt)+" near "+place.name.substringBefore(",")+". Slow down, increase following distance, consider waiting it out.",color=Color.White.copy(alpha=.9f),fontSize=13.sp)}}
   if(maxGustKmh>=60) Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF7A4A1F).copy(alpha=.82f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text("⚠︎ Wind gust warning — empty trailer",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text("Gusts to "+Units.speedKmh(maxGustKmh,imperial)+" around "+wTime(gustAt)+" near "+place.name.substringBefore(",")+". Strong push on an empty/high trailer — slow down, both hands on the wheel"+(if(maxGustKmh>=80)", consider parking until gusts drop." else "."),color=Color.White.copy(alpha=.9f),fontSize=13.sp)}}
  }
- if(rainSoon!=null) Text("Rain starting in ~$rainSoon min",color=LocalWx.current.accent,fontSize=16.sp,fontWeight=FontWeight.Medium); if(shownData==null&&error.isEmpty()) CircularProgressIndicator(Modifier.padding(24.dp)); if(gpsMessage.isNotEmpty()) Text(gpsMessage)
+ if(rainSoon!=null) Text("${outlook?.kind?:"Precipitation"} starting in ~$rainSoon min",color=LocalWx.current.accent,fontSize=16.sp,fontWeight=FontWeight.Medium); if(shownData==null&&error.isEmpty()) CircularProgressIndicator(Modifier.padding(24.dp)); if(gpsMessage.isNotEmpty()) Text(gpsMessage)
  // Cards start below the dedicated scene band (365dp phone, 470dp+
  // tablet) so lake/greenery are fully visible under the header.
  val cfg=LocalConfiguration.current
@@ -441,7 +447,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  val mapFirst=remember(dashboardRevision){dashPrefs.getBoolean("dash_map_first",false)}
  if(c!=null&&dash("radar")&&mapFirst)key(dashboardRevision){  Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,c.optDouble("temperature_2m").roundToInt(),Data.symbol(code,day)){showRadar=true} }}
  if(h!=null&&c!=null){val times=h.optJSONArray("time"); val nowHour=cityNow.toString().take(13); val start=(0 until (times?.length()?:0)).firstOrNull{times!!.optString(it).take(13)>=nowHour}?:((times?.length()?:24)-24).coerceAtLeast(0)
-  MinutePrecipCard(code,minuteVals,imperial)
+  outlook?.let{MinutePrecipCard(it,minuteVals,imperial)}
   HourlyCard(h,start,times,hourlyMode,{hourlyMode=it},imperial,speedUnit){
    if(hourlyMode==1){selectedMetric="precipitation";metricDay=todayIdx}
    else if(hourlyMode==2){selectedMetric="wind";metricDay=todayIdx}
@@ -472,7 +478,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
     listOf("☀︎","UV Index","${h?.num("uv_index",idx)?:0}","Daily max ${d.num("uv_index_max",todayIdx)}","uv"),
     listOf("☁︎","Cloud Cover","${c.optInt("cloud_cover")}%",when{c.optInt("cloud_cover")>=85->"Overcast";c.optInt("cloud_cover")>=50->"Mostly cloudy";c.optInt("cloud_cover")>=20->"Partly cloudy";else->"Mostly clear"},"cloud"),
     listOf("🌡︎","Dew Point","${h?.num("dew_point_2m",idx)?:0}°","Now","dew"),
-    listOf("☂︎","Rain Chance","${d.num("precipitation_probability_max",todayIdx)}%","Today","chance")))
+    listOf("☂︎","Precipitation Chance","${d.num("precipitation_probability_max",todayIdx)}%","Today","chance")))
   // Premium glass metric boxes like the approved preview: deep teal
   // gradient, cyan edge, soft top-left glow, gauge/graph per metric.
   // NO scene, snow, rain or weather effects inside the boxes (Prem).
@@ -498,7 +504,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
        drawLine(Color.White.copy(alpha=.28f),Offset(18.dp.toPx(),1.dp.toPx()),Offset(size.width-18.dp.toPx(),1.dp.toPx()),1.dp.toPx(),StrokeCap.Round)
       }
       Column(Modifier.fillMaxSize().padding(15.dp)){
-       Text("${item[0]}  ${item[1]}",fontSize=14.sp,fontWeight=FontWeight.Medium,color=Color(0xFFE6F6FA),fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+       Text("${item[0]}  ${item[1]}",fontSize=14.sp,fontWeight=FontWeight.Medium,color=Color(0xFFE6F6FA),fontFamily=FontFamily.SansSerif,maxLines=2,overflow=TextOverflow.Ellipsis)
        Spacer(Modifier.height(10.dp))
        Text(item[2],fontSize=32.sp,lineHeight=34.sp,fontWeight=FontWeight.SemiBold,color=Color.White,fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
        Text(item[3],fontSize=13.sp,color=Color(0xFFA9D8E8),fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -550,30 +556,32 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  }
  }
  }
+ val daysScroll=rememberScrollState()
+ val settingsScroll=rememberScrollState()
+ val goTab:(Int)->Unit={next->
+  if(next==0&&!show14&&!showRadar&&!showSettings)navScope.launch{homeScroll.animateScrollTo(0)}
+  if(showSettings&&next!=3)dashboardRevision++
+  showRadar=next==1
+  show14=next==2
+  showSettings=next==3
+ }
  // Page dots pinned to the very bottom as an overlay (Prem: "put that
  // down") - no black bar behind the city title.
  Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()){
   val curIdx=cityList.indexOfFirst{it.lat==place.lat&&it.lon==place.lon}.coerceAtLeast(0)
   val dotStart=(curIdx-1).coerceIn(0,max(0,cityList.size-3))
   Row(Modifier.fillMaxWidth().height(20.dp).graphicsLayer{alpha=dotsAlpha},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){cityList.drop(dotStart).take(3).forEach{city->Box(Modifier.padding(horizontal=3.5.dp).size(if(city.lat==place.lat&&city.lon==place.lon)8.dp else 6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=if(city.lat==place.lat&&city.lon==place.lon)1f else .35f)).clickable{choose(city)})}}
-  Row(Modifier.widthIn(max=760.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal=12.dp).padding(bottom=8.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF0B3547).copy(alpha=.82f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(28.dp)).navigationBarsPadding().padding(horizontal=8.dp,vertical=8.dp),horizontalArrangement=Arrangement.SpaceBetween){
-   listOf(Triple("⌂︎","Dashboard",!show14),Triple("◎︎","Radar",false),Triple("▦︎","14 Days",show14),Triple("⚙︎","Settings",false)).forEach{(icon,label,active)->
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(if(active)Color.White.copy(alpha=.16f) else Color.Transparent).clickable{when(label){"Radar"->showRadar=true;"Settings"->showSettings=true;"14 Days"->show14=true;else->navScope.launch{homeScroll.animateScrollTo(0)}}}.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
-     Text(icon,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=23.sp,lineHeight=25.sp)
-     Text(label,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=12.sp,fontFamily=FontFamily.SansSerif,maxLines=1,softWrap=false)
-     if(active)Box(Modifier.padding(top=3.dp).width(34.dp).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=.55f)))
-    }
-   }
-  }
+  BottomTabs(0,goTab)
  }
  if(selectedMetric!=null&&d!=null&&h!=null&&c!=null) MetricDetailDialog(selectedMetric!!,place.name.substringBefore(","),d,h,c,shownAir,metricDay,todayIdx,{metricDay=it},{selectedMetric=null})
  if(selectedDay!=null&&d!=null&&h!=null&&c!=null) DayDetailDialog(place.name.substringBefore(","),d,h,c,selectedDay!!,todayIdx,{selectedDay=it},{selectedDay=null})
- if(show14&&d!=null) FourteenDaysDialog(place.name.substringBefore(","),d,shownAir,todayIdx,imperial,place.lat,place.lon,{show14=false;selectedDay=it}){show14=false}
- if(showRadar) androidx.compose.ui.window.Dialog(onDismissRequest={showRadar=false},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("Weather map",Modifier.weight(1f),color=Color.White,fontSize=21.sp);TextButton(onClick={showRadar=false}){Text("Done")}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=c?.optDouble("temperature_2m")?.roundToInt(),symbol=Data.symbol(code,day),seedJson=remember(place.lat,place.lon,dataKey){buildRadarSeed(this@MainActivity,place,cityList)})} }
+ if(show14&&d==null)TabPage(2,goTab,{show14=false}){Text("Forecast unavailable · refresh Dashboard",Modifier.systemBarsPadding().padding(20.dp),color=Color.White)}
+ if(show14&&d!=null) FourteenDaysDialog(place.name.substringBefore(","),d,shownAir,todayIdx,imperial,place.lat,place.lon,daysScroll,goTab,{show14=false;selectedDay=it}){show14=false}
+ if(showRadar) TabPage(1,goTab,{showRadar=false}){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("Weather map",Modifier.weight(1f),color=Color.White,fontSize=21.sp);TextButton(onClick={showRadar=false}){Text("Done")}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=c?.optDouble("temperature_2m")?.roundToInt(),symbol=Data.symbol(code,day),seedJson=remember(place.lat,place.lon,dataKey){buildRadarSeed(this@MainActivity,place,cityList)})} }
  if(showRoute) RouteDialog{showRoute=false}
   if(showCameras) CamerasDialog(place){showCameras=false}
   if(showDriving) DrivingModeDialog(place,c?.optDouble("temperature_2m")?.roundToInt(),Data.condition(code),c?.optDouble("wind_speed_10m")?.roundToInt(),c?.optDouble("wind_gusts_10m")?.roundToInt(),speedUnit,imperial,wxAlerts,{showDriving=false;showCameras=true}){showDriving=false}
-  if(showSettings) SettingsDialog(imperial,alertsOn,{imperial=!imperial;Data.prefs(this@MainActivity).edit().putBoolean("imperial",imperial).apply()},{alertsOn=!alertsOn;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",alertsOn).putBoolean("alerts_prompted",true).apply();if(alertsOn){requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}},{showSettings=false;showRoute=true},{showSettings=false;showDriving=true},{showSettings=false;showCameras=true},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareForecastText(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx),if(wxAlerts.isNotEmpty())" ⚠ "+wxAlerts.first().title else "")}},saved,{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply();refresh++},onLocate={showSettings=false;gpsSync=true;Data.prefs(this@MainActivity).edit().putBoolean("gps_sync",true).apply();requestGps()},onDataChanged={refresh++}){showSettings=false;dashboardRevision++}
+  if(showSettings) SettingsDialog(settingsScroll,goTab,imperial,alertsOn,{imperial=!imperial;Data.prefs(this@MainActivity).edit().putBoolean("imperial",imperial).apply()},{alertsOn=!alertsOn;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",alertsOn).putBoolean("alerts_prompted",true).apply();if(alertsOn){requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}},{showSettings=false;showRoute=true},{showSettings=false;showDriving=true},{showSettings=false;showCameras=true},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareForecastText(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx),if(wxAlerts.isNotEmpty())" ⚠ "+wxAlerts.first().title else "")}},saved,{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply();refresh++},onLocate={showSettings=false;gpsSync=true;Data.prefs(this@MainActivity).edit().putBoolean("gps_sync",true).apply();requestGps()},onDataChanged={refresh++}){showSettings=false;dashboardRevision++}
  if(showAlertPrompt) AlertDialog(onDismissRequest={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()},title={Text("Weather alert notifications?")},text={Text("Get severe weather (Environment Canada / NWS) and rain/snow starting & ending notifications with times (small ding) in the background, checked about every 30 minutes — even when the app is closed. You can change this anytime in Settings.")},confirmButton={TextButton(onClick={showAlertPrompt=false;alertsOn=true;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",true).putBoolean("alerts_prompted",true).apply();requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}){Text("Turn on alerts")}},dismissButton={TextButton(onClick={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()}){Text("Not now")}})
  if(search) LocationsScreen(saved,place,imperial,{search=false},{p,saveIt->choose(p,saveIt)},{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply()},{search=false;requestGps()},startSearch=searchDirect,gpsPlace=gpsPlace)
  }
@@ -590,7 +598,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  val wx=LocalWx.current
  val count=min(24,(times?.length()?:0)-start).coerceAtLeast(0)
  val titles=listOf("Conditions" to "Temperature (°${if(imperial)"F" else "C"})",
-  "Precipitation" to "Intensity & Chance","Wind" to "Speed & Gusts")
+  "Precipitation" to "Intensity & Chance","Wind" to "Speed & Gusts · $speedUnit")
  val glyphs=listOf("☁︎","❄︎","≋︎")
  Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=when(Data.selectedTheme){"liquid"->.48f;"frosted"->.92f;else->.72f}),Color(0xFF0B3245).copy(alpha=when(Data.selectedTheme){"liquid"->.58f;"frosted"->.95f;else->.80f}))),RoundedCornerShape(24.dp))
   .border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).clickable{onTap()}.padding(horizontal=18.dp,vertical=16.dp)){
@@ -619,7 +627,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    LaunchedEffect(m){growAnim.snapTo(0f);growAnim.animateTo(1f,tween(650,easing=FastOutSlowInEasing))}
    val use24=android.text.format.DateFormat.is24HourFormat(LocalContext.current)
    val available=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.coerceAtMost(760)-68
-   val colW=(available.toFloat()/(available/58).coerceAtLeast(1)).dp
+   val colW=(available.toFloat()/(available/(if(mode==2)86 else 58)).coerceAtLeast(1)).dp
    Column(Modifier.horizontalScroll(rememberScrollState()).graphicsLayer{alpha=.25f+.75f*grow;translationX=(1f-grow)*48f}){
     Row{for(k in 0 until count){val i=start+k
      Box(Modifier.width(colW).clip(RoundedCornerShape(10.dp)).background(if(k==0)Color.White.copy(alpha=.18f) else Color.Transparent).padding(vertical=4.dp),contentAlignment=Alignment.Center){
@@ -670,7 +678,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
       Row{for(k in 0 until count){val i=start+k
        Column(Modifier.width(colW),horizontalAlignment=Alignment.CenterHorizontally){
         Text("${h.num("wind_speed_10m",i)}",fontSize=17.sp,color=wx.fg,fontFamily=FontFamily.SansSerif)
-        Text("gust ${h.num("wind_gusts_10m",i)} $speedUnit",fontSize=10.sp,color=wx.dim,
+        Text("Gust ${h.num("wind_gusts_10m",i)}",fontSize=10.sp,color=wx.dim,
          fontFamily=FontFamily.SansSerif,maxLines=1)}}}
      }
      else->{ // Conditions: icon + chance + temperature.
@@ -693,29 +701,30 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
 }
 // Next-hour precipitation minute bars (blue), iOS-style. Real Open-Meteo
 // minutely_15 values interpolated across 60 minutes; hidden when dry.
-@Composable fun MinutePrecipCard(code:Int,vals:List<Double>,imperial:Boolean){
- if(vals.isEmpty()||(vals.maxOrNull()?:0.0)<=0.02) return
+@Composable fun MinutePrecipCard(outlook:HourOutlook,vals:List<Double>,imperial:Boolean){
+ if(vals.isEmpty()||vals.sum()<=0) return
  val wx=LocalWx.current
- val snow=code in 71..77||code in 85..86
+ val snow=outlook.kind=="Snow"
  val total=vals.sum()
  Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=when(Data.selectedTheme){"liquid"->.48f;"frosted"->.92f;else->.72f}),Color(0xFF0B3245).copy(alpha=when(Data.selectedTheme){"liquid"->.58f;"frosted"->.95f;else->.80f}))),RoundedCornerShape(24.dp))
   .border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).padding(horizontal=18.dp,vertical=16.dp)){
-  Text(if(snow)"Snow — next hour" else "Rain — next hour",fontSize=17.sp,
+  Text(outlook.kind+" · next hour",fontSize=17.sp,
    fontWeight=FontWeight.SemiBold,color=wx.fg,fontFamily=FontFamily.SansSerif)
   Text("${if(snow)Units.snowCm(total,imperial) else Units.precipMm(total,imperial)} expected in the next 60 minutes",
    fontSize=13.sp,color=wx.dim,fontFamily=FontFamily.SansSerif)
   Spacer(Modifier.height(12.dp))
+  Text("15-minute data · estimated by minute"+(outlook.end?.let{" · ends in ~$it min"}?:""),fontSize=12.sp,color=wx.dim)
   val growAnim=remember(vals){Animatable(0f)}; val grow=growAnim.value
   LaunchedEffect(vals){growAnim.snapTo(0f);growAnim.animateTo(1f,tween(700,easing=FastOutSlowInEasing))}
   Canvas(Modifier.fillMaxWidth().height(64.dp)){
-   val maxV=max(vals.maxOrNull()?:0.0,0.2)
+   val maxV=max(vals.maxOrNull()?:0.0,0.001)
    val bars=60; val bw=size.width/bars
    for(b in 0 until bars){
     val t=b/(bars-1f)*(vals.size-1)
     val lo=t.toInt().coerceIn(0,vals.size-1); val hi=min(lo+1,vals.size-1)
     val v=vals[lo]+(vals[hi]-vals[lo])*(t-lo)
-    val bh=(3f+(size.height-8f)*(v/maxV).toFloat()*grow)
-    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF6EC6FF),Color(0xFF2E7CF6))),
+    val bh=if(v==0.0)0f else (3f+(size.height-8f)*(v/maxV).toFloat()*grow)
+    drawRoundRect(Brush.verticalGradient(if(snow)listOf(Color.White,Color(0xFF98DFFF)) else listOf(Color(0xFF6EC6FF),Color(0xFF2E7CF6))),
      topLeft=Offset(b*bw+bw*.22f,size.height-bh),
      size=androidx.compose.ui.geometry.Size(bw*.56f,bh),
      cornerRadius=androidx.compose.ui.geometry.CornerRadius(bw*.28f,bw*.28f))
@@ -906,7 +915,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   for(i in 0..899){
    val xf=hash2(i,71);val depth=hash2(i,72)
    val gy=sceneBottom*(.86f+depth*.135f);val gx=xf*W
-   val bh=(3f+depth*depth*13f)*(.55f+hash2(i,73)*.9f)
+   val bh=if(v==0.0)0f else (3f+depth*depth*13f)*(.55f+hash2(i,73)*.9f)
    val gust=sin(phase*6.283f*(2f+windF*3f)-xf*9f+depth*3f)
    val lean=(windF*9f+gust*(1.5f+windF*5.5f))*(.35f+depth)
    val sway=sin(phase*6.283f*2f+i*.37f)*(.6f+windF*2f)
@@ -946,7 +955,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    h=h xor (h ushr 16)
    return (h and 0xFFFFFF)/16777216f
  }
- if(snow)for(i in 0..229){
+ if(snow)for(i in 0 until when(code){71,85->85;75,86->265;else->160}){
    val seedX=rnd(i,11); val seedY=rnd(i,23); val depth=rnd(i,37)
    val tier=rnd(i,41); val sizeJ=rnd(i,53); val alphaJ=rnd(i,67)
    val swayPhase=rnd(i,71)*6.283f; val swayAmp=(2f+rnd(i,83)*(4f+depth*11f))
@@ -967,7 +976,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  }
  // Realistic rain: many short, thin, faint drops, hash-randomized like
  // the snow so no lines/columns form. Whole fall cycles = seamless.
- if(rain||thunder)for(i in 0..449){
+ if(rain||thunder)for(i in 0 until when(code){51,53,61,80->110;65,82,95,96,99->450;else->240}){
    val seedX=rnd(i,211); val seedY=rnd(i,223); val depth=rnd(i,227)
    val jitter=rnd(i,229); val alphaJ=rnd(i,233)
    val cycles=(15f+depth*13f+jitter*4f).toInt().toFloat()  // whole falls/loop
@@ -982,3 +991,23 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  }
 }
 
+
+@Composable fun BottomTabs(current:Int,go:(Int)->Unit){
+  Row(Modifier.widthIn(max=760.dp).fillMaxWidth().padding(horizontal=12.dp).padding(bottom=8.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF0B3547).copy(alpha=.82f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(28.dp)).navigationBarsPadding().padding(horizontal=8.dp,vertical=8.dp),horizontalArrangement=Arrangement.SpaceBetween){
+   listOf(Triple("⌂︎","Dashboard",current==0),Triple("◎︎","Radar",current==1),Triple("▦︎","14 Days",current==2),Triple("⚙︎","Settings",current==3)).forEach{(icon,label,active)->
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(if(active)Color.White.copy(alpha=.16f) else Color.Transparent).clickable{go(when(label){"Radar"->1;"14 Days"->2;"Settings"->3;else->0})}.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
+     Text(icon,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=23.sp,lineHeight=25.sp)
+     Text(label,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=12.sp,fontFamily=FontFamily.SansSerif,maxLines=1,softWrap=false)
+     if(active)Box(Modifier.padding(top=3.dp).width(34.dp).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=.55f)))
+    }
+   }
+  }
+}
+@Composable fun TabPage(tab:Int,go:(Int)->Unit,close:()->Unit,content:@Composable ()->Unit){
+ androidx.compose.ui.window.Dialog(onDismissRequest=close,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+  Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF164E6E),Color(0xFF0B3547)))),horizontalAlignment=Alignment.CenterHorizontally){
+   Box(Modifier.fillMaxWidth().weight(1f)){content()}
+   BottomTabs(tab,go)
+  }
+ }
+}

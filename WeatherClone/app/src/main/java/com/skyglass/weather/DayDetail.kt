@@ -203,6 +203,16 @@ fun DayDetailDialog(
                         color = Color.White.copy(alpha = .75f), fontSize = 13.sp
                     )
                 }
+                val speedUnit=if(Units.imperial(androidx.compose.ui.platform.LocalContext.current))" mph" else " km/h"
+                for((key,label,unit) in listOf(Triple("wind_speed_10m","Wind",speedUnit),Triple("relative_humidity_2m","Humidity","%"),Triple("uv_index","UV index",""))){
+                    val valid=hours.filter{hourly.optJSONArray(key)?.optDouble(it)?.isFinite()==true}
+                    if(valid.size>1){
+                        val series=valid.map{hourly.dbl(key,it)}
+                        Text(label,color=Color.White,fontSize=20.sp,modifier=Modifier.padding(top=14.dp))
+                        LineChart(values=series,minV=0.0,maxV=if(unit=="%")100.0 else maxOf(1.0,series.maxOrNull()?:1.0),unit=unit,labels=valid.map{hourly.str("time",it).takeLast(5)})
+                    }
+                }
+
 
                 // Precipitation totals.
                 Text(

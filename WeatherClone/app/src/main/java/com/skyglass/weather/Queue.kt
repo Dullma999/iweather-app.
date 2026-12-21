@@ -88,7 +88,7 @@ fun GlassDropdown(options: List<Pair<String, String>>, selected: String, onPick:
 
 // ---------- Settings ----------
 @Composable
-fun SettingsDialog(
+fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit,
     imperial: Boolean, alertsOn: Boolean,
     onUnits: () -> Unit, onAlerts: () -> Unit,
     onRoute: () -> Unit, onDriving: () -> Unit, onCameras: () -> Unit,
@@ -100,11 +100,11 @@ fun SettingsDialog(
     onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    TabPage(3,go,onDismiss) {
       androidx.compose.runtime.CompositionLocalProvider(LocalWx provides wxThemeFor(3,false), androidx.compose.material3.LocalContentColor provides Color.White) {
         Column(
-            Modifier.fillMaxSize().background(Color(0xFF141B33)).systemBarsPadding()
-                .verticalScroll(rememberScrollState()).padding(16.dp)
+            Modifier.fillMaxSize().background(Color.Transparent).systemBarsPadding()
+                .verticalScroll(scroll).padding(16.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("⚙︎ Settings", Modifier.weight(1f), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -114,8 +114,8 @@ fun SettingsDialog(
             Glass("DASHBOARD") {
                 val prefs=Data.prefs(ctx)
                 fun idKey(id:String)=if(id=="radar_save")id else "dash_"+id
-                for((id,label) in listOf("radar" to "Precipitation map","precip" to "Precipitation chart","winter" to "Winter","tools" to "Travel tools","extras" to "Driving and local conditions","air" to "Air quality","wind" to "Wind","moon" to "Moon phase","map_first" to "Map above hourly forecast","radar_save" to "Battery saver · static preview")){
-                    var enabled by remember(id){mutableStateOf(prefs.getBoolean(idKey(id),id!="map_first"&&id!="radar_save"))}
+                for((id,label) in listOf("background" to "Refresh saved cities in background","route_risks" to "Route risk alerts · first 4 saved routes, assuming departure now (requires alerts, uses OSRM)","radar" to "Precipitation map","precip" to "Precipitation chart","winter" to "Winter","tools" to "Travel tools","extras" to "Driving and local conditions","air" to "Air quality","wind" to "Wind","moon" to "Moon phase","map_first" to "Map above hourly forecast","radar_save" to "Battery saver · static preview")){
+                    var enabled by remember(id){mutableStateOf(prefs.getBoolean(idKey(id),id!="map_first"&&id!="radar_save"&&id!="route_risks"))}
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Text(label,Modifier.weight(1f),color=Color.White)
                         Switch(checked=enabled,onCheckedChange={enabled=it;prefs.edit().putBoolean(idKey(id),it).apply()})

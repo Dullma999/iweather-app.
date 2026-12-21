@@ -112,20 +112,22 @@ object Alerts {
 }
 
 // ---------- Rain starting soon (Open-Meteo minutely_15) ----------
-fun precipNextHour(p:Place):Pair<Int?,List<Double>>{
- val j=Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&current=precipitation&minutely_15=precipitation&forecast_days=1")
- val cur=j.optJSONObject("current")?:return null to emptyList()
- val m=j.optJSONObject("minutely_15")?:return null to emptyList()
- val times=m.optJSONArray("time")?:return null to emptyList()
- val vals=m.optJSONArray("precipitation")?:return null to emptyList()
- val now=cur.optString("time")
- val start=(0 until times.length()).firstOrNull{times.optString(it)>=now}?:return null to emptyList()
- val next=(start until min(start+4,times.length())).map{vals.optDouble(it,0.0)}
- if(cur.optDouble("precipitation",0.0)>0.05) return null to next // already precipitating
- for(i in start until min(start+5,times.length())){
-  if(vals.optDouble(i,0.0)>0.1) return (i-start)*15 to next
- }
- return null to next
+data class HourOutlook(val first:Int?,val second:List<Double>,val kind:String,val end:Int?)
+fun precipNextHour(p:Place):HourOutlook{
+ val m=Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timeformat=unixtime&minutely_15=precipitation,snowfall,rain,weather_code&forecast_days=2").getJSONObject("minutely_15")
+ val times=m.getJSONArray("time")
+ val now=System.currentTimeMillis()/60000*60
+ // Each 15-minute total covers the interval ending at its timestamp.
+ val slots=(0 until 60).map{minute->(0 until times.length()).first{times.getLong(it)>now+minute*60}}
+ fun values(key:String)=slots.map{m.getJSONArray(key).getDouble(it)/15.0}
+ val liquid=values("precipitation")
+ val snow=values("snowfall")
+ val icy=slots.any{m.optJSONArray("weather_code")?.optInt(it) in listOf(56,57,66,67)}
+ val kind=when{icy->"Freezing precipitation";snow.sum()>0&&values("rain").sum()>0->"Mixed precipitation";snow.sum()>0->"Snow";else->"Rain"}
+ val series=if(kind=="Snow")snow else liquid
+ val begin=series.indexOfFirst{it>0}
+ val end=if(begin>=0)(begin+1 until 60).firstOrNull{series[it]<=0} else null
+ return HourOutlook(begin.takeIf{it>0},series,kind,end)
 }
 fun rainStartingInMinutes(p:Place):Int?=precipNextHour(p).first
 
@@ -193,6 +195,12 @@ fun precipEvents(p:Place):List<Triple<String,String,String>>{
   if(code in 71..77||code in 85..86) snowHours++
  }
  InfoTile("WINTER · NEXT 24 HOURS","Snow ${Units.snowCm(snow24,imp)}"+if(freezeHours>0)" · ⚠ freezing rain" else "",defaultExpanded=true){
+  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+   for(span in listOf(3,6,12,24)){
+    val amounts=(start until start+span).mapNotNull{h.optJSONArray("snowfall")?.optDouble(it)?.takeIf{v->v.isFinite()}}
+    Column{Text("+${span}h",fontSize=12.sp);Text(if(amounts.size==span)Units.snowCm(amounts.sum(),imp) else "—",fontSize=13.sp)}
+   }
+  }
   Text("Snowfall: ${Units.snowCm(snow24,imp)}${if(snowHours>0)" over ~$snowHours h" else ""}",fontSize=18.sp)
   Text(when{freezeHours>=3->"⚠ Freezing-rain risk: HIGH ($freezeHours h forecast) — icy roads likely"
             freezeHours>0->"⚠ Freezing-rain risk: possible ($freezeHours h forecast)"
@@ -325,7 +333,7 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
  }
 }
 
-private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,startSec:Long,imperial:Boolean=false):String{
+fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,startSec:Long,imperial:Boolean=false,onRisk:((String)->Unit)?=null):String{
  val route=Data.get("https://router.project-osrm.org/route/v1/driving/${start.lon},${start.lat};${dest.lon},${dest.lat}?overview=full&geometries=geojson")
  val r0=route.optJSONArray("routes")?.optJSONObject(0) ?: throw Exception("no route found")
  val totalKm=r0.optDouble("distance")/1000.0
@@ -351,7 +359,7 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
  }).distinct().sorted()
  val lats=sampleKms.joinToString(","){pointAt(it).first.toString()}
  val lons=sampleKms.joinToString(","){pointAt(it).second.toString()}
- val fc=Data.getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&hourly=temperature_2m,precipitation,snowfall,wind_gusts_10m,weather_code,visibility&forecast_days=3&timeformat=unixtime&timezone=auto")
+ val fc=Data.getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&hourly=temperature_2m,precipitation,snowfall,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,weather_code,visibility&forecast_days=3&timeformat=unixtime&timezone=auto")
  val nowSec=startSec
  val sb=StringBuilder()
  sb.appendLine("${start.name.substringBefore(",")} → ${dest.name.substringBefore(",")}: ${Units.distKm(totalKm,imperial)}, ~${"%.1f".format(totalKm/speedKmh)} h driving at ${Units.speedKmh(speedKmh,imperial)} average")
@@ -374,14 +382,24 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
   val code=h.optJSONArray("weather_code")?.optInt(ti,-1)?:-1
   val whenStr=java.text.SimpleDateFormat("EEE h:mm a",java.util.Locale.ENGLISH).format(java.util.Date(arrive*1000))
   val flags=mutableListOf<String>()
+  val before=pointAt(km-2.0)
+  val after=pointAt(km+2.0)
+  val bearing=FloatArray(2)
+  android.location.Location.distanceBetween(before.first,before.second,after.first,after.second,bearing)
+  val direction=h.optJSONArray("wind_direction_10m")?.optDouble(ti)?:Double.NaN
+  val cross=gust*kotlin.math.abs(kotlin.math.sin(Math.toRadians(direction-bearing[1])))
+  if(bearing[0]>0&&cross>=40)flags+="⚠ Estimated crosswind gust "+Units.speedKmh(cross,imperial)
+  if(h.optJSONArray("temperature_2m")?.optDouble(ti)?.isFinite()==true&&temp<=2&&(precip>0||(h.optJSONArray("relative_humidity_2m")?.optDouble(ti)?:0.0)>=95))flags+="⚠ Possible icy surface · air temperature and moisture estimate"
   if(gust>=60) flags+="⚠ gusts ${Units.speedKmh(gust,imperial)} — high-profile vehicle caution"
   if(code in listOf(56,57,66,67)) flags+="⚠ freezing rain"
   if(snow>0.2) flags+="❄ snow ${Units.snowCm(snow,imperial)}/h"
-  h.optJSONArray("visibility")?.optDouble(ti)?.takeIf{it.isFinite()}?.let{flags+="Visibility "+Units.visKm(it/1000.0,imperial)}
+  h.optJSONArray("visibility")?.optDouble(ti)?.takeIf{it.isFinite()}?.let{flags+=(if(it<1000)"⚠ Low visibility " else "Visibility ")+Units.visKm(it/1000.0,imperial)}
   if(precip>2.5&&snow==0.0&&code in listOf(61,63,65,80,81,82)) flags+="🌧 heavy rain"
   val tag=when{km==sleepKm->"🛏 SLEEP STOP";km==0.0->"Start";km==totalKm->"Destination";else->Units.distKm(km,imperial)}
+  if(onRisk!=null)flags.firstOrNull{it.contains("⚠")}?.let{onRisk("$tag · $whenStr · $it")}
   sb.appendLine("$tag · $whenStr · ${Units.tempC(temp,imperial)} ${Data.condition(code)} · gust ${Units.speedKmh(gust,imperial)}${if(flags.isEmpty())"" else "\n   "+flags.joinToString(" · ")}")
  }
+ if(onRisk!=null)return sb.toString()
  // Tonight at the sleep stop.
  val sleepIdx=sampleKms.indexOf(sleepKm)
  val (sLat,sLon)=pointAt(sleepKm)
