@@ -146,7 +146,7 @@ open class WeatherWidget : AppWidgetProvider() {
                     val aq = runCatching { JSONObject(prefs.getString("air_cache_${place.lat},${place.lon}", "") ?: "") }.getOrNull()
                     val aqi = aq?.optJSONObject("current")?.optDouble("us_aqi", Double.NaN) ?: Double.NaN
                     val pm = aq?.optJSONObject("current")?.optDouble("pm2_5", Double.NaN) ?: Double.NaN
-                    extra = if (!aqi.isNaN()) "Air quality  AQI ${aqi.roundToInt()}" +
+                    if (!aqi.isNaN()) "Air quality  AQI ${aqi.roundToInt()}" +
                         (if (!pm.isNaN()) "\nPM2.5 ${pm.roundToInt()} µg/m³" else "") +
                         "\n" + when { aqi <= 50 -> "Good"; aqi <= 100 -> "Moderate"; aqi <= 150 -> "Unhealthy for sensitive groups"; else -> "Unhealthy" }
                     else "Air quality\nOpen app to load AQI"
@@ -154,7 +154,7 @@ open class WeatherWidget : AppWidgetProvider() {
                 "sunmoon" -> {
                     val sr = daily?.optJSONArray("sunrise")?.optString(1)?.takeLast(5) ?: daily?.optJSONArray("sunrise")?.optString(0)?.takeLast(5) ?: "—"
                     val ss = daily?.optJSONArray("sunset")?.optString(1)?.takeLast(5) ?: daily?.optJSONArray("sunset")?.optString(0)?.takeLast(5) ?: "—"
-                    extra = "☀︎ Sunrise $sr · Sunset $ss\n☾ Moon — tap for phase"
+                    "☀︎ Sunrise $sr · Sunset $ss\n☾ Moon — tap for phase"
                 }
                 "radar" -> extra = "Radar  ● Live\nLive precipitation — tap to open map"
                 "camera" -> {
