@@ -12,11 +12,11 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 #status{position:fixed;left:10px;bottom:182px;z-index:2000;color:#fff;background:rgba(28,28,30,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:12px;padding:7px 11px;font-size:14px;pointer-events:none;max-width:85%}
 #srcbtn{position:fixed;top:10px;left:10px;z-index:2000;border:0;border-radius:11px;padding:11px 13px;color:#fff;background:rgba(28,28,30,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:15px;font-weight:bold;max-width:44vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #layerpick{position:fixed;top:10px;right:10px;z-index:2000;border:0;border-radius:11px;padding:11px 13px;color:#fff;background:rgba(28,28,30,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:17px;font-weight:bold;max-width:48vw}
-#legend{position:fixed;left:10px;top:70px;z-index:2000;color:#fff;background:rgba(28,28,30,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:16px;padding:12px 14px;font-size:15px;display:none}
-#legend .ttl{font-weight:bold;font-size:16px;margin-bottom:6px}
-#legend .grad{display:flex;gap:10px;align-items:stretch}
-#legend .bar{width:16px;border-radius:8px;min-height:150px}
-#legend .labs{display:flex;flex-direction:column;justify-content:space-between;padding:2px 0;font-size:14px}
+#legend{position:fixed;left:10px;top:64px;z-index:2000;color:#fff;background:rgba(28,28,30,.68);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:12px;padding:8px 10px;font-size:11px;display:none;max-width:38vw}
+#legend .ttl{font-weight:bold;font-size:12px;margin-bottom:4px}
+#legend .grad{display:flex;gap:6px;align-items:stretch}
+#legend .bar{width:10px;border-radius:5px;min-height:82px}
+#legend .labs{display:flex;flex-direction:column;justify-content:space-between;padding:1px 0;font-size:11px}
 #bar{position:fixed;bottom:calc(28px + env(safe-area-inset-bottom,0px));left:10px;right:10px;z-index:2000;display:none;flex-direction:column;gap:7px;background:rgba(28,28,30,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:12px 14px;border-radius:20px;color:#fff;font-size:15px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
 #bar .top{display:flex;align-items:center;gap:8px}
 #bar .ttl{flex:none;font-weight:bold;font-size:16px}
@@ -28,7 +28,8 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 #bar input{width:100%;height:36px;accent-color:#0a84ff}
 #bar input::-webkit-slider-thumb{width:26px;height:26px}
 #ticks{display:flex;justify-content:space-between;font-size:14px;color:rgba(255,255,255,.75);font-weight:bold}
-.bubble{background:#fff;color:#123;border-radius:20px;padding:7px 13px;font-weight:bold;font-size:17px;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap}
+.bubble{background:#fff;color:#123;border-radius:20px;padding:6px 11px;font-weight:bold;font-size:15px;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap;text-align:center}
+.darkbase .leaflet-base-pane{filter:brightness(.72) contrast(1.12) saturate(.55)}
 .glab{color:#fff;font-size:13px;font-weight:bold;text-shadow:0 1px 3px #000;text-align:center;pointer-events:none}
 </style>
 </head>
@@ -45,7 +46,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 <option value="clouds">☁ Clouds</option>
 </select>
 <div id="legend"></div>
-<div id="status">v3.20.33 · Loading…</div>
+<div id="status">v3.20.34 · Loading…</div>
 <div id="bar">
  <div class="top"><span class="ttl">Forecast</span><button id="play">▶</button><span id="stamp">—</span>
  <span class="tgl"><button id="m1" class="on">1h</button><button id="m12">12h</button></span></div>
@@ -54,7 +55,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.20.33 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.20.34 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
@@ -72,22 +73,31 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   var srcIndex=0, baseLayer=null, labelLayer=null, tileErrors=0, tilesLoaded=0, overlay=null, gridGroup=null;
   var map=L.map('map',{zoomControl:!preview,dragging:!preview,scrollWheelZoom:!preview,doubleClickZoom:!preview,touchZoom:!preview,attributionControl:true});
   map.setView([lat,lon],10);
+  // Explicit panes: base(200) < radar tiles(450) < heat(460) < markers(600)
+  // < city labels(680). The heat canvas used to sit on the map container
+  // at z-640, above every pane: it buried city labels and washed the
+  // dark basemap + precip colours into a pale grey blob.
+  [['base',200],['radar',450],['heat',460],['labels',680]].forEach(function(cfg){
+    if(!map.getPane(cfg[0])){ map.createPane(cfg[0]); map.getPane(cfg[0]).style.zIndex=cfg[1]; map.getPane(cfg[0]).style.pointerEvents='none'; }
+  });
   var heatCanvas=document.createElement('canvas');
-  heatCanvas.style.cssText='position:absolute;inset:0;pointer-events:none;filter:blur(14px);opacity:.88;z-index:640;mix-blend-mode:screen';
-  map.getContainer().appendChild(heatCanvas);
+  heatCanvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none;filter:blur(7px);opacity:.85';
+  map.getPane('heat').appendChild(heatCanvas);
   var heatVals=[];
+  function hexA(hex,a){ var n=parseInt(hex.slice(1),16); return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')'; }
   function drawHeat(){
     var size=map.getSize(), dpr=window.devicePixelRatio||1;
+    L.DomUtil.setPosition(heatCanvas,map.containerPointToLayerPoint([0,0]));
     heatCanvas.width=size.x*dpr; heatCanvas.height=size.y*dpr;
     heatCanvas.style.width=size.x+'px'; heatCanvas.style.height=size.y+'px';
     var ctx=heatCanvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,size.x,size.y);
-    ctx.globalCompositeOperation='lighter';
+    ctx.globalCompositeOperation='source-over';
     heatVals.forEach(function(h){
       var pt=map.latLngToContainerPoint([h.lat,h.lon]);
       var r=h.r;
       var g=ctx.createRadialGradient(pt.x,pt.y,0,pt.x,pt.y,r);
-      g.addColorStop(0,h.col); g.addColorStop(1,'rgba(0,0,0,0)');
+      g.addColorStop(0,hexA(h.col,.92)); g.addColorStop(.55,hexA(h.col,.55)); g.addColorStop(1,hexA(h.col,0));
       ctx.globalAlpha=h.a; ctx.fillStyle=g;
       ctx.beginPath(); ctx.arc(pt.x,pt.y,r,0,6.2832); ctx.fill();
     });
@@ -99,11 +109,11 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     if(baseLayer) map.removeLayer(baseLayer);
     if(labelLayer){ map.removeLayer(labelLayer); labelLayer=null; }
     var s=sources[i]; tileErrors=0; tilesLoaded=0;
-    baseLayer=L.tileLayer(s.url,{maxZoom:17,attribution:s.attr+' · Radar © RainViewer · Forecast © Open-Meteo'});
+    baseLayer=L.tileLayer(s.url,{maxZoom:17,pane:'base',attribution:s.attr+' · Radar © RainViewer · Forecast © Open-Meteo'});
+    map.getContainer().classList.toggle('darkbase',i===0);
     baseLayer.on('tileerror',function(){tileErrors++; status.textContent='Tile errors: '+tileErrors+' ('+s.label+') — tap Map button to switch source';});
     baseLayer.addTo(map);
     if(s.labels){
-      if(!map.getPane('labels')){ map.createPane('labels'); map.getPane('labels').style.zIndex=680; map.getPane('labels').style.pointerEvents='none'; }
       labelLayer=L.tileLayer(s.labels,{maxZoom:17,pane:'labels'});
       labelLayer.addTo(map);
     }
@@ -114,7 +124,8 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   document.getElementById('srcbtn').addEventListener('click',function(){setBase((srcIndex+1)%sources.length);});
   // Temperature bubble at the selected location.
   if(tempP!==null&&tempP!==''){
-    L.marker([lat,lon],{icon:L.divIcon({className:'',html:'<div class="bubble">'+tempP+'° '+symP+'</div>',iconSize:[92,38],iconAnchor:[46,19]})}).addTo(map);
+    L.circleMarker([lat,lon],{radius:5,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
+    L.marker([lat,lon],{interactive:false,icon:L.divIcon({className:'',html:'<div class="bubble">'+tempP+'° '+symP+'</div>',iconSize:[92,34],iconAnchor:[46,58]})}).addTo(map);
   } else {
     L.circleMarker([lat,lon],{radius:6,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
   }
@@ -126,7 +137,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   var bar=document.getElementById('bar'), legend=document.getElementById('legend');
 
   var SCALES={
-    precip:{title:'Precipitation',unit:'mm/h',steps:[[0.05,'#5ac8fa','Light'],[1,'#0a84ff',''],[2.5,'#30d158','Moderate'],[7,'#ffd60a',''],[15,'#ff9f0a','Heavy'],[30,'#ff453a','Extreme']]},
+    precip:{title:'Precipitation',unit:'mm/h',steps:[[0.01,'#38bdf8','Light'],[0.4,'#2563eb',''],[1.5,'#22c55e','Moderate'],[4,'#eab308',''],[9,'#f97316','Heavy'],[18,'#ef4444','Extreme']]},
     temp:{title:'Temperature',unit:imp?'°F':'°C',steps:[[-20,'#7c3aed',imp?'-4°':'-20°'],[-10,'#2563eb',imp?'14°':'-10°'],[0,'#38bdf8',imp?'32°':'0°'],[10,'#4ade80',imp?'50°':'10°'],[20,'#facc15',imp?'68°':'20°'],[30,'#f97316',imp?'86°':'30°'],[38,'#dc2626',imp?'100°+':'38°+']]},
     aqi:{title:'Air Quality',unit:'US AQI',steps:[[0,'#4ade80','Good 0'],[51,'#facc15','Moderate 51'],[101,'#fb923c','Sensitive 101'],[151,'#ef4444','Unhealthy 151'],[201,'#a855f7','Very unhealthy 201']]},
     wind:{title:'Wind',unit:imp?'mph':'km/h',steps:[[0,'#a5f3fc','0'],[15,'#4ade80',imp?'9':'15'],[30,'#facc15',imp?'19':'30'],[45,'#fb923c',imp?'28':'45'],[60,'#ef4444',imp?'37+ gust caution':'60+ gust caution']]},
@@ -161,11 +172,11 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     heatVals=[]; drawHeat();
     var url=host+frames[frameIndex].path+(isSat?'/256/{z}/{x}/{y}/0/0_0.png':'/256/{z}/{x}/{y}/4/1_1.png');
     var old=overlay;
-    overlay=L.tileLayer(url,{opacity:isSat?0.85:0.88,maxNativeZoom:7,maxZoom:17});
+    overlay=L.tileLayer(url,{opacity:isSat?0.85:0.9,maxNativeZoom:7,maxZoom:17,pane:'radar'});
     overlay.addTo(map);
     if(old){ var done=false; var drop=function(){ if(!done){done=true; map.removeLayer(old);} };
       overlay.on('load',drop); setTimeout(drop,1200); }
-    range.max=frames.length-1; range.value=frameIndex;
+    range.max=frames.length-1; range.step=1; range.value=frameIndex;
     stamp.textContent=fmtTime(frames[frameIndex].time);
     if(!isSat) status.textContent='Observed radar + nowcast \u00b7 RainViewer';
   }
@@ -215,13 +226,23 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
       var mpp=156543.03*Math.cos(lat*Math.PI/180)/Math.pow(2,map.getZoom());
       spacing=Math.max(40,Math.min(280,30000/mpp));
     }
+    // Seed points are saved cities (far apart): cap the blob radius or one
+    // city paints a giant grey disc over the whole map.
+    var blobR=Math.max(52,Math.min(150,spacing*0.8));
+    var rawVals=[];
     grid.points.forEach(function(p,pi){
       var series=grid.vars[varName]&&grid.vars[varName][pi];
       var v=series?series[ti]:null;
       if(v!==null&&v!==undefined&&tiFrac>0&&series[ti+1]!==null&&series[ti+1]!==undefined)
         v=v+(series[ti+1]-v)*tiFrac;
+      // Snowfall cm/h counts toward precipitation colour (~1 cm snow = 1 mm water).
+      if(layer==='precip'&&grid.vars.snow&&grid.vars.snow[pi]){
+        var sv=grid.vars.snow[pi][ti];
+        if(sv!==null&&sv!==undefined) v=Math.max(v||0,sv);
+      }
+      rawVals.push(v);
       var col=(v===null||v===undefined)?null:colorFor(layer,v);
-      if(col) heatVals.push({lat:p.lat,lon:p.lon,col:col,a:layer==='temp'||layer==='aqi'?0.55:0.75,r:spacing*1.15});
+      if(col) heatVals.push({lat:p.lat,lon:p.lon,col:col,a:layer==='temp'||layer==='aqi'?0.5:0.85,r:blobR});
       var lab=gridLabels[pi];
       if(lab){
         var el=lab.getElement();
@@ -229,8 +250,20 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
         if(el&&el.textContent!==txt) el.textContent=txt;
       }
     });
+    // Midpoint blobs between nearby points: smoother coloured field from
+    // the sparse loaded-forecast seed instead of isolated discs.
+    for(var a=0;a<grid.points.length;a++) for(var b=a+1;b<grid.points.length;b++){
+      var va=rawVals[a], vb=rawVals[b];
+      if(va===null||va===undefined||vb===null||vb===undefined) continue;
+      var pa=map.latLngToContainerPoint([grid.points[a].lat,grid.points[a].lon]);
+      var pb=map.latLngToContainerPoint([grid.points[b].lat,grid.points[b].lon]);
+      var dd=Math.hypot(pa.x-pb.x,pa.y-pb.y);
+      if(dd<40||dd>340) continue;
+      var mv=(va+vb)/2, mc=colorFor(layer,mv);
+      if(mc) heatVals.push({lat:(grid.points[a].lat+grid.points[b].lat)/2,lon:(grid.points[a].lon+grid.points[b].lon)/2,col:mc,a:layer==='temp'||layer==='aqi'?0.42:0.7,r:blobR*0.85});
+    }
     drawHeat();
-    range.max=12; range.value=Math.round(frameIndex);
+    range.max=12; range.step=0.1; range.value=frameIndex;
     stamp.textContent=fmtTime(stampEpoch);
     status.textContent='Forecast \u00b7 '+(grid.source||'Open-Meteo');
   }
@@ -253,7 +286,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     if(name==='clouds'){
       clearOverlay();
       var d=new Date(Date.now()-86400000).toISOString().slice(0,10);
-      overlay=L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/'+d+'/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg',{opacity:0.85,maxNativeZoom:9,maxZoom:17,attribution:'NASA GIBS'});
+      overlay=L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/'+d+'/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg',{opacity:0.85,maxNativeZoom:9,maxZoom:17,pane:'radar',attribution:'NASA GIBS'});
       overlay.addTo(map);
       status.textContent='Clouds (NASA MODIS) '+d;
       return;
@@ -284,9 +317,9 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     playBtn.textContent=playing?'❚❚':'▶';
     if(playing){ timer=setInterval(function(){
       var max=Number(range.max);
-      var step=(layer==='sat'||(layer==='precip'&&mode==='1h'))?1:0.2;
+      var step=(layer==='sat'||(layer==='precip'&&mode==='1h'))?1:0.1;
       render(frameIndex>=max?0:Math.min(max,frameIndex+step));
-    },layer==='sat'||(layer==='precip'&&mode==='1h')?900:220); }
+    },layer==='sat'||(layer==='precip'&&mode==='1h')?800:110); }
     else if(timer){ clearInterval(timer); timer=null; }
   });
   range.addEventListener('input',function(){render(Number(range.value));});

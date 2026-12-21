@@ -49,7 +49,7 @@ open class WeatherWidget : AppWidgetProvider() {
         fun cityFor(c: Context, id: Int): Place {
             val prefs = Data.prefs(c)
             val entry = prefs.getString("widget_city_$id", null)
-            if (entry != null) {
+            if (entry != null && entry != "__GPS__") {
                 val a = entry.split("|")
                 if (a.size == 3) runCatching { return Place(a[0], a[1].toDouble(), a[2].toDouble()) }
             }
@@ -63,9 +63,7 @@ open class WeatherWidget : AppWidgetProvider() {
         fun renderOne(c: Context, manager: AppWidgetManager, id: Int, mode: String) {
             val prefs = Data.prefs(c)
             val place = cityFor(c, id)
-            val cacheKey = if (place.lat == Data.place(c).lat && place.lon == Data.place(c).lon) "cache"
-                else "cache_${place.lat},${place.lon}"
-            val data = runCatching { JSONObject(prefs.getString(cacheKey, "")!!) }.getOrNull()
+            val data = Data.cached(c, place)
             val current = data?.optJSONObject("current"); val daily = data?.optJSONObject("daily")
             val hourly = data?.optJSONObject("hourly")
             val hi = daily?.optJSONArray("temperature_2m_max")?.optDouble(1, Double.NaN)
@@ -203,14 +201,24 @@ class CompactWidget : WeatherWidget() { override val mode = "compact" }
 
 class WeatherWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
     override fun doWork(): Result = try {
-        val place = Data.place(applicationContext)
-        val data = Data.forecast(place, Units.imperial(applicationContext))
-        if (place == Data.place(applicationContext)) {
-            Data.prefs(applicationContext).edit().putString("cache", data.toString())
-                .putString("cache_${place.lat},${place.lon}", data.toString()).apply()
-            WeatherWidget.renderAll(applicationContext)
-            runCatching { WeatherWidget.refreshImages(applicationContext) }
+        val prefs = Data.prefs(applicationContext)
+        // GPS-following widgets refresh from the last known GPS city, so
+        // they track Prem on the road even if the app was last left on a
+        // saved city.
+        val gpsWidget = prefs.all.any { (k, v) -> k.startsWith("widget_city_") && v == "__GPS__" }
+        val gps = prefs.getString("gps_city", "")?.split("|")
+        val targets = mutableListOf(Data.place(applicationContext))
+        if (gpsWidget && gps != null && gps.size == 3) {
+            val gp = Place("My Location (${gps[0]})", gps[1].toDouble(), gps[2].toDouble())
+            if (targets.none { it.lat == gp.lat && it.lon == gp.lon }) targets.add(gp)
         }
+        for (place in targets) {
+            val data = Data.forecast(place, Units.imperial(applicationContext))
+            prefs.edit().putString("cache", data.toString())
+                .putString("cache_${place.lat},${place.lon}", data.toString()).apply()
+        }
+        WeatherWidget.renderAll(applicationContext)
+        runCatching { WeatherWidget.refreshImages(applicationContext) }
         Result.success()
     } catch (e: Exception) { Result.retry() }
 }

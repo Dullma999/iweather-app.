@@ -1,0 +1,1 @@
+GlassSky 3.20.34: radar fixed — true dark map, city labels on top, small legend, coloured 12h precipitation from loaded forecast with smooth playback; widget My Location (follows GPS) option; observed station name + distance always shown in Canada.

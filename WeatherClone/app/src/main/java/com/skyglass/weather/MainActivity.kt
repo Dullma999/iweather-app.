@@ -227,7 +227,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  // so a >30-min cache (or an expired 429 backoff) actually refreshes
  // instead of sitting at e.g. "Updated 12:04 PM" all afternoon.
  LaunchedEffect(Unit){while(true){delay(60_000);autoTick++}}
- // BATCH architecture (v3.20.33): ONE multi-location Open-Meteo request
+ // BATCH architecture (v3.20.34): ONE multi-location Open-Meteo request
  // for every stale/missing saved city on launch; swipe = instant cache,
  // zero network. Refresh at most every 30 min (manual pull throttled
  // 60 s); HTTP 429 = silent 15-min backoff, cache stays on screen.
@@ -315,8 +315,9 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  val shownData=if(dataKey==placeKey)data else null
  val shownUpdated=Data.cacheTime(this@MainActivity,place).takeIf{it>0} ?: lastUpdated
  val shownObserved=if(observedKey==placeKey)observed else null
+ val blendObserved=shownObserved?.takeIf{it.distKm<=75.0} // far station: label only, model condition/temp
  val shownAir=if(airKey==placeKey)air else null
- val c=shownData?.optJSONObject("current"); val d=shownData?.optJSONObject("daily"); val h=shownData?.optJSONObject("hourly"); val modelCode=c?.optInt("weather_code",-1)?:-1; val code=shownObserved?.code?:modelCode
+ val c=shownData?.optJSONObject("current"); val d=shownData?.optJSONObject("daily"); val h=shownData?.optJSONObject("hourly"); val modelCode=c?.optInt("weather_code",-1)?:-1; val code=blendObserved?.code?:modelCode
  // City-local now from the forecast UTC offset — never the device clock
  // or a stale cached current.time (that gave night scene + 1 AM hourly
  // at 9:56 AM).
@@ -346,7 +347,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
      Text("  ⌄",color=Color.White.copy(alpha=.85f),fontSize=20.sp)
      val region=place.name.substringAfter(",","").trim()
      if(region.isNotEmpty()) Text("  $region",color=Color.White.copy(alpha=.78f),fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-     if(c!=null) Text("  ${(shownObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${shownObserved?.condition?:Data.condition(code)}",
+     if(c!=null) Text("  ${(blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${blendObserved?.condition?:Data.condition(code)}",
       color=Color.White,fontSize=16.sp,fontWeight=FontWeight.SemiBold,fontFamily=FontFamily.SansSerif,maxLines=1,
       modifier=Modifier.graphicsLayer{alpha=((homeScroll.value-260)/520f).coerceIn(0f,1f);translationY=(1f-alpha)*10f})
     }
@@ -375,9 +376,9 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
    translationY=-homeScroll.value*.34f
    transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,0f)
   },horizontalAlignment=Alignment.Start){
-  val shownTemp by animateIntAsState((shownObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c?.optDouble("temperature_2m"))?.roundToInt()?:0,spring(dampingRatio=.9f,stiffness=120f),label="temp")
+  val shownTemp by animateIntAsState((blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c?.optDouble("temperature_2m"))?.roundToInt()?:0,spring(dampingRatio=.9f,stiffness=120f),label="temp")
   Text(if(c!=null)"$shownTemp\u00B0" else "\u2014",fontSize=96.sp,fontWeight=FontWeight.Light,color=Color.White,style=hdrShadow,lineHeight=100.sp,letterSpacing=(-3).sp,fontFamily=FontFamily.SansSerif)
-  Text(shownObserved?.condition?:Data.condition(code),fontSize=28.sp,lineHeight=32.sp,fontWeight=FontWeight.SemiBold,color=Color.White,style=hdrShadow,fontFamily=FontFamily.SansSerif)
+  Text(blendObserved?.condition?:Data.condition(code),fontSize=28.sp,lineHeight=32.sp,fontWeight=FontWeight.SemiBold,color=Color.White,style=hdrShadow,fontFamily=FontFamily.SansSerif)
   if(c!=null&&d!=null){Text("\u2191${d.num("temperature_2m_max",todayIdx)}\u00B0 / \u2193${d.num("temperature_2m_min",todayIdx)}\u00B0",fontSize=16.sp,fontWeight=FontWeight.SemiBold,color=Color.White.copy(alpha=.96f),style=hdrShadow,fontFamily=FontFamily.SansSerif);Text("Feels like ${c.optDouble("apparent_temperature").roundToInt()}\u00B0",fontSize=14.sp,color=Color.White.copy(alpha=.88f),style=hdrShadow,fontFamily=FontFamily.SansSerif)}
   if(shownObserved!=null) Text(shownObserved!!.source,fontSize=11.sp,color=Color.White.copy(alpha=.78f),style=hdrShadow,modifier=Modifier.padding(top=4.dp))
  }

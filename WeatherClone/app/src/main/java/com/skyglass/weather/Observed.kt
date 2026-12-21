@@ -15,7 +15,8 @@ data class Observed(
     val code: Int,               // weather code for scene/effects
     val tempC: Double?,          // observed temperature (Celsius)
     val source: String,          // label shown under header
-    val precip: Boolean
+    val precip: Boolean,
+    val distKm: Double = 0.0   // distance to the observing station
 )
 
 object ObservedWx {
@@ -43,44 +44,50 @@ object ObservedWx {
         }
     }
 
-    // Environment Canada nearest station (Canada only; bbox query).
+    // Environment Canada nearest station (Canada only). The search box
+    // widens until a station is found, so the observed line always shows
+    // in Canada with the station name + distance; MainActivity only
+    // blends condition/temp when the station is reasonably near.
     fun ec(place: Place): Observed? {
         if (place.lat !in 41.0..84.0 || place.lon !in -142.0..-52.0) return null
-        val bbox = "${place.lon - 0.7},${place.lat - 0.5},${place.lon + 0.7},${place.lat + 0.5}"
-        val j = Data.get(
-            "https://api.weather.gc.ca/collections/citypageweather-realtime/items" +
-                "?f=json&bbox=$bbox&limit=60"
-        )
-        val feats = j.optJSONArray("features") ?: return null
-        var best: Observed? = null; var bestDist = 50.0
-        for (i in 0 until feats.length()) {
-            val f = feats.optJSONObject(i) ?: continue
-            val coords = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
-            val dist = distKm(place.lat, place.lon, coords.optDouble(1), coords.optDouble(0))
-            if (dist >= bestDist) continue
-            val cc = f.optJSONObject("properties")?.optJSONObject("currentConditions") ?: continue
-            val cond = cc.optJSONObject("condition")?.optJSONObject("en")?.optString("value")
-                ?: cc.optJSONObject("condition")?.optString("en") ?: ""
-            val code = codeFor(cond) ?: continue
-            val temp = cc.optJSONObject("temperature")?.optJSONObject("value")?.optDouble("en", Double.NaN)
-            val station = cc.optJSONObject("station")?.optJSONObject("value")?.optString("en") ?: ""
-            // Freshness: skip observations older than 3 hours when dated.
-            val ts = cc.optJSONObject("timestamp")?.optString("en") ?: ""
-            val ageH = runCatching {
-                (System.currentTimeMillis() -
-                    java.time.Instant.parse(ts).toEpochMilli()) / 3600000.0
-            }.getOrNull()
-            if (ageH != null && (ageH > 3.0 || ageH < -1.0)) continue
-            bestDist = dist
-            best = Observed(
-                condition = cond.ifBlank { Data.condition(code) },
-                code = code,
-                tempC = temp?.takeIf { !it.isNaN() },
-                source = "Observed at ${station.ifBlank { "nearest station" }} · Environment Canada",
-                precip = code in 51..67 || code in 71..77 || code in 80..86 || code in 95..99
+        for (span in listOf(0.7, 2.0, 5.0, 12.0)) {
+            val bbox = "${place.lon - span},${place.lat - span * 0.7},${place.lon + span},${place.lat + span * 0.7}"
+            val j = Data.get(
+                "https://api.weather.gc.ca/collections/citypageweather-realtime/items" +
+                    "?f=json&bbox=$bbox&limit=200"
             )
+            val feats = j.optJSONArray("features") ?: continue
+            var best: Observed? = null; var bestDist = Double.MAX_VALUE
+            for (i in 0 until feats.length()) {
+                val f = feats.optJSONObject(i) ?: continue
+                val coords = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
+                val dist = distKm(place.lat, place.lon, coords.optDouble(1), coords.optDouble(0))
+                if (dist >= bestDist) continue
+                val cc = f.optJSONObject("properties")?.optJSONObject("currentConditions") ?: continue
+                val cond = cc.optJSONObject("condition")?.optJSONObject("en")?.optString("value")
+                    ?: cc.optJSONObject("condition")?.optString("en") ?: ""
+                val code = codeFor(cond) ?: continue
+                val temp = cc.optJSONObject("temperature")?.optJSONObject("value")?.optDouble("en", Double.NaN)
+                val station = cc.optJSONObject("station")?.optJSONObject("value")?.optString("en") ?: ""
+                val ts = cc.optJSONObject("timestamp")?.optString("en") ?: ""
+                val ageH = runCatching {
+                    (System.currentTimeMillis() -
+                        java.time.Instant.parse(ts).toEpochMilli()) / 3600000.0
+                }.getOrNull()
+                if (ageH != null && (ageH > 3.0 || ageH < -1.0)) continue
+                bestDist = dist
+                best = Observed(
+                    condition = cond.ifBlank { Data.condition(code) },
+                    code = code,
+                    tempC = temp?.takeIf { !it.isNaN() },
+                    source = "Observed at ${station.ifBlank { "nearest station" }}, ${dist.roundToInt()} km · Environment Canada",
+                    precip = code in 51..67 || code in 71..77 || code in 80..86 || code in 95..99,
+                    distKm = dist
+                )
+            }
+            if (best != null) return best
         }
-        return best
+        return null
     }
 
     // RainViewer latest radar frame sampled at the location. Returns
@@ -98,7 +105,7 @@ object ObservedWx {
         val url = "$host$path/256/$z/$xTile/$yTile/2/1_1.png"
         val conn = URL(url).openConnection() as java.net.HttpURLConnection
         conn.connectTimeout = 10000; conn.readTimeout = 10000
-        conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.33")
+        conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.34")
         val bmp = try {
             conn.inputStream.use { BitmapFactory.decodeStream(it) }
         } finally { conn.disconnect() } ?: return false

@@ -33,6 +33,8 @@ class WidgetConfigActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var style by remember { mutableStateOf(prefs.getString("widget_style", "glass") ?: "glass") }
+                val existing = prefs.getString("widget_city_$widgetId", null)
+                var chosenGps by remember { mutableStateOf(existing == null || existing == "__GPS__") }
                 var chosen by remember { mutableStateOf<Place?>(null) }
                 Column(
                     Modifier.fillMaxSize().background(Color(0xFF141B33)).systemBarsPadding()
@@ -41,10 +43,14 @@ class WidgetConfigActivity : ComponentActivity() {
                     Text("Widget settings", color = Color.White, fontSize = 22.sp)
                     Spacer(Modifier.height(12.dp))
                     Text("City for this widget", color = Color.White.copy(alpha = .8f), fontSize = 15.sp)
-                    val all = (listOf(current) + cities).distinctBy { "${it.lat},${it.lon}" }
-                    for (p in all) Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = chosen?.lat == p.lat && chosen?.lon == p.lon,
-                            onClick = { chosen = p })
+                    // My Location first: widget follows GPS as Prem drives.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = chosenGps, onClick = { chosenGps = true; chosen = null })
+                        Text("⌖ My Location (follows GPS)", color = Color.White, fontSize = 16.sp)
+                    }
+                    for (p in cities) Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = !chosenGps && chosen?.lat == p.lat && chosen?.lon == p.lon,
+                            onClick = { chosenGps = false; chosen = p })
                         Text(p.name, color = Color.White, fontSize = 16.sp)
                     }
                     Spacer(Modifier.height(12.dp))
@@ -59,8 +65,10 @@ class WidgetConfigActivity : ComponentActivity() {
                     Button(onClick = {
                         val edit = prefs.edit().putString("widget_style", style)
                         val p = chosen
-                        if (p != null && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID)
-                            edit.putString("widget_city_$widgetId", "${p.name}|${p.lat}|${p.lon}")
+                        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                            if (chosenGps) edit.putString("widget_city_$widgetId", "__GPS__")
+                            else if (p != null) edit.putString("widget_city_$widgetId", "${p.name}|${p.lat}|${p.lon}")
+                        }
                         edit.apply()
                         WeatherWidget.renderAll(this@WidgetConfigActivity)
                         setResult(Activity.RESULT_OK,
