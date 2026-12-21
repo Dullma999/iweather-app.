@@ -16,7 +16,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 #layertabs button{flex:1 0 auto;border:0;border-radius:11px;padding:9px 12px;color:rgba(18,51,68,.85);background:transparent;font-size:15px;font-weight:bold;white-space:nowrap}
 #layertabs button.on{background:#0a84ff;color:#fff}
 #legend{position:fixed;left:10px;top:118px;z-index:2000;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:12px;padding:8px 10px;font-size:11px;display:none;max-width:38vw}
-#legend .ttl{font-weight:bold;font-size:12px;margin-bottom:4px}
+#legend{max-height:40vh;overflow:auto} #legend .ttl{font-weight:bold;font-size:12px;margin-bottom:4px}
 #legend .grad{display:flex;gap:6px;align-items:stretch}
 #legend .bar{width:10px;border-radius:5px;min-height:82px}
 #legend .labs{display:flex;flex-direction:column;justify-content:space-between;padding:1px 0;font-size:11px}
@@ -59,517 +59,248 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS error/.test(st.textContent)) st.textContent='Radar ready'; return true;};
 (function(){
+  'use strict';
   var params=new URLSearchParams(location.search);
-  var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
-  var preview=params.get('preview')==='1';
-  var tempP=params.get('temp'), symP=params.get('sym')||'';
-  var imp=params.get('imp')==='1';
-  var status=document.getElementById('status');
+  function coord(name,fallback,min,max){
+    var s=params.get(name),v=Number(s);
+    return s!==null&&s!==''&&Number.isFinite(v)&&v>=min&&v<=max?v:fallback;
+  }
+  var lat=coord('lat',43.25,-85,85),lon=coord('lon',-79.87,-180,180);
+  var preview=params.get('preview')==='1', temp=params.get('temp'), symbol=params.get('sym')||'';
+  var status=document.getElementById('status'), range=document.getElementById('time'), stamp=document.getElementById('stamp');
+  var bar=document.getElementById('bar'), legend=document.getElementById('legend'), playBtn=document.getElementById('play');
+  var WMS='https://geo.weather.gc.ca/geomet', HOUR=3600000, MIN=60000;
+  var attribution='Environment and Climate Change Canada (MSC GeoMet)';
   var sources=[
-    {label:'Dark',url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',labels:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin, © OpenStreetMap contributors'},
-    {label:'Light',url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',labels:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin, \u00a9 OpenStreetMap contributors'},
-    {label:'OpenTopoMap',url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)'},
+    {label:'Dark',url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',labels:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin'},
+    {label:'Light',url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',labels:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin'},
+    {label:'OpenTopoMap',url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors, SRTM · OpenTopoMap'},
     {label:'OSM France',url:'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors'},
-    {label:'Esri Street',url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin · © OpenStreetMap contributors'},
+    {label:'Esri Street',url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin'},
     {label:'OpenStreetMap',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors'}
   ];
-  var srcIndex=0, baseLayer=null, labelLayer=null, tileErrors=0, tilesLoaded=0, overlay=null, gridGroup=null;
-  var map=L.map('map',{zoomControl:!preview,dragging:!preview,scrollWheelZoom:!preview,doubleClickZoom:!preview,touchZoom:!preview,attributionControl:false});
+  var map=L.map('map',{zoomControl:!preview,dragging:!preview,scrollWheelZoom:!preview,doubleClickZoom:!preview,touchZoom:!preview,
+    minZoom:3,maxZoom:17,maxBounds:[[-85,-180],[85,180]],maxBoundsViscosity:1});
   map.setView([lat,lon],10);
-  // Explicit panes: base(200) < radar tiles(450) < heat(460) < markers(600)
-  // < city labels(680). The heat canvas used to sit on the map container
-  // at z-640, above every pane: it buried city labels and washed the
-  // dark basemap + precip colours into a pale grey blob.
-  [['base',200],['radar',450],['heat',460],['labels',680]].forEach(function(cfg){
-    if(!map.getPane(cfg[0])){ map.createPane(cfg[0]); map.getPane(cfg[0]).style.zIndex=cfg[1]; map.getPane(cfg[0]).style.pointerEvents='none'; }
-  });
-  var heatCanvas=document.createElement('canvas');
-  heatCanvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none;display:none';
-  map.getPane('heat').appendChild(heatCanvas);
-  var heatVals=[];
-  function hexA(hex,a){ var n=parseInt(hex.slice(1),16); return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')'; }
-  function drawHeat(){
-    var size=map.getSize(), dpr=window.devicePixelRatio||1;
-    L.DomUtil.setPosition(heatCanvas,map.containerPointToLayerPoint([0,0]));
-    heatCanvas.width=size.x*dpr; heatCanvas.height=size.y*dpr;
-    heatCanvas.style.width=size.x+'px'; heatCanvas.style.height=size.y+'px';
-    var ctx=heatCanvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
-    ctx.clearRect(0,0,size.x,size.y);
-    ctx.globalCompositeOperation='source-over';
-    heatVals.forEach(function(h){
-      var pt=map.latLngToContainerPoint([h.lat,h.lon]);
-      var r=h.r;
-      var g=ctx.createRadialGradient(pt.x,pt.y,0,pt.x,pt.y,r);
-      g.addColorStop(0,hexA(h.col,.95)); g.addColorStop(.72,hexA(h.col,.55)); g.addColorStop(1,hexA(h.col,0));
-      ctx.globalAlpha=h.a; ctx.fillStyle=g;
-      ctx.beginPath(); ctx.arc(pt.x,pt.y,r,0,6.2832); ctx.fill();
-    });
-    ctx.globalAlpha=1;
-  }
-  map.on('move zoom resize',drawHeat);
+  [['base',200],['radar',450],['labels',680]].forEach(function(c){map.createPane(c[0]);map.getPane(c[0]).style.zIndex=c[1];map.getPane(c[0]).style.pointerEvents='none';});
+  var base=null,labels=null,baseIndex=0;
   function setBase(i){
-    srcIndex=i;
-    if(baseLayer) map.removeLayer(baseLayer);
-    if(labelLayer){ map.removeLayer(labelLayer); labelLayer=null; }
-    var s=sources[i]; tileErrors=0; tilesLoaded=0;
-    baseLayer=L.tileLayer(s.url,{maxZoom:17,pane:'base',attribution:s.attr+' · Radar © RainViewer · Forecast © Open-Meteo'});
-    map.getContainer().classList.toggle('darkbase',s.label==='Dark');
-    baseLayer.on('tileerror',function(){tileErrors++; status.textContent='Tile errors: '+tileErrors+' ('+s.label+') — tap Map button to switch source';});
-    baseLayer.addTo(map);
-    if(s.labels){
-      labelLayer=L.tileLayer(s.labels,{maxZoom:17,pane:'labels'});
-      labelLayer.addTo(map);
-    }
-    if(overlay&&overlay.bringToFront) overlay.bringToFront();
-    if(gridGroup&&gridGroup.bringToFront) gridGroup.bringToFront();
+    baseIndex=i;if(base)map.removeLayer(base);if(labels)map.removeLayer(labels);
+    var s=sources[i];
+    base=L.tileLayer(s.url,{maxNativeZoom:s.label==='Dark'||s.label==='Light'?16:17,maxZoom:17,pane:'base',attribution:s.attr}).addTo(map);
+    labels=s.labels?L.tileLayer(s.labels,{maxNativeZoom:16,maxZoom:17,pane:'labels'}).addTo(map):null;
     document.getElementById('srcbtn').textContent='Map: '+s.label+' ⇄';
   }
-  document.getElementById('srcbtn').addEventListener('click',function(){setBase((srcIndex+1)%sources.length);});
-  // Temperature bubble at the selected location.
-  if(tempP!==null&&tempP!==''){
-    L.circleMarker([lat,lon],{radius:5,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
-    L.marker([lat,lon],{interactive:false,icon:L.divIcon({className:'',html:'<div class="bubble">'+tempP+'° '+symP+'</div>',iconSize:[92,34],iconAnchor:[46,58]})}).addTo(map);
-  } else {
-    L.circleMarker([lat,lon],{radius:6,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
+  document.getElementById('srcbtn').onclick=function(){setBase((baseIndex+1)%sources.length);};
+  // One pin, never synthetic weather markers. Escape user-supplied display text.
+  L.circleMarker([lat,lon],{radius:6,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
+  if(temp!==null&&temp!==''){
+    var bubble=document.createElement('div');bubble.className='bubble';bubble.textContent=temp+'° '+symbol;
+    L.marker([lat,lon],{interactive:false,icon:L.divIcon({className:'',html:bubble,iconSize:[92,34],iconAnchor:[46,58]})}).addTo(map);
   }
-
-  var layer='precip', mode='1h', frameIndex=0, playing=false, timer=null, gridLoading=false, gridTries=0, layerGen=0;
-  function stopPlay(){ playing=false; if(timer){clearInterval(timer);timer=null;} var pb=document.getElementById('play'); if(pb)pb.textContent='▶'; }
-  var radarFrames=[], satFrames=[], host='';
-  // Environment Canada MSC GeoMet: free 1 km North American composite,
-  // separate real rain (mm/h) and snow (cm/h) layers, 6-min updates.
-  // Soft continuous snow texture, visible zoomed out. Outside North
-  // America we keep the RainViewer fallback.
-  var inNA=(lat>=16&&lat<=68&&lon>=-172&&lon<=-49);
-  var ecTimes=[]; // epoch seconds, oldest..latest observed
-  (function(){ var step=360, latest=Math.floor((Date.now()/1000-12*60)/step)*step;
-    for(var k=19;k>=0;k--) ecTimes.push(latest-k*step); })();
-  var ecPairs=[], ecActive=-1, ecFadeTimer=null, timelineIdx=19, ecPreloaded=false, ecErrors=0;
-  function ecIso(epoch){ return new Date(epoch*1000).toISOString().slice(0,19)+'Z'; }
-  function ecPair(){
-    var pair=[];
-    if(layer!=='snow') pair.push(L.tileLayer.wms('https://geo.weather.gc.ca/geomet',{
-      layers:'RADAR_1KM_RRAI',format:'image/png',transparent:true,version:'1.3.0',
-      opacity:0,pane:'radar',attribution:'Radar: Environment and Climate Change Canada (GeoMet)'}));
-    pair.push(L.tileLayer.wms('https://geo.weather.gc.ca/geomet',{
-      layers:'RADAR_1KM_RSNO',format:'image/png',transparent:true,version:'1.3.0',
-      opacity:0,pane:'radar',attribution:'Radar: Environment and Climate Change Canada (GeoMet)'}));
-    pair.forEach(function(l){ l.addTo(map); });
-    return pair;
+  var layer='precip',mode='1h',generation=0,frameToken=0,frames=[],index=0,shown=-1,playing=false,active=null,pending=null,playTimer=null,loadTimer=null,sliderTimer=null,moveTimer=null;
+  var capsCache={};
+  function query(q){return WMS+'?'+new URLSearchParams(q).toString();}
+  function fmt(t){return new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',month:'short',day:'numeric'});}
+  function setStatus(s){status.textContent=s;}
+  function duration(s){
+    var m=/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(s);
+    return m?((+m[1]||0)*24*HOUR+(+m[2]||0)*HOUR+(+m[3]||0)*MIN+(+m[4]||0)*1000):0;
   }
-  function clearEc(){
-    if(ecFadeTimer){ clearTimeout(ecFadeTimer); ecFadeTimer=null; }
-    ecPairs.forEach(function(pair){ pair.forEach(function(l){ map.removeLayer(l); }); });
-    ecPairs=[]; ecActive=-1;
+  function parseTimes(s){
+    var out=[];
+    String(s||'').trim().split(',').forEach(function(item){
+      var p=item.trim().split('/'),a=Date.parse(p[0]),b=Date.parse(p[1]),step=duration(p[2]||'');
+      if(p.length===3&&Number.isFinite(a)&&Number.isFinite(b)&&step>0){for(var t=a;t<=b&&out.length<4000;t+=step)out.push(t);}
+      else if(Number.isFinite(a))out.push(a);
+    });
+    return Array.from(new Set(out)).sort(function(a,b){return a-b;});
   }
-  function showEc(i){
-    frameIndex=Math.max(0,Math.min(ecTimes.length-1,i)); timelineIdx=frameIndex;
-    clearFc();
-    if(overlay){ map.removeLayer(overlay); overlay=null; }
-    if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
-    heatVals=[]; drawHeat();
-    // Two alternating layer pairs cross-faded for smooth playback.
-    var next=ecActive===0?1:0;
-    if(!ecPairs[next]) ecPairs[next]=ecPair();
-    var incoming=ecPairs[next], outgoing=ecActive>=0?ecPairs[ecActive]:null;
-    incoming.forEach(function(l){ l.setParams({time:ecIso(ecTimes[frameIndex])});
-      l.once('tileerror',function(){ var g=layerGen; if(ecErrors<3&&frameIndex>0){ecErrors++; setTimeout(function(){if(g===layerGen&&(layer==='precip'||layer==='snow'))showEc(frameIndex-1);},400);} }); });
-    var faded=false, gen=layerGen;
-    function fade(){ if(faded||gen!==layerGen) return; faded=true;
-      incoming.forEach(function(l){ l.setOpacity(0.92); });
-      if(outgoing) outgoing.forEach(function(l){ l.setOpacity(0); });
-      ecActive=next;
-    }
-    var pending=incoming.length;
-    incoming.forEach(function(l){ l.once('load',function(){ if(--pending<=0) fade(); }); });
-    if(ecFadeTimer) clearTimeout(ecFadeTimer);
-    ecFadeTimer=setTimeout(fade,900);
-    range.max=ecTimes.length+3; range.step=1; range.value=frameIndex;
-    stamp.textContent=fmtTime(ecTimes[frameIndex])+(frameIndex===ecTimes.length-1?' \u00b7 Latest':' \u00b7 Observed');
-    status.textContent=(layer==='snow'?'Observed snow radar':'Observed rain + snow radar')+' \u00b7 Environment Canada';
+  function children(el,name){return Array.from(el.children).filter(function(x){return x.localName===name;});}
+  function caps(id){
+    var prev=capsCache[id];
+    if(prev&&Date.now()-prev.at<4*MIN)return prev.promise;
+    var ctl=new AbortController(),timeout=setTimeout(function(){ctl.abort();},12000);
+    var promise=fetch(query({service:'WMS',version:'1.3.0',request:'GetCapabilities',layer:id}),{signal:ctl.signal,cache:'no-store'})
+      .then(function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.text();})
+      .then(function(s){
+        var xml=new DOMParser().parseFromString(s,'application/xml');
+        var el=Array.from(xml.getElementsByTagNameNS('*','Layer')).find(function(e){var n=children(e,'Name')[0];return n&&n.textContent===id;});
+        if(!el)throw Error('Layer unavailable');
+        var dim=children(el,'Dimension').find(function(d){return d.getAttribute('name')==='time';});
+        var times=dim?parseTimes(dim.textContent):[];
+        if(!times.length)throw Error('No available frames');
+        var styleNames=children(el,'Style').map(function(s){return children(s,'Name')[0].textContent;});
+        return {times:times,styles:styleNames};
+      }).finally(function(){clearTimeout(timeout);});
+    capsCache[id]={at:Date.now(),promise:promise};
+    promise.catch(function(){if(capsCache[id]&&capsCache[id].promise===promise)delete capsCache[id];});
+    return promise;
   }
-
-  var fcLayer=null;
-  function clearFc(){ if(fcLayer){ map.removeLayer(fcLayer); fcLayer=null; } }
-  function showForecastTiles(pos){
-    // Real forecast tiles, no blobs: EC HRDPS 2.5km precipitation rate
-    // WMS, hourly future TIME, same GeoMet host/style as 1h radar.
-    frameIndex=Math.max(0,Math.min(12,pos));
-    if(overlay){ map.removeLayer(overlay); overlay=null; }
-    if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
-    heatVals=[]; drawHeat(); clearEc();
-    var t=Math.floor(Date.now()/3600000)*3600+Math.round(frameIndex)*3600;
-    var old=fcLayer;
-    var TILE={precip:'HRDPS.CONTINENTAL_PR',snow:'HRDPS.CONTINENTAL_SN',temp:'HRDPS.CONTINENTAL_TT',wind:'HRDPS.CONTINENTAL_WSPD',pressure:'HRDPS.CONTINENTAL_PN-SLP',clouds:'HRDPS.CONTINENTAL_NT',aqi:'RAQDPS.SFC_PM2.5'};
-    fcLayer=L.tileLayer.wms('https://geo.weather.gc.ca/geomet',{
-      layers:TILE[layer]||TILE.precip,format:'image/png',transparent:true,version:'1.3.0',
-      time:ecIso(t),opacity:0.88,pane:'radar',
-      attribution:'Forecast: Environment and Climate Change Canada HRDPS (GeoMet)'});
-    fcLayer.addTo(map); var fcErr=0; fcLayer.on('tileerror',function(){ var g=layerGen; if(++fcErr===4&&g===layerGen){ status.textContent='Layer unavailable right now \u00b7 tap tab to retry'; } });
-    if(old){ var done=false; var drop=function(){ if(!done){done=true; map.removeLayer(old);} };
-      fcLayer.on('load',drop); setTimeout(drop,600); }
-    range.max=12; range.step=1; range.value=frameIndex;
-    stamp.textContent=fmtTime(t)+' \u00b7 +'+Math.round(frameIndex)+'h forecast';
-    status.textContent='Forecast '+layer+' \u00b7 EC HRDPS real tiles v'+((navigator.userAgent.match(/GlassSkyWeather\/([0-9.]+)/)||[])[1]||'');
-  }
-  var grid=null, gridMarkers=null, gridLabels=null; // {points:[{lat,lon}], times:[epoch], vars:{precip:[[..]],temp,snow,wind,gust,aqi}}
-  var range=document.getElementById('time'), stamp=document.getElementById('stamp'), playBtn=document.getElementById('play');
-  var bar=document.getElementById('bar'), legend=document.getElementById('legend');
-
-  var SCALES={
-    precip:{title:'Precipitation',unit:'mm/h',steps:[[0.05,'#38bdf8','Light'],[0.5,'#2563eb',''],[1.5,'#22c55e','Moderate'],[4,'#eab308',''],[9,'#f97316','Heavy'],[18,'#ef4444','Extreme']]},
-    temp:{title:'Temperature',unit:imp?'°F':'°C',steps:[[-20,'#7c3aed',imp?'-4°':'-20°'],[-10,'#2563eb',imp?'14°':'-10°'],[0,'#38bdf8',imp?'32°':'0°'],[10,'#4ade80',imp?'50°':'10°'],[20,'#facc15',imp?'68°':'20°'],[30,'#f97316',imp?'86°':'30°'],[38,'#dc2626',imp?'100°+':'38°+']]},
-    aqi:{title:'Air Quality',unit:'US AQI',steps:[[0,'#4ade80','Good 0'],[51,'#facc15','Moderate 51'],[101,'#fb923c','Sensitive 101'],[151,'#ef4444','Unhealthy 151'],[201,'#a855f7','Very unhealthy 201']]},
-    wind:{title:'Wind',unit:imp?'mph':'km/h',steps:[[0,'#a5f3fc','0'],[15,'#4ade80',imp?'9':'15'],[30,'#facc15',imp?'19':'30'],[45,'#fb923c',imp?'28':'45'],[60,'#ef4444',imp?'37+ gust caution':'60+ gust caution']]},
-    pressure:{title:'Pressure',unit:'hPa',steps:[[970,'#7c3aed','970 low'],[990,'#2563eb','990'],[1005,'#38bdf8','1005'],[1013,'#4ade80','1013'],[1025,'#facc15','1025'],[1040,'#f97316','1040 high']]},
-    snow:{title:'Snowfall',unit:'cm/h',steps:[[0.05,'#e0f2fe','Light'],[0.5,'#bae6fd',''],[1,'#7dd3fc','Moderate'],[2.5,'#38bdf8','Heavy'],[5,'#2563eb','Extreme']]}
+  function spec(id,style,title){return {id:id,style:style,title:title};}
+  var rain=spec('RADAR_1KM_RRAI','Radar-Rain_14colors','Rain · mm/h');
+  var snow=spec('RADAR_1KM_RSNO','Radar-Snow_14colors','Snow · cm/h');
+  var models={
+    temp:spec('GDPS_15km_AirTemp_2m','TEMPERATURE-LINEAR','Temperature · °C'),
+    wind:spec('GDPS_15km_WindSpeed_10m','WINDSPEEDKMH-LINEAR','Wind · km/h'),
+    pressure:spec('GDPS_15km_Pressure_MSL','Pressure_940to1080mb','Sea-level pressure · hPa'),
+    clouds:spec('GDPS_15km_TotalCloudCover','CLOUD','Cloud cover · %'),
+    aqi:spec('RAQDPS.SFC_PM2.5','PM2.5_0to100ugm3_Dis','Air quality · PM2.5 (µg/m³)')
   };
-  function colorFor(name,v){
-    var st=SCALES[name].steps, col=null;
-    for(var i=0;i<st.length;i++){ if(v>=st[i][0]) col=st[i][1]; }
-    return col;
+  function region(){
+    var c=map.getCenter(),x=c.lng,y=c.lat;
+    return {obs:y>=17&&y<=67&&x>=-170&&x<=-50,hr:y>=28&&y<=70&&x>=-152&&x<=-41,
+      aq:y>=17&&y<=80&&x>=-176&&x<=-19,sat:y>=-44&&y<=44&&x>=-180&&x<=2?(x<-105?'West':'East'):null};
   }
-  function showLegend(name){
-    if(preview||!SCALES[name]){ legend.style.display='none'; return; }
-    var sc=SCALES[name], html='<div class="ttl">'+sc.title+' ('+sc.unit+')</div>';
-    var cols=sc.steps.map(function(s){return s[1];}).reverse().join(',');
-    var labs=sc.steps.filter(function(s){return s[2];}).map(function(s){return s[2];}).reverse();
-    html+='<div class="grad"><div class="bar" style="background:linear-gradient(to bottom,'+cols+')"></div><div class="labs">'+labs.map(function(t){return '<span>'+t+'</span>';}).join('')+'</div></div>';
-    legend.innerHTML=html; legend.style.display='block';
+  function modelPrecip(r,which){
+    if(which==='snow')return r.hr?spec('HRDPS.CONTINENTAL.DIAG_SN_PT1H','Snow-Accum_0to100cm_BlueRed','Snow forecast · water equivalent'):spec('GDPS_15km_Snow-Accum1h','Snow-Accum_0to100cm_BlueRed','Snow forecast · water equivalent');
+    return r.hr?spec('HRDPS.CONTINENTAL.DIAG_PR_PT1H','PRECIPMM-LINEAR','Precipitation · 1h accumulation (mm)'):spec('GDPS_15km_Precip-Accum1h','PRECIPMM-LINEAR','Precipitation · 1h accumulation (mm)');
   }
-  function fmtTime(epoch){
-    var d=new Date(epoch*1000);
-    return d.toLocaleDateString([],{weekday:'short'})+' '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-  }
-  function clearOverlay(){
-    clearEc(); clearFc();
-    if(overlay){ map.removeLayer(overlay); overlay=null; }
-    if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
-    heatVals=[]; drawHeat();
-  }
-  function showTiles(frames,i,isSat){
-    clearEc(); clearFc();
-    if(!frames.length){ status.textContent=isSat?'Satellite loading…':'Layer loading…'; if(isSat) fetchRainViewer(); return; }
-    frameIndex=(i+frames.length)%frames.length;
-    if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
-    heatVals=[]; drawHeat();
-    var url=host+frames[frameIndex].path+(isSat?'/256/{z}/{x}/{y}/0/0_0.png':'/256/{z}/{x}/{y}/4/1_1.png');
-    var old=overlay;
-    overlay=L.tileLayer(url,{opacity:isSat?0.85:0.9,maxNativeZoom:7,maxZoom:17,pane:'radar'});
-    overlay.addTo(map);
-    if(old){ var done=false; var drop=function(){ if(!done){done=true; map.removeLayer(old);} };
-      overlay.on('load',drop); setTimeout(drop,600); }
-    range.max=frames.length-1; range.step=1; range.value=frameIndex;
-    stamp.textContent=fmtTime(frames[frameIndex].time);
-    if(!isSat) status.textContent='Observed radar + nowcast \u00b7 RainViewer';
-  }
-  function ensureGridMarkers(){
-    if(gridMarkers) return;
-    gridGroup=L.layerGroup(); gridMarkers=[]; gridLabels=[];
-    grid.points.forEach(function(p){
-      gridMarkers.push(null);
-      var lab=null;
-      if(!preview){
-        lab=L.marker([p.lat,p.lon],{interactive:false,icon:L.divIcon({className:'glab',html:'',iconSize:[40,14],iconAnchor:[20,7]})});
-        lab.addTo(gridGroup);
+  function makeFrames(specs,kind,source,opacity){
+    return Promise.all(specs.map(function(s){return caps(s.id);})).then(function(data){
+      var times=data[0].times.filter(function(t){return data.every(function(d){return d.times.indexOf(t)!==-1;});});
+      if(!times.length)throw Error('No common frames');
+      var now=Date.now(), valid;
+      if(kind==='observed'||kind==='satellite'){
+        var latest=times.filter(function(t){return t<=now;}).pop();
+        if(!latest||now-latest>3*HOUR)throw Error('No recent observations');
+        valid=times.filter(function(t){return t<=latest&&t>=latest-(preview?30*MIN:2*HOUR);});
+      }else{
+        var start=Math.floor(now/HOUR)*HOUR;
+        valid=times.filter(function(t){return t>=start&&t<=now+(mode==='12h'?12*HOUR:1*HOUR);});
+        if(!valid.length)throw Error('No current forecast frames');
       }
-      gridLabels.push(lab);
+      var checked=specs.map(function(s,i){return {id:s.id,style:data[i].styles.indexOf(s.style)>=0?s.style:'',title:s.title};});
+      return valid.map(function(t){return {time:t,specs:checked,kind:kind,source:source,opacity:opacity};});
     });
-    gridGroup.addTo(map);
   }
-  function showGrid(pos){
-    clearFc(); // HRDPS precip tiles must never sit under Wind/Temp/etc.
-    if(!(layer==='precip'||layer==='snow')||mode!=='1h'||!inNA) clearEc();
-    if(!grid){ status.textContent=gridLoading?'Forecast loading\u2026':'Forecast unavailable \u00b7 tap 1h for observed radar'; if(!gridLoading) loadGrid(); return; }
-    if(overlay){ map.removeLayer(overlay); overlay=null; }
-    frameIndex=Math.max(0,Math.min(12,pos));
-    ensureGridMarkers();
-    var varName={precip:'precip',temp:'temp',aqi:'aqi',wind:'wind',snow:'snow',pressure:'pressure'}[layer];
-    if(varName==='aqi'&&grid.aqiFailed){ status.textContent='Air quality unavailable \u00b7 tap 1h for radar'; return; }
-    if(!grid.vars[varName]||!grid.vars[varName].length||grid.vars[varName].every(function(x){return !x||x.every(function(v){return v===null||v===undefined;});})){
-      // e.g. Air Quality is not in the loaded-forecast seed: fetch the
-      // grid once, only because the user asked for this layer.
-      var keep=grid; grid=null; loadGrid(); if(gridLoading){grid=keep;}
-      status.textContent='Forecast loading\u2026'; return;
-    }
-    // Fractional position interpolates values, so playback moves smoothly.
-    // 12h: 1 step = 1 hour. 1h: 1 step = 5 minutes.
-    var nowSec=Date.now()/1000, tiFloat, stampEpoch;
-    if(mode==='1h'){
-      var elapsedMin=Math.max(0,(nowSec-grid.times[grid.startIdx])/60);
-      tiFloat=grid.startIdx+(elapsedMin+frameIndex*5)/60;
-      stampEpoch=nowSec+frameIndex*300;
-    } else {
-      tiFloat=grid.startIdx+frameIndex;
-      stampEpoch=grid.times[grid.startIdx]+frameIndex*3600;
-    }
-    var ti=Math.floor(tiFloat), tiFrac=tiFloat-ti;
-    var showLab=!preview&&(layer==='temp'||layer==='pressure'); heatVals=[];
-    var spacing=90;
-    if(grid.points.length>1&&grid.points[0]&&grid.points[1]){
-      var p0=map.latLngToContainerPoint([grid.points[0].lat,grid.points[0].lon]);
-      var p1=map.latLngToContainerPoint([grid.points[1].lat,grid.points[1].lon]);
-      spacing=Math.max(30,Math.abs(p1.x-p0.x));
-    }
-    if(!grid.regular){
-      var mpp=156543.03*Math.cos(lat*Math.PI/180)/Math.pow(2,map.getZoom());
-      spacing=Math.max(40,Math.min(280,30000/mpp));
-    }
-    // Seed points are saved cities (far apart): cap the blob radius or one
-    // city paints a giant grey disc over the whole map.
-    var blobR=Math.max(22,Math.min(95,spacing*0.65)); // like 1h radar: only precip areas coloured, no continent wash
-    var rawVals=[];
-    grid.points.forEach(function(p,pi){
-      var series=grid.vars[varName]&&grid.vars[varName][pi];
-      var v=series?series[ti]:null;
-      if(v!==null&&v!==undefined&&tiFrac>0&&series[ti+1]!==null&&series[ti+1]!==undefined)
-        v=v+(series[ti+1]-v)*tiFrac;
-      // Snowfall cm/h counts toward precipitation colour (~1 cm snow = 1 mm water).
-      if(layer==='precip'&&grid.vars.snow&&grid.vars.snow[pi]){
-        var sv=grid.vars.snow[pi][ti];
-        if(sv!==null&&sv!==undefined) v=Math.max(v||0,sv);
-      }
-      rawVals.push(v);
-      var col=(v===null||v===undefined)?null:colorFor(layer,v);
-      if(col) heatVals.push({lat:p.lat,lon:p.lon,col:col,a:layer==='temp'||layer==='aqi'||layer==='pressure'?0.5:(v<0.5?0.62:v<1.5?0.78:0.92),r:blobR});
-      var lab=gridLabels&&gridLabels[pi];
-      if(lab){
-        var el=lab.getElement();
-        var txt=showLab&&v!==null&&v!==undefined?(layer==='temp'?Math.round(imp?v*9/5+32:v)+'\u00b0':String(Math.round(v))):'';
-        if(el&&el.textContent!==txt) el.textContent=txt;
-      }
+  function stopPlay(){playing=false;clearTimeout(playTimer);playTimer=null;playBtn.textContent='▶';}
+  function removeImage(group){if(group)group.forEach(function(img){img.off();if(map.hasLayer(img))map.removeLayer(img);});}
+  function clearPending(){frameToken++;clearTimeout(loadTimer);loadTimer=null;removeImage(pending);pending=null;}
+  function clearImages(){clearPending();removeImage(active);active=null;shown=-1;legend.replaceChildren();legend.style.display='none';}
+  function showLegend(f){
+    if(preview||f.kind==='satellite'){legend.style.display='none';return;}
+    var key=f.specs.map(function(s){return s.id+'/'+s.style;}).join(',');
+    if(legend.dataset.key===key&&legend.childElementCount){legend.style.display='block';return;}
+    legend.replaceChildren();legend.dataset.key=key;
+    f.specs.forEach(function(s){
+      var title=document.createElement('div');title.className='ttl';title.textContent=s.title;legend.appendChild(title);
+      if(s.style){var im=document.createElement('img');im.alt='Provider color scale';im.src=query({service:'WMS',version:'1.3.0',request:'GetLegendGraphic',format:'image/png',sld_version:'1.1.0',layer:s.id,style:s.style});im.style.cssText='display:block;max-width:100%;max-height:105px;object-fit:contain';im.onerror=function(){im.remove();};legend.appendChild(im);}
     });
-    // Midpoint blobs between nearby points: smoother coloured field from
-    // the sparse loaded-forecast seed instead of isolated discs.
-    for(var a=0;a<grid.points.length;a++) for(var b=a+1;b<grid.points.length;b++){
-      if(!(b===a+1||b===a+9)) continue; // adjacent grid neighbours only
-      var va=rawVals[a], vb=rawVals[b];
-      if(va===null||va===undefined||vb===null||vb===undefined) continue;
-      if((layer==='precip'||layer==='snow')&&(va<0.05||vb<0.05)) continue;
-      var pa=map.latLngToContainerPoint([grid.points[a].lat,grid.points[a].lon]);
-      var pb=map.latLngToContainerPoint([grid.points[b].lat,grid.points[b].lon]);
-      var dd=Math.hypot(pa.x-pb.x,pa.y-pb.y);
-      if(dd<20||dd>spacing*1.7) continue;
-      var mv=(va+vb)/2, mc=colorFor(layer,mv);
-      if(mc) heatVals.push({lat:(grid.points[a].lat+grid.points[b].lat)/2,lon:(grid.points[a].lon+grid.points[b].lon)/2,col:mc,a:layer==='temp'||layer==='aqi'||layer==='pressure'?0.42:0.45,r:blobR*0.8});
-    }
-    drawHeat();
-    range.max=12; range.step=0.1; range.value=frameIndex;
-    stamp.textContent=fmtTime(stampEpoch);
-    status.textContent=(layer==='precip'&&!heatVals.length)?'Forecast \u00b7 no precipitation in view \u00b7 Open-Meteo v'+((navigator.userAgent.match(/GlassSkyWeather\/([0-9.]+)/)||[])[1]||''):'Forecast \u00b7 '+(grid.source||'Open-Meteo')+' v'+((navigator.userAgent.match(/GlassSkyWeather\/([0-9.]+)/)||[])[1]||'');
+    legend.style.display='block';
+  }
+  function schedule(){
+    clearTimeout(playTimer);
+    if(playing&&frames.length>1&&!document.hidden)playTimer=setTimeout(function(){render((index+1)%frames.length);},800);
+  }
+  function mapRequest(f,spec){
+    var b=map.getBounds(),s=Math.max(-85,b.getSouth()),n=Math.min(85,b.getNorth()),w=Math.max(-180,b.getWest()),e=Math.min(180,b.getEast());
+    if(s>=n||w>=e)throw Error('Map view outside coverage');
+    var sw=map.options.crs.project(L.latLng(s,w)),ne=map.options.crs.project(L.latLng(n,e));
+    var a=map.latLngToContainerPoint([n,w]),z=map.latLngToContainerPoint([s,e]);
+    var width=Math.max(64,Math.min(1024,Math.round(Math.abs(z.x-a.x)))),height=Math.max(64,Math.min(1024,Math.round(Math.abs(z.y-a.y))));
+    return {bounds:[[s,w],[n,e]],url:query({service:'WMS',version:'1.3.0',request:'GetMap',layers:spec.id,
+      styles:spec.style,crs:'EPSG:3857',bbox:[sw.x,sw.y,ne.x,ne.y].join(','),width:width,height:height,
+      format:'image/png',transparent:'TRUE',time:new Date(f.time).toISOString().replace('.000',''),exceptions:'XML'})};
   }
   function render(i){
-    if(layer==='sat'){ showTiles(satFrames,i===undefined?satFrames.length-1:i,true); return; }
-    if((layer==='precip'||layer==='snow')&&mode==='1h'&&inNA){
-      // One timeline: observed EC radar (past ~2 h, 6-min steps), then
-      // forecast +15/+30/+45/+60 min from the forecast grid.
-      var idx=(i===undefined)?ecTimes.length-1:Math.round(i); timelineIdx=idx;
-      if(idx<ecTimes.length){ showEc(idx); return; }
-      clearEc();
-      var mins=(idx-ecTimes.length+1)*15;
-      showForecastTiles(1); // real HRDPS tiles, no grid blobs
-      range.max=ecTimes.length+3; range.step=1; range.value=idx;
-      stamp.textContent=fmtTime(Date.now()/1000+mins*60)+' \u00b7 +'+mins+' min forecast';
-      status.textContent='Forecast \u00b7 EC HRDPS real tiles (observed radar is left of Latest)';
-      return;
+    if(!frames.length)return;
+    clearTimeout(playTimer);clearPending();index=Math.max(0,Math.min(frames.length-1,Math.round(i)));range.value=index;
+    var f=frames[index],token=frameToken,gen=generation,requests;
+    try{requests=f.specs.map(function(spec){return mapRequest(f,spec);});}catch(e){setStatus(e.message);stopPlay();return;}
+    setStatus('Loading '+f.source+'…');
+    // GeoMet accepts only ONE layer per GetMap. Rain + snow are a single
+    // atomic frame group of two requests, never a comma-separated layers request.
+    var group=requests.map(function(req){return L.imageOverlay(req.url,req.bounds,{pane:'radar',opacity:0,interactive:false,attribution:attribution});});
+    pending=group;var remaining=group.length;
+    function finish(ok){
+      if(gen!==generation||token!==frameToken||pending!==group)return;
+      clearTimeout(loadTimer);loadTimer=null;pending=null;
+      if(ok){
+        removeImage(active);active=group;group.forEach(function(img){img.setOpacity(f.opacity);});shown=index;
+        stamp.textContent=fmt(f.time)+' · '+(f.kind==='forecast'?'Forecast':f.kind==='satellite'?'Satellite':'Observed');
+        setStatus(f.source+(f.kind==='forecast'?' · model forecast':f.kind==='satellite'?' · satellite':' · observed radar'));showLegend(f);
+        schedule();
+      }else{
+        removeImage(group);removeImage(active);active=null;shown=-1;stamp.textContent='Unavailable';
+        setStatus(f.source+' frame unavailable · tap selected tab to retry');stopPlay();
+      }
     }
-    if(layer==='precip'&&mode==='1h'){
-      var nowS=Date.now()/1000;
-      var fut=radarFrames.filter(function(f){return f.time>=nowS-900;});
-      if(!fut.length) fut=radarFrames.slice(-1);
-      showTiles(fut,i===undefined?0:i,false); return;
-    }
-    if(inNA&&layer!=='sat'){ showForecastTiles(i===undefined?0:i); return; }
-    // Outside North America no real tile source for this layer: honest
-    // empty map, never fake big dots/blobs.
-    clearOverlay(); status.textContent='This layer is available in North America only';
-  }
-  function setLayer(name){
-    layerGen++; stopPlay();
-    clearOverlay(); // never stack layers: EC+HRDPS+tiles+heat+labels gone
-    layer=name;
-    document.querySelectorAll('#layertabs button').forEach(function(b){b.classList.toggle('on',b.dataset.layer===name);});
-    showLegend(name);
-    bar.style.display=preview?'none':'flex';
-    if(name==='clouds'&&!inNA){ status.textContent='Clouds layer is available in North America only'; return; }
-    if(name==='sat') status.textContent='Satellite (infrared) · RainViewer';
-    if((name==='precip'||name==='snow')&&mode==='1h') status.textContent=inNA?'Observed rain + snow radar \u00b7 Environment Canada':'Observed radar + nowcast \u00b7 RainViewer';
-    render();
-  }
-  document.querySelectorAll('#layertabs button').forEach(function(b){b.addEventListener('click',function(){setLayer(b.dataset.layer);});});
-  function setTicks(){
-    var labels=mode==='1h'?(inNA?['-2h','-1h','Latest','+30m','+1h']:['Now','+15m','+30m','+45m','+60m']):['Now','+2h','+4h','+6h','+8h','+10h','+12h'];
-    document.getElementById('ticks').innerHTML=labels.map(function(t){return '<span>'+t+'</span>';}).join('');
-  }
-  function setMode(m){
-    layerGen++; stopPlay(); clearOverlay();
-    mode=m;
-    document.getElementById('m1').classList.toggle('on',m==='1h');
-    document.getElementById('m12').classList.toggle('on',m==='12h');
-    setTicks();
-    frameIndex=0; range.max=12; range.value=0;
-    document.getElementById('barttl').textContent=mode==='1h'?'Radar':'Forecast';
-    if((layer==='precip'||layer==='snow')&&mode==='1h'&&inNA){ render(ecTimes.length-1); return; }
-    if(layer==='precip'&&mode==='1h') status.textContent='Observed radar + nowcast \u00b7 RainViewer';
-    
-    render(0);
-  }
-  document.getElementById('m1').addEventListener('click',function(){setMode('1h');});
-  document.getElementById('m12').addEventListener('click',function(){setMode('12h');});
-  playBtn.addEventListener('click',function(){
-    playing=!playing;
-    playBtn.textContent=playing?'❚❚':'▶';
-    if(playing){ timer=setInterval(function(){
-      var max=Number(range.max);
-      var step=1;
-      render(frameIndex>=max?0:Math.min(max,frameIndex+step));
-    },750); }
-    else if(timer){ clearInterval(timer); timer=null; }
-  });
-  range.addEventListener('input',function(){render(Number(range.value));});
-
-  // Forecast grid. Opening the map must NOT call Open-Meteo: the 12h
-  // view reuses (a) the forecast already loaded in the app, handed in
-  // via __skyglassSeed, or (b) a cached grid from an earlier fetch.
-  // A network grid fetch happens only if the user picks 12h / a grid
-  // layer and neither exists (that eager fetch caused HTTP 429).
-  var gridKey='grid3_'+lat.toFixed(1)+'_'+lon.toFixed(1);
-  try{ for(var ki=localStorage.length-1;ki>=0;ki--){ var kk=localStorage.key(ki); if(kk&&kk.indexOf('grid')===0&&kk.indexOf('grid3_')!==0) localStorage.removeItem(kk); } }catch(e){}
-  function gridCoversView(){
-    if(!grid||!grid.bounds) return false;
-    var b=map.getBounds(), g=grid.bounds;
-    return g.s<=b.getSouth()+0.02&&g.n>=b.getNorth()-0.02&&g.w<=b.getWest()+0.02&&g.e>=b.getEast()-0.02;
-  }
-  function gridUsable(g){
-    return g&&g.regular&&g.bounds&&g.points&&g.points.length>=49&&g.points.every(function(p){return p&&isFinite(p.lat)&&isFinite(p.lon);})&&g.times&&
-      g.times[g.times.length-1]>Date.now()/1000+3600;
-  }
-  function adoptGrid(g,source){
-    if(!gridUsable(g)) return false;
-    grid=g; grid.source=source;
-    var now=Date.now()/1000, start=0;
-    for(var k=0;k<grid.times.length;k++){ if(grid.times[k]<=now) start=k; }
-    grid.startIdx=start;
-    if(layer!=='sat'&&layer!=='clouds'&&!((layer==='precip'||layer==='snow')&&mode==='1h')) render(frameIndex);
-    return true;
-  }
-  window.__skyglassSeed=function(seed){ if(!grid) adoptGrid(seed,'loaded forecast'); };
-  try{
-    localStorage.removeItem(gridKey);
-  }catch(e){}
-  function loadGrid(){
-    if(gridLoading) return; gridLoading=true; gridTries++;
-    // Grid MUST cover the visible map. The old fixed +-0.33/0.45 deg
-    // grid around the city painted one blob when zoomed out.
-    var b=map.getBounds().pad(0.18);
-    var gBounds={s:Math.max(-85,b.getSouth()),n:Math.min(85,b.getNorth()),w:b.getWest(),e:b.getEast()};
-    if(gBounds.n-gBounds.s<0.5){ var mc=(gBounds.n+gBounds.s)/2; gBounds.s=mc-0.25; gBounds.n=mc+0.25; }
-    if(gBounds.e-gBounds.w<0.7){ var mw=(gBounds.e+gBounds.w)/2; gBounds.w=mw-0.35; gBounds.e=mw+0.35; }
-    var pts=[],lats=[],lons=[],N=9;
-    for(var i=0;i<N;i++) for(var j=0;j<N;j++){
-      var la=+(gBounds.s+(gBounds.n-gBounds.s)*i/(N-1)).toFixed(3);
-      var lo=+(gBounds.w+(gBounds.e-gBounds.w)*j/(N-1)).toFixed(3);
-      pts.push({lat:la,lon:lo}); lats.push(la); lons.push(lo);
-    }
-    var base='latitude='+lats.join(',')+'&longitude='+lons.join(',');
-    var fUrl='https://api.open-meteo.com/v1/forecast?'+base+'&hourly=temperature_2m,precipitation,rain,snowfall,wind_speed_10m,wind_gusts_10m,surface_pressure&forecast_days=3&timeformat=unixtime&timezone=auto';
-    var aUrl='https://air-quality-api.open-meteo.com/v1/air-quality?'+base+'&hourly=us_aqi&forecast_days=3&timeformat=unixtime&timezone=auto';
-    function getJson(url){
-      var ctl=('AbortController' in window)?new AbortController():null;
-      var to=ctl?setTimeout(function(){ctl.abort();},9000):null;
-      return fetch(url,ctl?{signal:ctl.signal}:{}).then(function(r){
-        if(to)clearTimeout(to);
-        if(!r.ok) throw new Error('HTTP '+r.status);
-        return r.json();
-      });
-    }
-    var gen=layerGen;
-    Promise.all([
-      getJson(fUrl),
-      getJson(aUrl).catch(function(){return null;})
-    ]).then(function(res){
-      gridLoading=false;
-      var fc=Array.isArray(res[0])?res[0]:[res[0]];
-      var aq=res[1]?(Array.isArray(res[1])?res[1]:[res[1]]):[];
-      if(!fc[0]||!fc[0].hourly) throw new Error('forecast unavailable');
-      var times=fc[0].hourly.time, now=Date.now()/1000, start=0;
-      for(var k=0;k<times.length;k++){ if(times[k]<=now) start=k; }
-      grid={points:pts,times:times,startIdx:start,regular:true,bounds:gBounds,fetchedAt:Date.now(),aqiFailed:!aq.length||aq.every(function(x){return !x||!x.hourly;}),source:'Open-Meteo',vars:{
-        temp:fc.map(function(x){return x.hourly.temperature_2m;}),
-        precip:fc.map(function(x){return x.hourly.precipitation;}),
-        snow:fc.map(function(x){return x.hourly.snowfall;}),
-        wind:fc.map(function(x){return x.hourly.wind_speed_10m;}),
-        gust:fc.map(function(x){return x.hourly.wind_gusts_10m;}),
-        pressure:fc.map(function(x){return x.hourly.surface_pressure;}),
-        aqi:aq.map(function(x){return x&&x.hourly?x.hourly.us_aqi:null;})
-      }};
-      try{ localStorage.setItem(gridKey,JSON.stringify(grid)); }catch(e){}
-      if(gen!==layerGen) return; // tab switched while loading: don't paint old layer
-      if(layer!=='sat'&&layer!=='clouds'&&!((layer==='precip'||layer==='snow')&&mode==='1h')) render(frameIndex);
-      else if((layer==='precip'||layer==='snow')&&mode==='1h'&&inNA&&timelineIdx>=ecTimes.length) render(timelineIdx);
-    }).catch(function(e){
-      gridLoading=false;
-      // No retry loop: on 429 stay on observed radar, honest status.
-      if(!(layer==='precip'&&mode==='1h'))
-        status.textContent='Forecast grid unavailable ('+e.message+') \u00b7 tap 1h for observed radar';
+    group.forEach(function(img){
+      img.once('load',function(){if(--remaining===0)finish(true);});
+      img.once('error',function(){finish(false);});
     });
+    loadTimer=setTimeout(function(){finish(false);},15000);
+    group.forEach(function(img){img.addTo(map);});
   }
-
-  window.__skyglassResize=function(){ try{ map.invalidateSize(); }catch(e){} };
+  function setTicks(){
+    var ticks=document.getElementById('ticks');ticks.replaceChildren();
+    if(!frames.length)return;
+    var positions=frames.length===1?[0]:[0,Math.round((frames.length-1)/2),frames.length-1];
+    Array.from(new Set(positions)).forEach(function(i){var s=document.createElement('span');s.textContent=new Date(frames[i].time).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});ticks.appendChild(s);});
+  }
+  var lastRegion='';
+  function start(){
+    generation++;var gen=generation;stopPlay();clearImages();frames=[];index=0;range.disabled=true;playBtn.disabled=true;stamp.textContent='—';
+    bar.style.display=preview?'none':'flex';document.getElementById('barttl').textContent=layer==='sat'?'Satellite':mode==='12h'?'Forecast':(layer==='precip'||layer==='snow')?'Radar':'Forecast';
+    document.getElementById('m1').disabled=layer==='sat';document.getElementById('m12').disabled=layer==='sat';
+    var r=region();lastRegion=JSON.stringify(r);setStatus('Loading live weather data…');
+    var promise;
+    if(layer==='sat'){
+      if(!r.sat){setStatus('GOES satellite unavailable in this region');stamp.textContent='Unavailable';return;}
+      promise=makeFrames([spec('GOES-'+r.sat+'_1km_DayVis-NightIR','','GOES satellite')],'satellite','GOES '+r.sat,0.85);
+    }else if(layer==='precip'||layer==='snow'){
+      var m=modelPrecip(r,layer),source=r.hr?'EC HRDPS':'EC GDPS';
+      function forecast(){return makeFrames([m],'forecast',source,0.87).catch(function(e){
+        if(!r.hr)throw e;
+        return makeFrames([modelPrecip({hr:false},layer)],'forecast','EC GDPS',0.87);
+      });}
+      if(mode==='1h'&&r.obs){
+        var observed=makeFrames(layer==='snow'?[snow]:[rain,snow],'observed','EC radar',0.92);
+        promise=observed.then(function(obs){
+          if(preview)return obs;
+          forecast().then(function(fc){
+            if(gen!==generation)return;
+            var future=fc.filter(function(f){return f.time>obs[obs.length-1].time;});
+            if(future.length&&frames.length){frames=obs.concat(future);range.max=frames.length-1;range.disabled=false;playBtn.disabled=false;setTicks();}
+          }).catch(function(){});
+          return obs;
+        },function(){return forecast();});
+      }else promise=forecast();
+    }else{
+      if(layer==='aqi'&&!r.aq){setStatus('EC PM2.5 forecast unavailable in this region');stamp.textContent='Unavailable';return;}
+      promise=makeFrames([models[layer]],'forecast',layer==='aqi'?'EC RAQDPS':'EC GDPS',layer==='clouds'?0.45:0.58);
+    }
+    promise.then(function(fs){
+      if(gen!==generation)return;
+      if(!fs.length)throw Error('No available frames');
+      frames=fs;range.min=0;range.max=fs.length-1;range.step=1;range.disabled=fs.length<2;playBtn.disabled=fs.length<2;setTicks();
+      var recent=fs.reduce(function(last,f,i){return f.kind!=='forecast'?i:last;},-1);
+      index=recent>=0?recent:0;
+      if(preview&&fs.length>1){playing=true;playBtn.textContent='❚❚';}
+      render(index);
+    }).catch(function(e){if(gen===generation){setStatus('Weather data unavailable · tap selected tab to retry');stamp.textContent='Unavailable';}});
+  }
+  document.querySelectorAll('#layertabs button').forEach(function(b){b.onclick=function(){
+    layer=b.dataset.layer;document.querySelectorAll('#layertabs button').forEach(function(btn){btn.classList.toggle('on',btn===b);});start();
+  };});
+  function setMode(m){mode=m;document.getElementById('m1').classList.toggle('on',m==='1h');document.getElementById('m12').classList.toggle('on',m==='12h');start();}
+  document.getElementById('m1').onclick=function(){setMode('1h');};document.getElementById('m12').onclick=function(){setMode('12h');};
+  playBtn.onclick=function(){if(playing)stopPlay();else if(frames.length>1){playing=true;playBtn.textContent='❚❚';if(!pending)schedule();}};
+  range.oninput=function(){stopPlay();clearTimeout(sliderTimer);var gen=generation;sliderTimer=setTimeout(function(){if(gen===generation)render(Number(range.value));},140);};
+  map.on('moveend zoomend resize',function(){
+    clearTimeout(moveTimer);moveTimer=setTimeout(function(){
+      if(lastRegion!==JSON.stringify(region()))start();else if(frames.length)render(index);
+    },250);
+  });
+  document.addEventListener('visibilitychange',function(){if(document.hidden)clearTimeout(playTimer);else if(playing&&!pending)schedule();});
+  window.__skyglassResize=function(){map.invalidateSize({pan:false});};
   window.addEventListener('resize',window.__skyglassResize);
   window.addEventListener('orientationchange',window.__skyglassResize);
-  [100,400,1000,2000].forEach(function(ms){ setTimeout(function(){
-    window.__skyglassResize();
-    if(preview) map.setView([lat,lon],10);
-  },ms); });
-
-  if(preview){
-    status.style.display='none';
-    document.getElementById('layertabs').style.display='none';
-    document.getElementById('srcbtn').style.display='none';
-    mode='1h';
-  }
-  var moveTimer=null;
-  map.on('moveend zoomend',function(){
-    if(preview) return;
-    clearTimeout(moveTimer);
-    moveTimer=setTimeout(function(){
-      var gridView=mode==='12h'||layer==='temp'||layer==='aqi'||layer==='wind'||layer==='pressure';
-      if(gridView&&!gridLoading&&(!grid||!gridCoversView())){ grid=null; status.textContent='Forecast loading\u2026'; loadGrid(); }
-    },650);
-  });
-  setBase(0);
-  setTicks();
-  setLayer('precip');
-  // First-open empty radar: WebView size settles after first paint and
-  // WMS tiles for the wrong viewport stay blank. Re-render Latest once
-  // size is real, and preload the previous frame pair behind it.
-  [350,1300].forEach(function(ms){ setTimeout(function(){
-    window.__skyglassResize();
-    if(!preview&&(layer==='precip'||layer==='snow')&&mode==='1h'&&inNA&&!playing) showEc(ecTimes.length-1);
-  },ms); });
-  if(preview){ var pvIdx=ecTimes.length-8; setInterval(function(){ if(inNA){ showEc(pvIdx); pvIdx=pvIdx>=ecTimes.length-1?ecTimes.length-8:pvIdx+1; } else if(radarFrames.length){ render(); } },900); }
-  var rvLoading=false;
-  function fetchRainViewer(){
-    if(rvLoading) return; rvLoading=true;
-    var gen=layerGen;
-    fetch('https://api.rainviewer.com/public/weather-maps.json')
-    .then(function(r){ if(!r.ok) throw new Error('Radar service HTTP '+r.status); return r.json(); })
-    .then(function(json){
-      rvLoading=false;
-      host=json.host.replace(/\/$/,'');
-      radarFrames=((json.radar&&json.radar.past)||[]).concat((json.radar&&json.radar.nowcast)||[]);
-      satFrames=(json.satellite&&json.satellite.infrared)||[];
-      if(layer==='sat'){ if(satFrames.length) render(); else status.textContent='Satellite unavailable right now \u00b7 tap Satellite to retry'; }
-      else if((layer==='precip')&&mode==='1h'&&!inNA) render();
-      else if(!grid&&layer==='precip') status.textContent='Radar ready';
-    })
-    .catch(function(e){ rvLoading=false;
-      status.textContent=(layer==='sat'?'Satellite unavailable: ':'Radar unavailable: ')+e.message+' \u00b7 tap tab to retry'; });
-  }
-  fetchRainViewer();
+  window.addEventListener('pagehide',function(){stopPlay();clearImages();generation++;});
+  if(preview){document.getElementById('layertabs').style.display='none';document.getElementById('srcbtn').style.display='none'; status.style.bottom='10px';status.style.fontSize='10px';}
+  setBase(0);start();
 })();
 </script>
 </body>

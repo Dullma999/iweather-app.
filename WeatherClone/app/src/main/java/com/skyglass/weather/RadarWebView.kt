@@ -2,6 +2,7 @@ package com.skyglass.weather
 
 import android.annotation.SuppressLint
 import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -9,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,13 +23,13 @@ import androidx.compose.ui.viewinterop.AndroidView
  * The previous native osmdroid map never drew base tiles on the test device
  * even though tile URLs returned HTTP 200, so the map now runs on the
  * WebView network stack instead. Leaflet is bundled in assets (no CDN),
- * base-map sources are switchable in the page, and RainViewer radar frames
- * play on a timeline in full-screen mode.
+ * base-map sources are switchable, and official MSC GeoMet weather frames
+ * are selected using the provider's advertised availability times.
  */
 @SuppressLint("SetJavaScriptEnabled")
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boolean=false, temp:Int?=null, symbol:String="", seedJson:String?=null) {
-    val seedState=rememberUpdatedState(seedJson)
     var loadedFor by remember { mutableStateOf<Triple<Double,Double,Boolean>?>(null) }
     AndroidView(
         factory={ ctx ->
@@ -48,14 +48,25 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                 settings.useWideViewPort=!preview
                 settings.loadWithOverviewMode=false
                 settings.textZoom=100
-                settings.allowFileAccess=true
+                // Serve bundled assets from an HTTPS origin. Android's file:// origin
+                // blocks cross-origin fetches by default (including GeoMet capabilities).
+                settings.allowFileAccess=false
+                settings.allowContentAccess=false
                 settings.userAgentString="GlassSkyWeather/" + BuildConfig.VERSION_NAME + " (+https://github.com/Dullma999/iweather-app.)"
                 webViewClient=object : WebViewClient() {
+                    override fun shouldInterceptRequest(view:WebView, request:WebResourceRequest):WebResourceResponse? {
+                        val uri=request.url
+                        if(uri.scheme!="https" || uri.host!="appassets.androidplatform.net") return null
+                        val asset=when(uri.path) {
+                            "/radar/radar.html" -> "radar.html" to "text/html"
+                            "/radar/leaflet.js" -> "leaflet.js" to "application/javascript"
+                            "/radar/leaflet.css" -> "leaflet.css" to "text/css"
+                            else -> return WebResourceResponse("text/plain","utf-8",404,"Not Found",emptyMap(),java.io.ByteArrayInputStream(ByteArray(0)))
+                        }
+                        return WebResourceResponse(asset.second,"UTF-8",ctx.assets.open(asset.first))
+                    }
                     override fun onPageFinished(view:WebView, url:String) {
                         view.evaluateJavascript("window.__skyglassResize&&window.__skyglassResize()",null)
-                        // Hand the page the forecast already loaded in the
-                        // app so the 12h map needs no extra Open-Meteo call.
-                        seedState.value?.let { view.evaluateJavascript("window.__skyglassSeed&&window.__skyglassSeed($it)",null) }
                     }
                     override fun onReceivedError(view:WebView, request:WebResourceRequest, error:WebResourceError) {
                         if(request.isForMainFrame) {
@@ -82,10 +93,11 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
             val last=loadedFor
             if(last==null || kotlin.math.abs(last.first-lat)>0.01 || kotlin.math.abs(last.second-lon)>0.01 || last.third!=imp) {
                 loadedFor=Triple(lat,lon,imp)
-                view.loadUrl("file:///android_asset/radar.html?lat=$lat&lon=$lon&preview=${if(preview) 1 else 0}&imp=${if(imp) 1 else 0}&temp=${temp?:""}&sym="+android.net.Uri.encode(symbol))
+                view.loadUrl("https://appassets.androidplatform.net/radar/radar.html?lat=$lat&lon=$lon&preview=${if(preview) 1 else 0}&imp=${if(imp) 1 else 0}&temp=${temp?:""}&sym="+android.net.Uri.encode(symbol))
             }
         },
-        modifier=modifier
+        modifier=modifier,
+        onRelease={ view -> view.stopLoading(); view.destroy() }
     )
 }
 
