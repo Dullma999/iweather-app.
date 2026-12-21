@@ -14,7 +14,7 @@ if (!debugKeystore.exists()) {
 }
 
 android { namespace = "com.skyglass.weather"; compileSdk = 36
- defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 36; versionCode = 110; versionName = "3.20.51" }
+ defaultConfig { applicationId = "com.skyglass.weather"; minSdk = 26; targetSdk = 36; versionCode = 111; versionName = "3.20.52" }
  // Play upload key: supplied through CI secrets / local env, never committed.
  // PLAY_UPLOAD_KEYSTORE = path to keystore file, PLAY_UPLOAD_STORE_PASSWORD,
  // PLAY_UPLOAD_KEY_ALIAS, PLAY_UPLOAD_KEY_PASSWORD. Without them the release
