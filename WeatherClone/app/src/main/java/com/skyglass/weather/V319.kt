@@ -86,7 +86,7 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
                     risk?.let{if(Alerts.post(ctx,"risk:${entry.hashCode()}:${now/10800000}","Route estimate · departing now",f[0].substringBefore(",")+" → "+f[3].substringBefore(",")+" · "+it))posted++}
                 }
                 Alerts.fetchFor(pts).forEach {
-                    if (Alerts.post(ctx, "route:" + it.id, "🚛 Route alert: " + it.title,
+                    if (Alerts.post(ctx, it.id, "🚛 Route alert: " + it.title,
                         "${f[0].substringBefore(",")} → ${f[3].substringBefore(",")} · " + it.area)) posted++
                 }
             }

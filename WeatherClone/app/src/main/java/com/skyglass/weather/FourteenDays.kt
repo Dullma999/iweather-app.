@@ -22,20 +22,30 @@ import kotlinx.coroutines.*
 @Composable fun FourteenDaysDialog(city:String,d:JSONObject,airIn:JSONObject?,todayIdx:Int,imperial:Boolean,lat:Double=0.0,lon:Double=0.0,scroll:ScrollState,go:(Int)->Unit,onDay:(Int)->Unit,onClose:()->Unit){
  val cache=Data.prefs(androidx.compose.ui.platform.LocalContext.current)
  val airKey="aqLast:$lat:$lon"
- var air by remember(lat,lon){mutableStateOf(airIn)}
+ val savedAir=remember(lat,lon){runCatching{JSONObject(cache.getString("air_cache_$lat,$lon","")!!)}.getOrNull()}
+ val freshSaved=System.currentTimeMillis()-cache.getLong("air_cache_time_$lat,$lon",0L) in 0L..1799999L
+ var air by remember(lat,lon){mutableStateOf(airIn?:savedAir?.takeIf{freshSaved})}
+ LaunchedEffect(airIn){if(airIn!=null)air=airIn}
  val cachedAir=remember(lat,lon){runCatching{JSONObject(cache.getString(airKey,"")?:"")}.getOrNull()}
  LaunchedEffect(air){air?.optJSONObject("current")?.let{if(it.optDouble("us_aqi").isFinite()&&it.optString("time").isNotBlank())cache.edit().putString(airKey,it.toString()).apply()}}
  var aqiFailed by remember{mutableStateOf(false)}
  var aqiRetry by remember{mutableStateOf(0)}
- LaunchedEffect(city,aqiRetry){
+ LaunchedEffect(city,lat,lon,airIn,aqiRetry){
   val have=air?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.takeIf{!it.isNaN()}
+  if(have==null&&aqiRetry==0&&cachedAir!=null&&System.currentTimeMillis()-cache.getLong("aqTime:$lat:$lon",0L) in 0L..1799999L){
+   air=JSONObject().put("current",cachedAir)
+   return@LaunchedEffect
+  }
   if(have==null){
    aqiFailed=false
    // Timeout + light retry: never spin on Loading forever.
    var a=try{withTimeoutOrNull(9000){withContext(Dispatchers.IO){Data.airQualityLight(Place(city,lat,lon))}}}catch(e:Exception){null}
    if(a?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.isNaN()!=false)
      a=try{withTimeoutOrNull(9000){withContext(Dispatchers.IO){Data.airQuality(Place(city,lat,lon))}}}catch(e:Exception){null}
-   if(a!=null&&a.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.isNaN()==false) air=a else aqiFailed=true
+   if(a!=null&&a.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.isNaN()==false){
+     air=a
+     cache.edit().putString("aqLast:$lat:$lon",a.optJSONObject("current").toString()).putLong("aqTime:$lat:$lon",System.currentTimeMillis()).apply()
+   } else aqiFailed=true
   }
  }
  TabPage(2,go,onClose){
@@ -51,7 +61,7 @@ import kotlinx.coroutines.*
   Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF164E6E),Color(0xFF0B3547)))).systemBarsPadding().verticalScroll(scroll).padding(16.dp)){
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){Text("14 Days",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
-     Text(city,color=Color.White.copy(alpha=.75f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)}
+     Row(verticalAlignment=Alignment.CenterVertically){if(isGpsPlace(city)){PinIcon(18);Spacer(Modifier.width(6.dp))};Text(displayCity(city),color=Color.White.copy(alpha=.85f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)}}
     TextButton(onClick=onClose){Text("Done",color=Color.White,fontSize=17.sp)}
    }
    Spacer(Modifier.height(14.dp))
@@ -96,7 +106,7 @@ import kotlinx.coroutines.*
      }
      if(pm25!=null||pm10!=null) Text(listOfNotNull(pm25?.let{"PM2.5 ${it.roundToInt()}"},pm10?.let{"PM10 ${it.roundToInt()}"}).joinToString(" · ")+" µg/m³",color=Color.White.copy(alpha=.8f),fontSize=14.sp,fontFamily=FontFamily.SansSerif,modifier=Modifier.padding(top=8.dp))
     } else if(aqiFailed) Text("Air quality unavailable · tap to retry",color=Color.White.copy(alpha=.85f),fontSize=16.sp,fontFamily=FontFamily.SansSerif,modifier=Modifier.clickable{aqiRetry++}.padding(vertical=6.dp))
-    else Text("Loading air quality…",color=Color.White.copy(alpha=.8f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)
+    else if(cachedAir==null) Text("Loading air quality…",color=Color.White.copy(alpha=.8f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)
    }
    Spacer(Modifier.height(14.dp))
    // 14-day list

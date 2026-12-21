@@ -309,12 +309,6 @@ fun fmtCityTime(iso:String):String{
           Text(pinName(p.name).ifBlank{"My Location"},color=Color.White,
            fontSize=26.sp,lineHeight=30.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,
            maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
-          if(isGpsPlace(p.name)){
-           Spacer(Modifier.width(9.dp))
-           Box(Modifier.clip(RoundedCornerShape(50)).border(.7.dp,Color.White.copy(alpha=.55f),RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha=.28f)).padding(horizontal=10.dp,vertical=4.dp)){
-            Text("⌖ Current Location",color=Color.White,fontSize=12.sp,fontFamily=FontFamily.SansSerif,maxLines=1)}
-          }
          }
          Spacer(Modifier.weight(1f))
          Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Bottom){

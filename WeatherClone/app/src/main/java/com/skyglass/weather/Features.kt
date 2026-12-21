@@ -97,13 +97,17 @@ object Alerts {
    .setContentIntent(intent).setAutoCancel(true).build()
   return runCatching{ nm.notify(key.hashCode(),n); true }.getOrDefault(false)
  }
- fun post(ctx:Context,key:String,title:String,text:String,precip:Boolean=false):Boolean{
+ @Synchronized fun post(ctx:Context,key:String,title:String,text:String,precip:Boolean=false):Boolean{
   val prefs=Data.prefs(ctx)
   // v2 namespace: ids recorded by older builds (possibly never posted) get a fresh chance.
   val seen=prefs.getStringSet("notified_ids_v2",emptySet())!!.toMutableSet()
   if(key in seen) return false
   if(!notifyNow(ctx,key,title,text,precip)) return false
-  seen.add(key); if(seen.size>200) seen.clear().also{seen.add(key)}
+  val order=org.json.JSONArray(prefs.getString("notice_order","[]")?:"[]")
+  if(order.length()==0)seen.forEach{order.put(it)}
+  order.put(key);seen.add(key)
+  while(order.length()>300)seen.remove(order.remove(0).toString())
+  prefs.edit().putString("notice_order",order.toString()).apply()
   prefs.edit().putStringSet("notified_ids_v2",seen).apply()
   return true
  }
@@ -194,14 +198,14 @@ fun precipEvents(p:Place):List<Triple<String,String,String>>{
   if(code in listOf(56,57,66,67)) freezeHours++
   if(code in 71..77||code in 85..86) snowHours++
  }
- InfoTile("WINTER · NEXT 24 HOURS","Snow ${Units.snowCm(snow24,imp)}"+if(freezeHours>0)" · ⚠ freezing rain" else "",defaultExpanded=true){
-  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+ InfoTile("WINTER · NEXT 24 HOURS","Snow ${Units.snowCm(snow24,imp)}"+if(freezeHours>0)" · ⚠ freezing rain" else "",defaultExpanded=snow24>0||freezeHours>0){
+  if(snow24>0)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
    for(span in listOf(3,6,12,24)){
     val amounts=(start until start+span).mapNotNull{h.optJSONArray("snowfall")?.optDouble(it)?.takeIf{v->v.isFinite()}}
     Column{Text("+${span}h",fontSize=12.sp);Text(if(amounts.size==span)Units.snowCm(amounts.sum(),imp) else "—",fontSize=13.sp)}
    }
   }
-  Text("Snowfall: ${Units.snowCm(snow24,imp)}${if(snowHours>0)" over ~$snowHours h" else ""}",fontSize=18.sp)
+  if(snow24>0)Text("Snowfall: ${Units.snowCm(snow24,imp)}${if(snowHours>0)" over ~$snowHours h" else ""}",fontSize=18.sp)
   Text(when{freezeHours>=3->"⚠ Freezing-rain risk: HIGH ($freezeHours h forecast) — icy roads likely"
             freezeHours>0->"⚠ Freezing-rain risk: possible ($freezeHours h forecast)"
             else->"Freezing-rain risk: none forecast"},fontSize=16.sp,

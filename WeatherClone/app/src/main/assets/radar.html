@@ -42,6 +42,12 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 .leaflet-top.leaflet-right .leaflet-control-zoom{display:flex;flex-direction:row;margin-top:10px;margin-right:10px;border:0;border-radius:9px;overflow:hidden}
 .leaflet-top.leaflet-right .leaflet-control-zoom a{border-radius:0!important;border-bottom:0;border-right:1px solid #ddd;width:30px;height:34px;line-height:34px}
 .glab{color:#123;font-size:13px;font-weight:bold;text-shadow:0 1px 3px #fff;text-align:center;pointer-events:none}
+@media(max-height:390px) and (orientation:landscape){
+ #bar{left:auto;right:6px;width:43vw;bottom:18px;padding:5px}
+ #status{bottom:20px;max-width:40vw;left:5px;font-size:10px}
+ #layertabs{top:49px;padding:2px}#legend{top:91px;max-width:41vw}
+ #bar input{height:18px}#play{height:27px;width:27px}#stamp{font-size:11px}
+}
 </style>
 </head>
 <body>
@@ -87,6 +93,16 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   var WMS='https://geo.weather.gc.ca/geomet', HOUR=3600000, MIN=60000;
   function read(k,d){try{return localStorage.getItem('wx55.'+k)||d;}catch(e){return d;}}
   function save(k,v){try{localStorage.setItem('wx55.'+k,String(v));}catch(e){}}
+  var recovery=0,retryTimer;
+  function retryFrame(i){
+    clearTimeout(retryTimer);
+    if(recovery>=2)return;
+    var gen=generation;
+    retryTimer=setTimeout(function(){
+      if(gen!==generation||!inView||document.hidden||moving)return;
+      if(i==null)start();else if(index===i&&!pendingEntry)render(i);
+    },1200*Math.pow(2,recovery++));
+  }
   var cursorKey='cursor.'+lat+','+lon,seek=null;
   var alpha=Number(read('alpha','100'))/100;
   var opacity=document.getElementById('opacity');
@@ -123,6 +139,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   document.getElementById('srcbtn').onclick=function(){setBase((baseIndex+1)%sources.length);};
   // One pin, never synthetic weather markers. Escape user-supplied display text.
   L.circleMarker([lat,lon],{radius:6,color:'#fff',weight:2,fillColor:'#1a73e8',fillOpacity:1,pane:'location'}).addTo(map);
+  window.updateWeather=function(v,s){if(bubble)bubble.textContent=v+'° '+s;};
   if(temp!==null&&temp!==''){
     var bubble=document.createElement('div');bubble.className='bubble';bubble.textContent=temp+'° '+symbol;
     L.marker([lat,lon],{interactive:false,pane:'location',icon:L.divIcon({className:'',html:bubble,iconSize:[92,34],iconAnchor:[46,58]})}).addTo(map);
@@ -344,6 +361,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     clearPending();
     var f=entry.frame;
     if(entry.state==='ready'){
+      recovery=0;clearTimeout(retryTimer);
       if(activeEntry&&activeEntry!==entry){
         activeEntry.group.forEach(function(img){img.setOpacity(0);});
         if(activeEntry.view!==view)discard(activeEntry);
@@ -352,6 +370,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       var visible=covers(entry.view,rawBounds());
       active.forEach(function(img){img.setOpacity(visible?f.opacity:0);});
       if(preview&&inView)save(cursorKey,f.time);
+      if(!preview)save(cursorKey+layer+mode,f.time);
       range.value=seek===null?position(shown):seek;seek=null;stamp.textContent=fmt(f.time)+' · '+(f.kind==='forecast'?'Forecast':f.kind==='satellite'?'Satellite':'Observed');failedFrames=0;
       setStatus(f.source+(f.kind==='forecast'?' · model forecast':f.kind==='satellite'?' · satellite':' · observed radar'));showLegend(f);
       if(preview)setStatus('Forecast · '+new Date(f.time).toLocaleTimeString([],clock));
@@ -366,7 +385,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       if(activeEntry&&covers(activeEntry.view,rawBounds())){
         setStatus('Frame unavailable · showing last loaded frame');seek=null;range.value=position(shown);
       }else{stamp.textContent='Unavailable';setStatus(f.source+' frame unavailable · tap selected tab to retry');}
-      if(playing&&failedFrames<3){schedule();}else stopPlay();
+      if(playing&&failedFrames<3){schedule();}else{stopPlay();retryFrame(index);}
     }
   }
   function render(i){
@@ -417,6 +436,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     return 'global';
   }
   function start(){
+    clearTimeout(retryTimer);
     seek=null;lastRefresh=Date.now();generation++;var gen=generation;stopPlay();switchImages();deferredForecast=null;failedFrames=0;frames=[];index=0;range.disabled=true;playBtn.disabled=true;playBtn.textContent='▶';stamp.textContent='—';
     bar.style.display=preview?'none':'flex';document.getElementById('barttl').textContent=layer==='sat'?'Satellite':'Forecast';
     document.getElementById('m1').disabled=layer==='sat';document.getElementById('m12').disabled=layer==='sat';
@@ -453,18 +473,20 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       index=recent>=0?recent:0;
       var cursor=Number(read(cursorKey,'0'));
       if(!preview&&mode==='1h'&&timed()&&['snow','precip'].includes(layer)&&cursor>=Date.now()&&cursor<=Date.now()+HOUR)index=nearest(cursor);
-      if(preview&&!savePower&&fs.length>1)playing=true;
+      var selected=Number(read(cursorKey+layer+mode,'0'));
+      if(!preview&&selected>=fs[0].time&&selected<=fs[fs.length-1].time)index=nearest(selected);
+      if(fs.length>1&&(preview?!savePower:read('resumePlayback','0')==='1')){playing=true;playBtn.textContent='❚❚';}
       render(index);
-    }).catch(function(e){if(gen===generation){setStatus('Weather data unavailable · tap selected tab to retry');stamp.textContent='Unavailable';}});
+    }).catch(function(e){if(gen===generation){setStatus('Weather data unavailable · tap selected tab to retry');stamp.textContent='Unavailable';retryFrame(null);}});
   }
   document.querySelectorAll('#layertabs button').forEach(function(b){b.onclick=function(){
     if(layer===b.dataset.layer&&activeEntry&&!failedFrames&&covers(activeEntry.view,rawBounds()))return;
-    layer=b.dataset.layer;save('layer',layer);document.querySelectorAll('#layertabs button').forEach(function(btn){btn.classList.toggle('on',btn===b);});start();
+    recovery=0;layer=b.dataset.layer;save('layer',layer);document.querySelectorAll('#layertabs button').forEach(function(btn){btn.classList.toggle('on',btn===b);});start();
   };});
-  function setMode(m){if(mode===m&&activeEntry&&!failedFrames&&covers(activeEntry.view,rawBounds()))return;mode=m;document.getElementById('m1').classList.toggle('on',m==='1h');document.getElementById('m12').classList.toggle('on',m==='12h');start();}
+  function setMode(m){save("mode",m);if(mode===m&&activeEntry&&!failedFrames&&covers(activeEntry.view,rawBounds()))return;mode=m;document.getElementById('m1').classList.toggle('on',m==='1h');document.getElementById('m12').classList.toggle('on',m==='12h');start();}
   document.getElementById('m1').onclick=function(){setMode('1h');};document.getElementById('m12').onclick=function(){setMode('12h');};
-  playBtn.onclick=function(){if(playing)stopPlay();else if(frames.length>1){playing=true;playBtn.textContent='❚❚';if(!pending){preload();schedule();}}};
-  range.oninput=function(){stopPlay();clearTimeout(sliderTimer);var gen=generation;var value=Number(range.value);sliderTimer=setTimeout(function(){if(gen!==generation||!frames.length)return;seek=value;render(timed()?nearest(windowStart+value*MIN):value);},65);};
+  playBtn.onclick=function(){save("resumePlayback",playing?0:1);if(playing)stopPlay();else if(frames.length>1){playing=true;playBtn.textContent='❚❚';if(!pending){preload();schedule();}}};
+  range.oninput=function(){save("resumePlayback",0);stopPlay();clearTimeout(sliderTimer);var gen=generation;var value=Number(range.value);sliderTimer=setTimeout(function(){if(gen!==generation||!frames.length)return;seek=value;render(timed()?nearest(windowStart+value*MIN):value);},65);};
   map.on('movestart zoomstart',function(){moving=true;clearTimeout(playTimer);clearTimeout(prefetchTimer);});
   map.on('move zoom',function(){
     if(activeEntry){var visible=covers(activeEntry.view,rawBounds());activeEntry.group.forEach(function(img){img.setOpacity(visible?activeEntry.frame.opacity:0);});}
@@ -503,6 +525,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   window.addEventListener('pagehide',function(){stopPlay();clearImages();generation++;});
   if(preview){document.getElementById('layertabs').style.display='none';document.getElementById('srcbtn').style.display='none'; status.style.bottom='24px';status.style.fontSize='10px';}
   document.querySelectorAll('#layertabs button').forEach(function(btn){btn.classList.toggle('on',btn.dataset.layer===layer);});
+  if(!preview&&read('mode','1h')==='12h'){mode='12h';document.getElementById('m1').classList.toggle('on',false);document.getElementById('m12').classList.toggle('on',true);}
   setBase(0);start();
 })();
 </script>

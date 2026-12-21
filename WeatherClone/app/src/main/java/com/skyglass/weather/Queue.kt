@@ -114,18 +114,18 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
             Glass("DASHBOARD") {
                 val prefs=Data.prefs(ctx)
                 fun idKey(id:String)=if(id=="radar_save")id else "dash_"+id
-                for((id,label) in listOf("background" to "Refresh saved cities in background","route_risks" to "Route risk alerts · first 4 saved routes, assuming departure now (requires alerts, uses OSRM)","radar" to "Precipitation map","precip" to "Precipitation chart","winter" to "Winter","tools" to "Travel tools","extras" to "Driving and local conditions","air" to "Air quality","wind" to "Wind","moon" to "Moon phase","map_first" to "Map above hourly forecast","radar_save" to "Battery saver · static preview")){
+                for((id,label) in listOf("radar" to "Precipitation map","precip" to "Precipitation chart","winter" to "Winter","tools" to "Travel tools","extras" to "Driving and local conditions","air" to "Air quality","wind" to "Wind","moon" to "Moon phase","map_first" to "Map above hourly forecast","radar_save" to "Battery saver · static preview")){
                     var enabled by remember(id){mutableStateOf(prefs.getBoolean(idKey(id),id!="map_first"&&id!="radar_save"&&id!="route_risks"))}
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                        Text(label,Modifier.weight(1f),color=Color.White)
-                        Switch(checked=enabled,onCheckedChange={enabled=it;prefs.edit().putBoolean(idKey(id),it).apply()})
+                        Text(label,Modifier.weight(1f).padding(end=16.dp),fontSize=16.sp,lineHeight=21.sp,color=Color.White)
+                        Switch(colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF147BCA),uncheckedTrackColor=Color(0x553D6179),uncheckedThumbColor=Color(0xFFBAD7E9)),checked=enabled,onCheckedChange={enabled=it;prefs.edit().putBoolean(idKey(id),it).apply()})
                     }
                 }
             }
             Glass("UNITS") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (imperial) "°F · mph" else "°C · km/h", Modifier.weight(1f), fontSize = 18.sp, color = Color.White)
-                    Switch(checked = imperial, onCheckedChange = { onUnits() })
+                    Switch(colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF147BCA),uncheckedTrackColor=Color(0x553D6179),uncheckedThumbColor=Color(0xFFBAD7E9)),checked = imperial, onCheckedChange = { onUnits() })
                 }
                 Text("Switch on for Fahrenheit, mph and miles · rain stays mm, snow stays cm", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
             }
@@ -154,8 +154,8 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
             Glass("LOCATION") {
                 var gpsSync by remember { mutableStateOf(Data.prefs(ctx).getBoolean("gps_sync", true)) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Always sync to current location", Modifier.weight(1f), fontSize = 16.sp, color = Color.White)
-                    Switch(checked = gpsSync, onCheckedChange = {
+                    Text("Always sync to current location", Modifier.weight(1f).padding(end=14.dp), fontSize = 16.sp, color = Color.White)
+                    Switch(colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF147BCA),uncheckedTrackColor=Color(0x553D6179),uncheckedThumbColor=Color(0xFFBAD7E9)),checked = gpsSync, onCheckedChange = {
                         gpsSync = it
                         Data.prefs(ctx).edit().putBoolean("gps_sync", it).apply()
                     })
@@ -164,6 +164,11 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
                 TextButton(onClick = onLocate) { Text("◎ Locate via GPS", fontSize = 17.sp) }
             }
             Glass("CACHE & STORAGE") {
+                var bg by remember{mutableStateOf(Data.prefs(ctx).getBoolean("dash_background",true))}
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("Refresh saved cities in background",Modifier.weight(1f).padding(end=14.dp),color=Color.White)
+                    Switch(colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF147BCA),uncheckedTrackColor=Color(0x553D6179),uncheckedThumbColor=Color(0xFFBAD7E9)),checked=bg,onCheckedChange={bg=it;Data.prefs(ctx).edit().putBoolean("dash_background",it).apply()})
+                }
                 var cacheMsg by remember { mutableStateOf("") }
                 var confirmReset by remember { mutableStateOf(false) }
                 fun cacheKb(): Long {
@@ -198,10 +203,17 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
             }
             Glass("ALERTS") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Severe weather + rain/snow starting & ending notifications", Modifier.weight(1f), fontSize = 16.sp, color = Color.White)
-                    Switch(checked = alertsOn, onCheckedChange = { onAlerts() })
+                    Text("Severe weather + rain/snow starting & ending notifications", Modifier.weight(1f).padding(end=14.dp), fontSize = 16.sp, color = Color.White)
+                    Switch(colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF147BCA),uncheckedTrackColor=Color(0x553D6179),uncheckedThumbColor=Color(0xFFBAD7E9)),checked = alertsOn, onCheckedChange = { onAlerts() })
                 }
                 Text("Environment Canada + US National Weather Service severe alerts, plus rain/snow starting and ending with times (small ding), checked in the background about every 30 minutes and on open/refresh", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                var risks by remember{mutableStateOf(Data.prefs(ctx).getBoolean("dash_route_risks",false))}
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("Route risk alerts",Modifier.weight(1f),color=Color.White)
+                    Switch(colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF147BCA),uncheckedTrackColor=Color(0x553D6179),uncheckedThumbColor=Color(0xFFBAD7E9)),enabled=alertsOn,checked=risks,onCheckedChange={risks=it;Data.prefs(ctx).edit().putBoolean("dash_route_risks",it).apply()})
+                }
+                Text("Requires weather alerts. Checks your first four saved routes for departure now. Sends endpoints to OSRM.",fontSize=13.sp,lineHeight=18.sp,color=Color.White.copy(alpha=.75f))
+
                 val prefs = Data.prefs(ctx)
                 val lastCheck = prefs.getLong("last_bg_check", 0L)
                 Text("Last background check: " + if (lastCheck > 0)
@@ -244,6 +256,7 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
                 TextButton(onClick = onCameras) { Text("📷 Highway cameras near you", fontSize = 17.sp) }
             }
             Glass("WIDGETS") {
+                TextButton(onClick={ctx.startActivity(android.content.Intent(ctx,WidgetConfigActivity::class.java))}){Text("Widget Manager",fontSize=18.sp,color=Color(0xFFA1DAFF))}
                 var widgetStyle by remember { mutableStateOf(prefsWidgetStyle(ctx)) }
                 Text("Style: " + widgetStyle, fontSize = 16.sp, color = Color.White)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -788,7 +801,7 @@ fun QueueCards(
 
     // Entry cards
     Glass("HIGHWAY CAMERAS", onClick = onCameras, modifier = Modifier.fillMaxWidth(.485f)) {
-        Text("📷 Live cameras near ${place.name.substringBefore(",")}", fontSize = 15.sp)
+        Text("📷 Live cameras near ${displayCity(place.name)}", fontSize = 15.sp)
     }
     Glass("DRIVING MODE", onClick = onDriving, modifier = Modifier.fillMaxWidth(.485f)) {
         Text("🧭 GPS speed + alerts", fontSize = 15.sp)
@@ -846,7 +859,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                 TextButton(onClick = onDismiss) { Text("Done") }
             }
             Text(
-                "Nearest official public highway cameras to ${target.name.substringBefore(",")}. " +
+                "Nearest official public highway cameras to ${displayCity(target.name)}. " +
                 "Where a feed publishes real video it plays live; Ontario 511 publishes stills only, " +
                 "so those auto-refresh every few seconds (labelled live-refresh, not fake video). Tap an image for full-screen live view.",
                 color = Color.White.copy(alpha = .75f), fontSize = 13.sp, lineHeight = 19.sp
@@ -865,7 +878,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                 }) { Text(if (searching) "…" else "Search") }
             }
             if (target != place) TextButton(onClick = { target = place; results = emptyList(); query = ""; fitTick++ }) {
-                Text("📍 Near me — cameras near ${place.name.substringBefore(",")}") }
+                Text("📍 Near me — cameras near ${displayCity(place.name)}") }
             for (r in results) {
                 TextButton(onClick = { target = r; results = emptyList(); fitTick++ }, modifier = Modifier.fillMaxWidth()) {
                     Text("📷 ${r.name}", Modifier.fillMaxWidth()) }

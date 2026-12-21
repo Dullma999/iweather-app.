@@ -36,8 +36,8 @@ object ObservedWx {
             "rain" in t || "shower" in t -> 63
             "drizzle" in t -> 53
             "fog" in t || "mist" in t || "haze" in t -> 45
-            "overcast" in t || "cloudy" in t -> 3
             "partly" in t || "a few clouds" in t -> 2
+            "overcast" in t || "cloudy" in t -> 3
             "mainly clear" in t || "mostly clear" in t || "mainly sunny" in t -> 1
             "clear" in t || "sunny" in t -> 0
             else -> null
@@ -152,3 +152,4 @@ object ObservedWx {
         return ec
     }
 }
+

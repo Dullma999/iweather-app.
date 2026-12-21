@@ -1,4 +1,6 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="18dp" android:background="@drawable/widget_bg_glass">
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
+<ImageView android:id="@+id/widget_back" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY"/>
+<LinearLayout android:id="@+id/widget_body" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
 <TextView android:id="@+id/widget_city" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:text="⌖ GlassSky"/>
@@ -6,7 +8,7 @@
 </LinearLayout>
 <TextView android:id="@+id/widget_updated" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#C9DDF2" android:textSize="11sp" android:text=""/>
 </LinearLayout>
-<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="4dp">
+<LinearLayout android:id="@+id/widget_main" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="2dp">
 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.15" android:orientation="vertical">
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
 <TextView android:id="@+id/widget_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="54sp" android:includeFontPadding="false" android:text="—"/>
@@ -22,6 +24,8 @@
 </LinearLayout>
 </LinearLayout>
 <TextClock android:id="@+id/widget_clock" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="#FFFFFF" android:textSize="40sp" android:textStyle="bold" android:format12Hour="h:mm" android:format24Hour="HH:mm" android:visibility="gone"/>
-<TextView android:id="@+id/widget_extra" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:padding="10dp" android:background="@drawable/widget_chip" android:textColor="#FFFFFF" android:textSize="13sp" android:lineSpacingMultiplier="1.35"/>
-<ImageView android:id="@+id/widget_image" android:layout_width="match_parent" android:layout_height="130dp" android:layout_marginTop="10dp" android:scaleType="centerCrop" android:visibility="gone"/>
+<TextView android:id="@+id/widget_extra" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:padding="1dp" android:background="@drawable/widget_chip" android:textColor="#FFFFFF" android:textSize="13sp" android:lineSpacingMultiplier="1.35"/>
+<ImageView android:id="@+id/widget_image" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="3dp" android:scaleType="centerCrop" android:visibility="gone"/>
 </LinearLayout>
+
+</FrameLayout>
