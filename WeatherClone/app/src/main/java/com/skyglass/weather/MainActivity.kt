@@ -227,7 +227,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  var lastManualRefresh by remember{mutableIntStateOf(0)}
  // Refresh indicator watchdog: if a refresh is cancelled mid-flight
  // (auto-tick, city swipe) the spinner must still clear. Hard timeout.
- LaunchedEffect(refreshing){ if(refreshing){ delay(8_000); refreshing=false } }
+ LaunchedEffect(refreshing){ if(refreshing){ delay(3_500); refreshing=false } }
  var autoTick by remember{mutableIntStateOf(0)}
  // Stale-cache watchdog: while the app stays open, re-check every minute
  // so a >30-min cache (or an expired 429 backoff) actually refreshes

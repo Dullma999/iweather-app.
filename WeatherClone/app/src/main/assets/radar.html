@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="leaflet.css">
 <style>
-html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box;background:#e8eef2;font-family:-apple-system,'SF Pro Text',sans-serif;overflow:hidden}
-#map{position:fixed;top:0;left:0;right:0;bottom:0;background:#e8eef2}
+html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box;background:#11161c;font-family:-apple-system,'SF Pro Text',sans-serif;overflow:hidden}
+#map{position:fixed;top:0;left:0;right:0;bottom:0;background:#11161c}
 .leaflet-control-attribution{font-size:8px!important;background:rgba(0,0,0,.45)!important;color:rgba(255,255,255,.65)!important;border-radius:6px 0 0 0}
 .leaflet-control-attribution a{color:rgba(255,255,255,.65)!important}
 #status{position:fixed;left:10px;bottom:182px;z-index:2000;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:12px;padding:7px 11px;font-size:14px;pointer-events:none;max-width:85%}
@@ -118,8 +118,8 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       labelLayer=L.tileLayer(s.labels,{maxZoom:17,pane:'labels'});
       labelLayer.addTo(map);
     }
-    if(overlay) overlay.bringToFront();
-    if(gridGroup) gridGroup.bringToFront();
+    if(overlay&&overlay.bringToFront) overlay.bringToFront();
+    if(gridGroup&&gridGroup.bringToFront) gridGroup.bringToFront();
     document.getElementById('srcbtn').textContent='Map: '+s.label+' ⇄';
   }
   document.getElementById('srcbtn').addEventListener('click',function(){setBase((srcIndex+1)%sources.length);});
@@ -193,13 +193,13 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     if(overlay){ map.removeLayer(overlay); overlay=null; }
     if(gridGroup){ map.removeLayer(gridGroup); gridGroup=null; gridMarkers=null; gridLabels=null; }
     heatVals=[]; drawHeat(); clearEc();
-    var t=Math.ceil(Date.now()/3600000)*3600+Math.round(frameIndex)*3600;
+    var t=Math.floor(Date.now()/3600000)*3600+Math.round(frameIndex)*3600;
     var old=fcLayer;
     fcLayer=L.tileLayer.wms('https://geo.weather.gc.ca/geomet',{
       layers:'HRDPS.CONTINENTAL_PR',format:'image/png',transparent:true,version:'1.3.0',
       time:ecIso(t),opacity:0.92,pane:'radar',
       attribution:'Forecast: Environment and Climate Change Canada HRDPS (GeoMet)'});
-    fcLayer.addTo(map);
+    fcLayer.addTo(map); var fcErr=0; fcLayer.on('tileerror',function(){ if(++fcErr===4){ status.textContent='Forecast loading\u2026'; grid=null; loadGrid(); setTimeout(function(){ if(mode==='12h') showGrid(frameIndex); },2500); } });
     if(old){ var done=false; var drop=function(){ if(!done){done=true; map.removeLayer(old);} };
       fcLayer.on('load',drop); setTimeout(drop,1500); }
     range.max=12; range.step=1; range.value=frameIndex;
@@ -452,8 +452,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
   }
   window.__skyglassSeed=function(seed){ if(!grid) adoptGrid(seed,'loaded forecast'); };
   try{
-    var cachedGrid=JSON.parse(localStorage.getItem(gridKey)||'null');
-    if(cachedGrid) adoptGrid(cachedGrid,'cached forecast');
+    localStorage.removeItem(gridKey);
   }catch(e){}
   function loadGrid(){
     if(gridLoading) return; gridLoading=true; gridTries++;
@@ -543,6 +542,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     window.__skyglassResize();
     if(!preview&&(layer==='precip'||layer==='snow')&&mode==='1h'&&inNA&&!playing) showEc(ecTimes.length-1);
   },ms); });
+  if(preview){ var pvIdx=ecTimes.length-8; setInterval(function(){ if(inNA){ showEc(pvIdx); pvIdx=pvIdx>=ecTimes.length-1?ecTimes.length-8:pvIdx+1; } else if(radarFrames.length){ render(); } },900); }
   fetch('https://api.rainviewer.com/public/weather-maps.json')
     .then(function(r){ if(!r.ok) throw new Error('Radar service HTTP '+r.status); return r.json(); })
     .then(function(json){
