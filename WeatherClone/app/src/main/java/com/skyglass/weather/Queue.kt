@@ -56,6 +56,35 @@ import kotlin.math.*
 
 fun prefsWidgetStyle(ctx: Context): String = Data.prefs(ctx).getString("widget_style", "glass") ?: "glass"
 
+// Dropdown selector like competitor: closed shows current choice, tap opens menu.
+@Composable
+fun GlassDropdown(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = options.firstOrNull { it.first == selected }?.second ?: selected
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = .10f))
+                .border(1.dp, Color.White.copy(alpha = .25f), RoundedCornerShape(14.dp))
+                .clickable { open = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(current, Modifier.weight(1f), fontSize = 17.sp, color = Color.White, maxLines = 1)
+            Text("⌄", fontSize = 20.sp, color = Color.White.copy(alpha = .8f))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false },
+            modifier = Modifier.background(Color(0xFF1B2748))) {
+            for ((key, label) in options) {
+                DropdownMenuItem(
+                    text = { Text(label, color = Color.White, fontSize = 16.sp, maxLines = 1) },
+                    trailingIcon = if (key == selected) ({ Text("✓", color = Color(0xFF7FC4FF), fontWeight = FontWeight.Bold) }) else null,
+                    onClick = { open = false; onPick(key) }
+                )
+            }
+        }
+    }
+}
+
 // ---------- Settings ----------
 @Composable
 fun SettingsDialog(
@@ -91,31 +120,22 @@ fun SettingsDialog(
             Glass("WEATHER PROVIDER") {
                 var model by remember { mutableStateOf(Data.prefs(ctx).getString("wx_model", "best_match") ?: "best_match") }
                 Text("Forecast model (free, via Open-Meteo). Best Match auto-picks the highest-resolution model for each place.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
-                for ((key, label) in Data.MODELS) {
-                    Row(Modifier.fillMaxWidth().clickable {
-                        model = key; Data.selectedModel = key
-                        val e = Data.prefs(ctx).edit().putString("wx_model", key)
-                        // Drop forecast caches so the new model shows at once.
-                        Data.prefs(ctx).all.keys.filter { it.startsWith("cache") }.forEach { e.remove(it) }
-                        e.remove("last_batch_at").remove("om_backoff_until").apply()
-                        onDataChanged()
-                    }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.weight(1f), fontSize = 16.sp, color = Color.White)
-                        if (model == key) Text("✓", fontSize = 18.sp, color = Color(0xFF7FC4FF), fontWeight = FontWeight.Bold)
-                    }
+                GlassDropdown(Data.MODELS, model) { key ->
+                    model = key; Data.selectedModel = key
+                    val e = Data.prefs(ctx).edit().putString("wx_model", key)
+                    // Drop forecast caches so the new model shows at once.
+                    Data.prefs(ctx).all.keys.filter { it.startsWith("cache") }.forEach { e.remove(it) }
+                    e.remove("last_batch_at").remove("om_backoff_until").apply()
+                    onDataChanged()
                 }
                 Text("Some models give fewer extras (UV, rain chance) — those show blank/0 rather than fake values.", fontSize = 12.sp, color = Color.White.copy(alpha = .6f))
             }
             Glass("THEME") {
                 var theme by remember { mutableStateOf(Data.prefs(ctx).getString("wx_theme", "transparent") ?: "transparent") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((key, label) in listOf("liquid" to "Liquid Glass", "frosted" to "Frosted Glass", "transparent" to "Transparent")) {
-                        FilterChip(selected = theme == key, onClick = {
-                            theme = key; Data.selectedTheme = key
-                            Data.prefs(ctx).edit().putString("wx_theme", key).apply()
-                            onDataChanged()
-                        }, label = { Text(label, color = Color.White) })
-                    }
+                GlassDropdown(listOf("liquid" to "Liquid Glass", "frosted" to "Frosted Glass", "transparent" to "Transparent"), theme) { key ->
+                    theme = key; Data.selectedTheme = key
+                    Data.prefs(ctx).edit().putString("wx_theme", key).apply()
+                    onDataChanged()
                 }
                 Text("Liquid: soft blur, scene shows through · Frosted: light and calm, most solid · Transparent: everything straight on the backdrop.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
             }
