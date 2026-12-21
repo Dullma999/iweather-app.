@@ -151,7 +151,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     if(prev&&Date.now()>=prev.at&&Date.now()-prev.at<4*MIN)return prev.promise;
     // Reuse verified provider metadata across the dashboard and fullscreen WebViews.
     // Never use a prediction or invent a timestamp.
-    var storageKey='geomet-caps-v1:'+id;
+    var storageKey='geomet-caps-v2:'+id;
     try{
       var saved=JSON.parse(localStorage.getItem(storageKey)||'null');
       if(saved&&Date.now()-saved.at>=0&&Date.now()-saved.at<4*MIN&&
@@ -170,7 +170,8 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
         var times=dim?parseTimes(dim.textContent):[];
         if(!times.length)throw Error('No available frames');
         var styleNames=children(el,'Style').map(function(s){return children(s,'Name')[0].textContent;});
-        var data={times:times,styles:styleNames};
+        var reference=children(el,'Dimension').find(function(d){return d.getAttribute('name')==='reference_time';});
+        var data={times:times,styles:styleNames,issued:reference?Date.parse(reference.getAttribute('default')):null};
         try{localStorage.setItem(storageKey,JSON.stringify({at:Date.now(),data:data}));}catch(e){}
         return data;
       }).finally(function(){clearTimeout(timeout);});
@@ -211,7 +212,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
         if(!valid.length)throw Error('No upcoming frames');
       }
       var checked=specs.map(function(s,i){return {id:s.id,style:data[i].styles.indexOf(s.style)>=0?s.style:'',title:s.title};});
-      return valid.map(function(t){return {time:t,specs:checked,kind:kind,source:source,opacity:opacity};});
+      return valid.map(function(t){return {time:t,issued:data[0].issued,specs:checked,kind:kind,source:source,opacity:opacity};});
     });
   }
   function stopPlay(){playing=false;clearTimeout(playTimer);clearTimeout(prefetchTimer);playTimer=null;playBtn.textContent='▶';}
@@ -350,11 +351,11 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       activeEntry=entry;active=entry.group;shown=index;
       var visible=covers(entry.view,rawBounds());
       active.forEach(function(img){img.setOpacity(visible?f.opacity:0);});
-      if(preview)save(cursorKey,f.time);
+      if(preview&&inView)save(cursorKey,f.time);
       range.value=seek===null?position(shown):seek;seek=null;stamp.textContent=fmt(f.time)+' · '+(f.kind==='forecast'?'Forecast':f.kind==='satellite'?'Satellite':'Observed');failedFrames=0;
       setStatus(f.source+(f.kind==='forecast'?' · model forecast':f.kind==='satellite'?' · satellite':' · observed radar'));showLegend(f);
       if(preview)setStatus('Forecast · '+new Date(f.time).toLocaleTimeString([],clock));
-      else if(f.kind==='forecast')setStatus(f.source+' · estimated · checked '+new Date(lastRefresh).toLocaleTimeString([],clock));
+      else if(f.kind==='forecast')setStatus(f.source+' · estimate · '+(f.issued&&f.issued<=Date.now()?Math.floor((Date.now()-f.issued)/MIN)+' min old':'checked '+new Date(lastRefresh).toLocaleTimeString([],clock)));
       // Start optional forecast metadata/next-frame downloads only after radar is visible.
       if(deferredForecast){var append=deferredForecast;deferredForecast=null;append();}
       clearTimeout(prefetchTimer);
@@ -363,7 +364,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     }else{
       discard(entry);failedFrames++;
       if(activeEntry&&covers(activeEntry.view,rawBounds())){
-        setStatus('Frame unavailable · showing last loaded frame');range.value=shown;
+        setStatus('Frame unavailable · showing last loaded frame');seek=null;range.value=position(shown);
       }else{stamp.textContent='Unavailable';setStatus(f.source+' frame unavailable · tap selected tab to retry');}
       if(playing&&failedFrames<3){schedule();}else stopPlay();
     }
@@ -487,7 +488,12 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       range.max=frames.length-1;range.disabled=playBtn.disabled=frames.length<2;setTicks();render(Math.max(0,frames.indexOf(previous)));
     }
   }
-  window.__visible=function(v){inView=v;if(!v){clearTimeout(playTimer);clearTimeout(prefetchTimer);}
+  var onScreen=true,focused=true;
+  if(window.addEventListener){
+    window.addEventListener('blur',function(){focused=false;window.__visible(onScreen);});
+    window.addEventListener('focus',function(){focused=true;window.__visible(onScreen);});
+  }
+  window.__visible=function(v){onScreen=v;inView=v&&focused;if(!inView){clearTimeout(playTimer);clearTimeout(prefetchTimer);}
     else{refreshClock();if(playing&&!pending)schedule();}};
   if(window.setInterval)window.setInterval(refreshClock,30000);
   document.addEventListener('visibilitychange',function(){if(document.hidden){clearTimeout(playTimer);clearTimeout(prefetchTimer);}else{refreshClock();if(playing&&!pending)schedule();}});

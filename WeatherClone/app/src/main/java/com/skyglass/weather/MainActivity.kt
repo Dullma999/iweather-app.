@@ -221,7 +221,8 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    if(p.lat!=place.lat||p.lon!=place.lon) switchTo(p)
    search=false
  }
- LaunchedEffect(gps){if(gpsSync)gps?.let{choose(it,false)}}
+ var radarLocate by remember{mutableStateOf(false)}
+ LaunchedEffect(gps){if(gpsSync||radarLocate)gps?.let{choose(it,false);radarLocate=false}}
  // Fresh install (nothing saved yet): ask for location so new users see
  // their own city, not the Brantford default. Existing users untouched.
  LaunchedEffect(Unit){
@@ -363,7 +364,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
     Row(Modifier.weight(1f).clickable{searchDirect=false;search=true}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
      if(isGpsPlace(place.name)){PinIcon(24);Spacer(Modifier.width(7.dp))}
      Text(pinName(Data.displayPlace(this@MainActivity,place).name).ifBlank{"My Location"},Modifier.weight(1f),color=Color.White,fontSize=if(place.name.length>18)16.sp else 20.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,maxLines=3,overflow=TextOverflow.Ellipsis)
-     if(c!=null&&homeScroll.value>260) Text("  ${(blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${blendObserved?.condition?:Data.condition(code)}",
+     if(c!=null&&homeScroll.value>260&&place.name.substringBefore(",").length<24) Text("  ${(blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${blendObserved?.condition?:Data.condition(code)}",
       color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false,fontFamily=FontFamily.SansSerif,
       modifier=Modifier.graphicsLayer{alpha=((homeScroll.value-260)/520f).coerceIn(0f,1f);translationY=(1f-alpha)*10f})
     }
@@ -577,7 +578,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  if(selectedDay!=null&&d!=null&&h!=null&&c!=null) DayDetailDialog(place.name.substringBefore(","),d,h,c,selectedDay!!,todayIdx,{selectedDay=it},{selectedDay=null})
  if(show14&&d==null)TabPage(2,goTab,{show14=false}){Text("Forecast unavailable · refresh Dashboard",Modifier.systemBarsPadding().padding(20.dp),color=Color.White)}
  if(show14&&d!=null) FourteenDaysDialog(place.name.substringBefore(","),d,shownAir,todayIdx,imperial,place.lat,place.lon,daysScroll,goTab,{show14=false;selectedDay=it}){show14=false}
- if(showRadar) TabPage(1,goTab,{showRadar=false}){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("Weather map",Modifier.weight(1f),color=Color.White,fontSize=21.sp);TextButton(onClick={showRadar=false}){Text("Done")}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=c?.optDouble("temperature_2m")?.roundToInt(),symbol=Data.symbol(code,day),seedJson=remember(place.lat,place.lon,dataKey){buildRadarSeed(this@MainActivity,place,cityList)})} }
+ if(showRadar) TabPage(1,goTab,{showRadar=false}){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("Weather map",Modifier.weight(1f),color=Color.White,fontSize=21.sp);TextButton(onClick={radarLocate=true;gps?.let{choose(it,false)};requestGps()}){Text("GPS",color=Color.White)};TextButton(onClick={showRadar=false}){Text("Done")}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=c?.optDouble("temperature_2m")?.roundToInt(),symbol=Data.symbol(code,day),seedJson=remember(place.lat,place.lon,dataKey){buildRadarSeed(this@MainActivity,place,cityList)})} }
  if(showRoute) RouteDialog{showRoute=false}
   if(showCameras) CamerasDialog(place){showCameras=false}
   if(showDriving) DrivingModeDialog(place,c?.optDouble("temperature_2m")?.roundToInt(),Data.condition(code),c?.optDouble("wind_speed_10m")?.roundToInt(),c?.optDouble("wind_gusts_10m")?.roundToInt(),speedUnit,imperial,wxAlerts,{showDriving=false;showCameras=true}){showDriving=false}
@@ -915,7 +916,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   for(i in 0..899){
    val xf=hash2(i,71);val depth=hash2(i,72)
    val gy=sceneBottom*(.86f+depth*.135f);val gx=xf*W
-   val bh=if(v==0.0)0f else (3f+depth*depth*13f)*(.55f+hash2(i,73)*.9f)
+   val bh=(3f+depth*depth*13f)*(.55f+hash2(i,73)*.9f)
    val gust=sin(phase*6.283f*(2f+windF*3f)-xf*9f+depth*3f)
    val lean=(windF*9f+gust*(1.5f+windF*5.5f))*(.35f+depth)
    val sway=sin(phase*6.283f*2f+i*.37f)*(.6f+windF*2f)
@@ -1006,7 +1007,9 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
 @Composable fun TabPage(tab:Int,go:(Int)->Unit,close:()->Unit,content:@Composable ()->Unit){
  androidx.compose.ui.window.Dialog(onDismissRequest=close,properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
   Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF164E6E),Color(0xFF0B3547)))),horizontalAlignment=Alignment.CenterHorizontally){
-   Box(Modifier.fillMaxWidth().weight(1f)){content()}
+   val fade=remember{Animatable(0.65f)}
+   LaunchedEffect(Unit){fade.animateTo(1f,tween(145))}
+   Box(Modifier.fillMaxWidth().weight(1f).graphicsLayer{alpha=fade.value}){content()}
    BottomTabs(tab,go)
   }
  }
