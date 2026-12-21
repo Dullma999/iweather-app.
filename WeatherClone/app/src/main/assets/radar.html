@@ -189,11 +189,11 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
   var bar=document.getElementById('bar'), legend=document.getElementById('legend');
 
   var SCALES={
-    precip:{title:'Precipitation',unit:'mm/h',steps:[[0.1,'#38bdf8','Light'],[0.5,'#2563eb',''],[1.5,'#22c55e','Moderate'],[4,'#eab308',''],[9,'#f97316','Heavy'],[18,'#ef4444','Extreme']]},
+    precip:{title:'Precipitation',unit:'mm/h',steps:[[0.05,'#38bdf8','Light'],[0.5,'#2563eb',''],[1.5,'#22c55e','Moderate'],[4,'#eab308',''],[9,'#f97316','Heavy'],[18,'#ef4444','Extreme']]},
     temp:{title:'Temperature',unit:imp?'°F':'°C',steps:[[-20,'#7c3aed',imp?'-4°':'-20°'],[-10,'#2563eb',imp?'14°':'-10°'],[0,'#38bdf8',imp?'32°':'0°'],[10,'#4ade80',imp?'50°':'10°'],[20,'#facc15',imp?'68°':'20°'],[30,'#f97316',imp?'86°':'30°'],[38,'#dc2626',imp?'100°+':'38°+']]},
     aqi:{title:'Air Quality',unit:'US AQI',steps:[[0,'#4ade80','Good 0'],[51,'#facc15','Moderate 51'],[101,'#fb923c','Sensitive 101'],[151,'#ef4444','Unhealthy 151'],[201,'#a855f7','Very unhealthy 201']]},
     wind:{title:'Wind',unit:imp?'mph':'km/h',steps:[[0,'#a5f3fc','0'],[15,'#4ade80',imp?'9':'15'],[30,'#facc15',imp?'19':'30'],[45,'#fb923c',imp?'28':'45'],[60,'#ef4444',imp?'37+ gust caution':'60+ gust caution']]},
-    snow:{title:'Snowfall',unit:'cm/h',steps:[[0.2,'#e0f2fe','Light'],[0.5,'#bae6fd',''],[1,'#7dd3fc','Moderate'],[2.5,'#38bdf8','Heavy'],[5,'#2563eb','Extreme']]}
+    snow:{title:'Snowfall',unit:'cm/h',steps:[[0.05,'#e0f2fe','Light'],[0.5,'#bae6fd',''],[1,'#7dd3fc','Moderate'],[2.5,'#38bdf8','Heavy'],[5,'#2563eb','Extreme']]}
   };
   function colorFor(name,v){
     var st=SCALES[name].steps, col=null;
@@ -287,7 +287,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     }
     // Seed points are saved cities (far apart): cap the blob radius or one
     // city paints a giant grey disc over the whole map.
-    var blobR=Math.max(18,Math.min(72,spacing*0.52)); // like 1h radar: only precip areas coloured, no continent wash
+    var blobR=Math.max(22,Math.min(95,spacing*0.65)); // like 1h radar: only precip areas coloured, no continent wash
     var rawVals=[];
     grid.points.forEach(function(p,pi){
       var series=grid.vars[varName]&&grid.vars[varName][pi];
@@ -301,7 +301,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       }
       rawVals.push(v);
       var col=(v===null||v===undefined)?null:colorFor(layer,v);
-      if(col) heatVals.push({lat:p.lat,lon:p.lon,col:col,a:layer==='temp'||layer==='aqi'?0.5:(v<0.5?0.5:v<1.5?0.68:0.88),r:blobR});
+      if(col) heatVals.push({lat:p.lat,lon:p.lon,col:col,a:layer==='temp'||layer==='aqi'?0.5:(v<0.5?0.62:v<1.5?0.78:0.92),r:blobR});
       var lab=gridLabels&&gridLabels[pi];
       if(lab){
         var el=lab.getElement();
@@ -315,7 +315,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       if(!(b===a+1||b===a+9)) continue; // adjacent grid neighbours only
       var va=rawVals[a], vb=rawVals[b];
       if(va===null||va===undefined||vb===null||vb===undefined) continue;
-      if((layer==='precip'||layer==='snow')&&(va<0.1||vb<0.1)) continue;
+      if((layer==='precip'||layer==='snow')&&(va<0.05||vb<0.05)) continue;
       var pa=map.latLngToContainerPoint([grid.points[a].lat,grid.points[a].lon]);
       var pb=map.latLngToContainerPoint([grid.points[b].lat,grid.points[b].lon]);
       var dd=Math.hypot(pa.x-pb.x,pa.y-pb.y);
@@ -326,7 +326,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     drawHeat();
     range.max=12; range.step=0.1; range.value=frameIndex;
     stamp.textContent=fmtTime(stampEpoch);
-    status.textContent=(layer==='precip'&&!heatVals.length)?'Forecast \u00b7 no precipitation in view \u00b7 Open-Meteo v3.20.41':'Forecast \u00b7 '+(grid.source||'Open-Meteo')+' v3.20.41';
+    status.textContent=(layer==='precip'&&!heatVals.length)?'Forecast \u00b7 no precipitation in view \u00b7 Open-Meteo v3.20.42':'Forecast \u00b7 '+(grid.source||'Open-Meteo')+' v3.20.42';
   }
   function render(i){
     if(layer==='clouds') return;
@@ -385,7 +385,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     document.getElementById('barttl').textContent=mode==='1h'?'Radar':'Forecast';
     if((layer==='precip'||layer==='snow')&&mode==='1h'&&inNA){ render(ecTimes.length-1); return; }
     if(layer==='precip'&&mode==='1h') status.textContent='Observed radar + nowcast \u00b7 RainViewer';
-    if(mode==='12h'&&!gridLoading&&(!grid||!gridCoversView())){ grid=null; loadGrid(); }
+    if(mode==='12h'&&!gridLoading&&(!grid||!gridCoversView()||!grid.fetchedAt||Date.now()-grid.fetchedAt>20*60*1000)){ grid=null; loadGrid(); }
     render(0);
   }
   document.getElementById('m1').addEventListener('click',function(){setMode('1h');});
@@ -407,8 +407,8 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
   // via __skyglassSeed, or (b) a cached grid from an earlier fetch.
   // A network grid fetch happens only if the user picks 12h / a grid
   // layer and neither exists (that eager fetch caused HTTP 429).
-  var gridKey='grid2_'+lat.toFixed(1)+'_'+lon.toFixed(1);
-  try{ for(var ki=localStorage.length-1;ki>=0;ki--){ var kk=localStorage.key(ki); if(kk&&kk.indexOf('grid_')===0) localStorage.removeItem(kk); } }catch(e){}
+  var gridKey='grid3_'+lat.toFixed(1)+'_'+lon.toFixed(1);
+  try{ for(var ki=localStorage.length-1;ki>=0;ki--){ var kk=localStorage.key(ki); if(kk&&kk.indexOf('grid')===0&&kk.indexOf('grid3_')!==0) localStorage.removeItem(kk); } }catch(e){}
   function gridCoversView(){
     if(!grid||!grid.bounds) return false;
     var b=map.getBounds(), g=grid.bounds;
@@ -468,7 +468,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       if(!fc[0]||!fc[0].hourly) throw new Error('forecast unavailable');
       var times=fc[0].hourly.time, now=Date.now()/1000, start=0;
       for(var k=0;k<times.length;k++){ if(times[k]<=now) start=k; }
-      grid={points:pts,times:times,startIdx:start,regular:true,bounds:gBounds,aqiFailed:!aq.length||aq.every(function(x){return !x||!x.hourly;}),source:'Open-Meteo',vars:{
+      grid={points:pts,times:times,startIdx:start,regular:true,bounds:gBounds,fetchedAt:Date.now(),aqiFailed:!aq.length||aq.every(function(x){return !x||!x.hourly;}),source:'Open-Meteo',vars:{
         temp:fc.map(function(x){return x.hourly.temperature_2m;}),
         precip:fc.map(function(x){return x.hourly.precipitation;}),
         snow:fc.map(function(x){return x.hourly.snowfall;}),
