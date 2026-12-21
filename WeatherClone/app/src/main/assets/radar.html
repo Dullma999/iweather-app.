@@ -5,37 +5,37 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="leaflet.css">
 <style>
-html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box;background:#0b1220;font-family:-apple-system,'SF Pro Text',sans-serif;overflow:hidden}
-#map{position:fixed;top:0;left:0;right:0;bottom:0;background:#0b1220}
+html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box;background:#e8eef2;font-family:-apple-system,'SF Pro Text',sans-serif;overflow:hidden}
+#map{position:fixed;top:0;left:0;right:0;bottom:0;background:#e8eef2}
 .leaflet-control-attribution{font-size:8px!important;background:rgba(0,0,0,.45)!important;color:rgba(255,255,255,.65)!important;border-radius:6px 0 0 0}
 .leaflet-control-attribution a{color:rgba(255,255,255,.65)!important}
-#status{position:fixed;left:10px;bottom:182px;z-index:2000;color:#fff;background:rgba(28,28,30,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:12px;padding:7px 11px;font-size:14px;pointer-events:none;max-width:85%}
-#srcbtn{position:fixed;top:10px;left:10px;z-index:2000;border:0;border-radius:11px;padding:11px 13px;color:#fff;background:rgba(28,28,30,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:15px;font-weight:bold;max-width:44vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#layerpick{position:fixed;top:10px;right:10px;z-index:2000;border:0;border-radius:11px;padding:11px 13px;color:#fff;background:rgba(28,28,30,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:17px;font-weight:bold;max-width:48vw}
-#legend{position:fixed;left:10px;top:64px;z-index:2000;color:#fff;background:rgba(28,28,30,.68);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:12px;padding:8px 10px;font-size:11px;display:none;max-width:38vw}
+#status{position:fixed;left:10px;bottom:182px;z-index:2000;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:12px;padding:7px 11px;font-size:14px;pointer-events:none;max-width:85%}
+#srcbtn{position:fixed;top:10px;left:10px;z-index:2000;border:0;border-radius:11px;padding:11px 13px;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:15px;font-weight:bold;max-width:44vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#layerpick{position:fixed;top:10px;right:10px;z-index:2000;border:0;border-radius:11px;padding:11px 13px;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:17px;font-weight:bold;max-width:48vw}
+#legend{position:fixed;left:10px;top:64px;z-index:2000;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:12px;padding:8px 10px;font-size:11px;display:none;max-width:38vw}
 #legend .ttl{font-weight:bold;font-size:12px;margin-bottom:4px}
 #legend .grad{display:flex;gap:6px;align-items:stretch}
 #legend .bar{width:10px;border-radius:5px;min-height:82px}
 #legend .labs{display:flex;flex-direction:column;justify-content:space-between;padding:1px 0;font-size:11px}
-#bar{position:fixed;bottom:calc(28px + env(safe-area-inset-bottom,0px));left:10px;right:10px;z-index:2000;display:none;flex-direction:column;gap:7px;background:rgba(28,28,30,.72);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:12px 14px;border-radius:20px;color:#fff;font-size:15px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+#bar{position:fixed;bottom:calc(28px + env(safe-area-inset-bottom,0px));left:10px;right:10px;z-index:2000;display:none;flex-direction:column;gap:7px;background:rgba(255,255,255,.90);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:12px 14px;border-radius:20px;color:#123;font-size:15px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
 #bar .top{display:flex;align-items:center;gap:8px}
 #bar .ttl{flex:none;font-weight:bold;font-size:16px}
 #stamp{flex:1;min-width:0;text-align:center;font-size:15px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #play{flex:none;border:0;border-radius:50%;width:46px;height:46px;padding:0;color:#fff;background:#0a84ff;font-size:20px}
-.tgl{flex:none;display:flex;background:rgba(255,255,255,.15);border-radius:8px;overflow:hidden}
-.tgl button{border:0;padding:10px 16px;color:rgba(255,255,255,.8);background:transparent;font-size:18px;font-weight:bold}
+.tgl{flex:none;display:flex;background:rgba(18,51,68,.10);border-radius:8px;overflow:hidden}
+.tgl button{border:0;padding:10px 16px;color:rgba(18,51,68,.8);background:transparent;font-size:18px;font-weight:bold}
 .tgl button.on{background:#0a84ff;color:#fff;font-weight:bold}
 #bar input{width:100%;height:36px;accent-color:#0a84ff}
 #bar input::-webkit-slider-thumb{width:26px;height:26px}
-#ticks{display:flex;justify-content:space-between;font-size:14px;color:rgba(255,255,255,.75);font-weight:bold}
+#ticks{display:flex;justify-content:space-between;font-size:14px;color:rgba(18,51,68,.75);font-weight:bold}
 .bubble{background:#fff;color:#123;border-radius:20px;padding:6px 11px;font-weight:bold;font-size:15px;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap;text-align:center}
 .darkbase .leaflet-base-pane{filter:brightness(.72) contrast(1.12) saturate(.55)}
-.glab{color:#fff;font-size:13px;font-weight:bold;text-shadow:0 1px 3px #000;text-align:center;pointer-events:none}
+.glab{color:#123;font-size:13px;font-weight:bold;text-shadow:0 1px 3px #fff;text-align:center;pointer-events:none}
 </style>
 </head>
 <body>
 <div id="map"></div>
-<button id="srcbtn">Map: Dark ⇄</button>
+<button id="srcbtn">Map: Light ⇄</button>
 <select id="layerpick">
 <option value="precip">🌧 Precipitation</option>
 <option value="temp">🌡 Temperature</option>
@@ -46,7 +46,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 <option value="clouds">☁ Clouds</option>
 </select>
 <div id="legend"></div>
-<div id="status">v3.20.36 · Loading…</div>
+<div id="status">v3.20.38 · Loading…</div>
 <div id="bar">
  <div class="top"><span class="ttl" id="barttl">Radar</span><button id="play">▶</button><span id="stamp">—</span>
  <span class="tgl"><button id="m1" class="on">1h</button><button id="m12">12h</button></span></div>
@@ -55,7 +55,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 </div>
 <script src="leaflet.js"></script>
 <script>
-window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.20.36 · JS error: '+msg+' (line '+line+')';};
+window.onerror=function(msg,src,line){var st=document.getElementById('status'); if(st) st.textContent='v3.20.38 · JS error: '+msg+' (line '+line+')';};
 (function(){
   var params=new URLSearchParams(location.search);
   var lat=Number(params.get('lat'))||43.25, lon=Number(params.get('lon'))||-79.87;
@@ -64,6 +64,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
   var imp=params.get('imp')==='1';
   var status=document.getElementById('status');
   var sources=[
+    {label:'Light',url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',labels:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin, \u00a9 OpenStreetMap contributors'},
     {label:'Dark',url:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',labels:'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',attr:'Esri, HERE, Garmin, © OpenStreetMap contributors'},
     {label:'OpenTopoMap',url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)'},
     {label:'OSM France',url:'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',attr:'© OpenStreetMap contributors'},
@@ -110,7 +111,7 @@ window.onerror=function(msg,src,line){var st=document.getElementById('status'); 
     if(labelLayer){ map.removeLayer(labelLayer); labelLayer=null; }
     var s=sources[i]; tileErrors=0; tilesLoaded=0;
     baseLayer=L.tileLayer(s.url,{maxZoom:17,pane:'base',attribution:s.attr+' · Radar © RainViewer · Forecast © Open-Meteo'});
-    map.getContainer().classList.toggle('darkbase',i===0);
+    map.getContainer().classList.toggle('darkbase',s.label==='Dark');
     baseLayer.on('tileerror',function(){tileErrors++; status.textContent='Tile errors: '+tileErrors+' ('+s.label+') — tap Map button to switch source';});
     baseLayer.addTo(map);
     if(s.labels){
