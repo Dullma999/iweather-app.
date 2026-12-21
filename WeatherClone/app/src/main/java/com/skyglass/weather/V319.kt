@@ -197,7 +197,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         val best = next12[scores.indexOf(scores.max())]
         val worst = next12[scores.indexOf(scores.min())]
         val winter = 100 - scores.take(6).average().roundToInt()
-        InfoTile("WINTER DRIVING INDEX · DRIVING SCORE", "Risk "+when{winter>=55->"HIGH";winter>=30->"MODERATE";winter>=12->"LOW";else->"MINIMAL"}+" · score now ${scores.first()}/100", defaultExpanded = true) {
+        InfoTile("WINTER DRIVING INDEX · DRIVING SCORE", "Risk "+when{winter>=55->"HIGH";winter>=30->"MODERATE";winter>=12->"LOW";else->"MINIMAL"}+" · score now ${scores.first()}/100", defaultExpanded = false) {
             Text("Winter driving risk (next 6 h): " + when {
                 winter >= 55 -> "HIGH"; winter >= 30 -> "MODERATE"; winter >= 12 -> "LOW"; else -> "MINIMAL"
             } + "  ·  score now ${scores.first()}/100", fontSize = 17.sp, fontWeight = FontWeight.Medium,
@@ -213,77 +213,6 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             }
             Text("From forecast wind gusts, precipitation, snow, visibility, freezing rain and temperature.", fontSize = 12.sp, color = LocalWx.current.dim)
         }
-    }
-
-    // Road conditions (Ontario/NB 511 incidents & closures, same built-in
-    // keys) — small tile by default (Prem's choice); summary shows the
-    // nearest incident/count from the last load, cached in prefs.
-    var roadSummary by remember(place.lat, place.lon) {
-        mutableStateOf(prefs.getString("road_summary", "511 incidents & closures near you") ?: "511 incidents & closures near you")
-    }
-    AsyncLines("ROAD CONDITIONS · 511 INCIDENTS NEARBY", place.lat to place.lon, roadSummary) {
-        val out = mutableListOf<String>()
-        var incidentCount = 0; var nearestKm = Double.NaN
-        val onKey = BuildConfig.ON511_KEY.ifBlank { prefs.getString("key_511on", "") ?: "" }
-        val nbKey = BuildConfig.NB511_KEY.ifBlank { prefs.getString("key_511nb", "") ?: "" }
-        fun load511(host: String, key: String, label: String) {
-            if (key.isBlank()) return
-            val arr = Data.getArray("https://$host/api/v2/get/event?key=$key&format=json&lang=en")
-            val items = mutableListOf<Pair<Double, String>>()
-            val seen = mutableSetOf<String>()
-            for (i in 0 until arr.length()) {
-                val e = arr.optJSONObject(i) ?: continue
-                val lat = e.optDouble("Latitude", Double.NaN); val lon = e.optDouble("Longitude", Double.NaN)
-                if (lat.isNaN() || lon.isNaN()) continue
-                val dist = distKm(place.lat, place.lon, lat, lon)
-                if (dist > 150) continue
-                // Active only: drop expired events when an end date is present.
-                val endRaw = listOf("EndDate","endDate","EndTime","endTime","PlannedEndDate")
-                    .firstNotNullOfOrNull { k -> e.optString(k).takeIf { it.isNotBlank() } }
-                val endMs = endRaw?.let { raw ->
-                    runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrNull()
-                        ?: raw.toLongOrNull()?.let { if (it < 100000000000L) it * 1000 else it }
-                }
-                if (endMs != null && endMs < System.currentTimeMillis()) continue
-                // Dedupe: same event repeated / both directions at one spot.
-                val dedupeKey = listOf("ID","Id","id","EventID","eventId")
-                    .firstNotNullOfOrNull { k -> e.optString(k).takeIf { it.isNotBlank() } }
-                    ?: ("%.3f,%.3f|".format(lat, lon) + e.optString("RoadwayName") + "|" +
-                        e.optString("EventType") + "|" + e.optString("Description").take(60))
-                if (!seen.add(dedupeKey)) continue
-                val road = e.optString("RoadwayName").ifBlank { e.optString("roadwayName") }
-                val desc = e.optString("Description").ifBlank { e.optString("description") }
-                val type = e.optString("EventType").ifBlank { e.optString("eventType") }
-                items += dist to "• ${Units.distKm(dist,imperial)} · $label ${listOf(road, type).filter { it.isNotBlank() }.joinToString(" · ")}${if (desc.isNotBlank()) " — " + desc.take(140) else ""}"
-            }
-            incidentCount += items.size
-            items.minOfOrNull { it.first }?.let { if (nearestKm.isNaN() || it < nearestKm) nearestKm = it }
-            out += items.sortedBy { it.first }.take(6).map { it.second }
-        }
-        runCatching { load511("511on.ca", onKey, "Ontario 511") }
-        runCatching { load511("511.gnb.ca", nbKey, "NB 511") }
-        if (onKey.isNotBlank()) runCatching {
-            val rc = Data.getArray("https://511on.ca/api/v3/get/roadconditions?key=$onKey&format=json&lang=en")
-            val bad = mutableListOf<String>()
-            for (i in 0 until rc.length()) {
-                val e = rc.optJSONObject(i) ?: continue
-                val conds = e.optJSONArray("Condition")
-                val text = (0 until (conds?.length() ?: 0)).joinToString(", ") { conds!!.optString(it) }
-                if (text.isNotBlank() && !text.contains("bare", true) && !text.contains("dry", true))
-                    bad += "• ${e.optString("RoadwayName")} ${e.optString("LocationDescription").take(60)}: $text"
-            }
-            if (bad.isNotEmpty()) { out += "Ontario road conditions (not bare/dry):"; out += bad.take(5) }
-        }
-        roadSummary = when {
-            incidentCount > 0 -> "$incidentCount incident(s) within ${Units.distKm(150.0, imperial)} · nearest ${Units.distKm(nearestKm, imperial)}"
-            onKey.isBlank() && nbKey.isBlank() -> "511 incidents & closures near you"
-            else -> "No incidents within ${Units.distKm(150.0, imperial)}"
-        }
-        prefs.edit().putString("road_summary", roadSummary).apply()
-        if (out.isEmpty()) out += if (onKey.isBlank() && nbKey.isBlank())
-            "511 incident feed needs the built-in developer key (not in this build)."
-        else "No reported incidents/closures within ${Units.distKm(150.0,imperial)} (Ontario/NB 511)."
-        out
     }
 
     // Compare saved cities

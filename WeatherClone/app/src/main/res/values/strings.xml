@@ -10,4 +10,14 @@
 <string name="shortcut_cameras">Cameras</string>
 <string name="shortcut_driving">Driving mode</string>
 <string name="shortcut_radar">Radar</string>
+<string name="widget_clock_2x2_desc">Weather and Clock 2x2</string>
+<string name="widget_clock_4x1_desc">Weather and Clock 4x1</string>
+<string name="widget_clock_4x2_desc">Weather and Clock 4x2</string>
+<string name="widget_current_2x1_desc">Current weather 2x1</string>
+<string name="widget_current_2x2_desc">Current weather 2x2</string>
+<string name="widget_current_4x1_desc">Current weather 4x1</string>
+<string name="widget_forecast_4x2_desc">Current weather and forecast 4x2</string>
+<string name="widget_bridge_desc">Confederation Bridge status (PEI)</string>
+<string name="widget_air_desc">Air quality</string>
+<string name="widget_sunmoon_desc">Sun and moon</string>
 </resources>

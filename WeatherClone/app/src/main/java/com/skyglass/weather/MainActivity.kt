@@ -185,6 +185,9 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    Data.save(this@MainActivity,target); place=target
  }
  val pagerState=rememberPagerState(initialPage=cityList.indexOfFirst { it.lat==place.lat && it.lon==place.lon }.coerceAtLeast(0),pageCount={cityList.size})
+ var dotsVisible by remember{mutableStateOf(false)}
+ LaunchedEffect(pagerState.currentPage,pagerState.isScrollInProgress){dotsVisible=true;if(!pagerState.isScrollInProgress){delay(1800);dotsVisible=false}}
+ val dotsAlpha by animateFloatAsState(if(dotsVisible)1f else 0f,tween(350),label="dots")
  LaunchedEffect(pagerState.settledPage,cityList) {
    cityList.getOrNull(pagerState.settledPage)?.let { target ->
      if(target.lat!=place.lat || target.lon!=place.lon) switchTo(target)
@@ -227,7 +230,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  // so a >30-min cache (or an expired 429 backoff) actually refreshes
  // instead of sitting at e.g. "Updated 12:04 PM" all afternoon.
  LaunchedEffect(Unit){while(true){delay(60_000);autoTick++}}
- // BATCH architecture (v3.20.34): ONE multi-location Open-Meteo request
+ // BATCH architecture (v3.20.35): ONE multi-location Open-Meteo request
  // for every stale/missing saved city on launch; swipe = instant cache,
  // zero network. Refresh at most every 30 min (manual pull throttled
  // 60 s); HTTP 429 = silent 15-min backoff, cache stays on screen.
@@ -343,12 +346,12 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
     Row(Modifier.weight(1f).clickable{searchDirect=false;search=true}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
      if(isGpsPlace(place.name)){PinIcon(24);Spacer(Modifier.width(7.dp))}
-     Text(pinName(Data.displayPlace(this@MainActivity,place).name).ifBlank{"My Location"},color=Color.White,fontSize=27.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
+     Text(pinName(Data.displayPlace(this@MainActivity,place).name).ifBlank{"My Location"},Modifier.weight(1.15f),color=Color.White,fontSize=25.sp,lineHeight=30.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,maxLines=1,overflow=TextOverflow.Ellipsis)
      Text("  ⌄",color=Color.White.copy(alpha=.85f),fontSize=20.sp)
      val region=place.name.substringAfter(",","").trim()
-     if(region.isNotEmpty()) Text("  $region",color=Color.White.copy(alpha=.78f),fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+     if(region.isNotEmpty()&&homeScroll.value<240) Text("  $region",Modifier.weight(1f),color=Color.White.copy(alpha=.78f),fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
      if(c!=null) Text("  ${(blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${blendObserved?.condition?:Data.condition(code)}",
-      color=Color.White,fontSize=16.sp,fontWeight=FontWeight.SemiBold,fontFamily=FontFamily.SansSerif,maxLines=1,
+      color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false,fontFamily=FontFamily.SansSerif,maxLines=1,
       modifier=Modifier.graphicsLayer{alpha=((homeScroll.value-260)/520f).coerceIn(0f,1f);translationY=(1f-alpha)*10f})
     }
     Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -367,7 +370,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
      if(nc!=null) Text("${nc.optDouble("temperature_2m").roundToInt()}\u00B0 ${Data.condition(nc.optInt("weather_code",-1))}",color=Color.White.copy(alpha=.9f),fontSize=20.sp)
    } }
  } else {
-  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().verticalScroll(homeScroll).padding(start=16.dp,end=16.dp,top=4.dp,bottom=118.dp),horizontalAlignment=Alignment.Start){
+  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().verticalScroll(homeScroll).padding(start=16.dp,end=16.dp,top=4.dp,bottom=140.dp),horizontalAlignment=Alignment.Start){
 Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={requestGps()}){Text("\u27A4\uFE0E Showing ${pinName(place.name)} \u2014 tap to use your location",color=Color.White,fontSize=13.sp)} }
  val hdrShadow=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF102A3A).copy(alpha=.60f),Offset(0f,2f),7f))
  Column(Modifier.fillMaxWidth().graphicsLayer{
@@ -380,7 +383,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
   Text(if(c!=null)"$shownTemp\u00B0" else "\u2014",fontSize=96.sp,fontWeight=FontWeight.Light,color=Color.White,style=hdrShadow,lineHeight=100.sp,letterSpacing=(-3).sp,fontFamily=FontFamily.SansSerif)
   Text(blendObserved?.condition?:Data.condition(code),fontSize=28.sp,lineHeight=32.sp,fontWeight=FontWeight.SemiBold,color=Color.White,style=hdrShadow,fontFamily=FontFamily.SansSerif)
   if(c!=null&&d!=null){Text("\u2191${d.num("temperature_2m_max",todayIdx)}\u00B0 / \u2193${d.num("temperature_2m_min",todayIdx)}\u00B0",fontSize=16.sp,fontWeight=FontWeight.SemiBold,color=Color.White.copy(alpha=.96f),style=hdrShadow,fontFamily=FontFamily.SansSerif);Text("Feels like ${c.optDouble("apparent_temperature").roundToInt()}\u00B0",fontSize=14.sp,color=Color.White.copy(alpha=.88f),style=hdrShadow,fontFamily=FontFamily.SansSerif)}
-  if(shownObserved!=null) Text(shownObserved!!.source,fontSize=11.sp,color=Color.White.copy(alpha=.78f),style=hdrShadow,modifier=Modifier.padding(top=4.dp))
+  if(shownObserved!=null) Text(shownObserved!!.source,fontSize=11.sp,lineHeight=14.sp,color=Color.White.copy(alpha=.78f),style=hdrShadow,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.fillMaxWidth().padding(top=4.dp,end=10.dp))
  }
  if(error.isNotEmpty()) Text(error,color=LocalWx.current.warn);
  for(a in wxAlerts.take(3)){ Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF7A1F1F).copy(alpha=.75f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text("⚠︎ "+a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text(a.area+" · "+a.source,color=Color.White.copy(alpha=.85f),fontSize=13.sp)}} }
@@ -420,6 +423,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  if(d!=null){Glass(when(hourlyMode){1->"10-DAY PRECIPITATION";2->"10-DAY WIND";else->"10-DAY FORECAST"},trailing=if(shownUpdated>0)"Updated "+java.text.SimpleDateFormat("h:mm a",Locale.ENGLISH).format(java.util.Date(shownUpdated))+"  ⟳" else ""){val lows=(todayIdx until todayIdx+10).map{d.num("temperature_2m_min",it)};val highs=(todayIdx until todayIdx+10).map{d.num("temperature_2m_max",it)};val low=lows.min();val range=(highs.max()-low).coerceAtLeast(1);val precipVals=(todayIdx until todayIdx+10).map{d.optJSONArray("precipitation_sum")?.optDouble(it)?:0.0};val rainVals=(todayIdx until todayIdx+10).map{d.optJSONArray("rain_sum")?.optDouble(it)?:0.0};val snowVals=(todayIdx until todayIdx+10).map{d.optJSONArray("snowfall_sum")?.optDouble(it)?:0.0};val precipMax=(precipVals.maxOrNull()?:0.0).coerceAtLeast(1.0);val gustVals=(todayIdx until todayIdx+10).map{d.num("wind_gusts_10m_max",it)};val gustMax=(gustVals.maxOrNull()?:0).coerceAtLeast(1);for(i in todayIdx until todayIdx+10){val date=d.optJSONArray("time")?.optString(i);val k=i-todayIdx;Row(Modifier.fillMaxWidth().clickable{selectedDay=i}.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text(if(i==todayIdx)"Today" else runCatching{LocalDate.parse(date ?: "").dayOfWeek.getDisplayName(TextStyle.SHORT,Locale.ENGLISH)}.getOrDefault("—"),Modifier.width(54.dp));Row(Modifier.width(86.dp),verticalAlignment=Alignment.CenterVertically){WxIcon(Data.symbol(d.num("weather_code",i)),23);Spacer(Modifier.width(7.dp));Text("${d.num("precipitation_probability_max",i)}%",color=Color(0xFF7FC4FF),fontSize=14.sp,fontFamily=FontFamily.SansSerif)};when(hourlyMode){1->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=(precipVals[k]/precipMax).toFloat().coerceIn(0f,1f);if(frac>0f)drawLine(Color(0xFF4DA3FF),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text(when{snowVals[k]>0.05&&rainVals[k]>0.05->Units.precipMm(rainVals[k],imperial)+" · "+Units.snowCm(snowVals[k],imperial);snowVals[k]>0.05->Units.snowCm(snowVals[k],imperial);else->Units.precipMm(rainVals[k],imperial)},Modifier.padding(start=10.dp).width(112.dp),fontSize=13.sp,maxLines=1,softWrap=false)};2->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=gustVals[k].toFloat()/gustMax;drawLine(Color(0xFF7ED6A5),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text("${d.num("wind_speed_10m_max",i)}/${gustVals[k]} $speedUnit",Modifier.padding(start=10.dp).width(104.dp),fontSize=13.sp)};else->{Text("${lows[k]}°",Modifier.width(40.dp),color=LocalWx.current.dim);Canvas(Modifier.weight(1f).height(8.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),5.dp.toPx(),StrokeCap.Round);drawLine(Brush.horizontalGradient(listOf(Color(0xFF1E6FE8),Color(0xFF5AC8FA),Color(0xFFBFE6D8),Color(0xFFF2D8A0))),Offset(size.width*(lows[k]-low)/range,mid),Offset(size.width*(highs[k]-low)/range,mid),5.dp.toPx(),StrokeCap.Round);if(i==todayIdx&&c!=null){val cur=c.optDouble("temperature_2m").roundToInt();val fx=size.width*(cur-low).toFloat()/range;drawCircle(Color.White,4.5.dp.toPx(),Offset(fx.coerceIn(5f,size.width-5f),mid))}};Text("${highs[k]}°",Modifier.padding(start=10.dp).width(40.dp))}}};if(i<todayIdx+9) HorizontalDivider(color=LocalWx.current.border)}}}
  if(c!=null){
   Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast precipitation near ${place.name.substringBefore(",")}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,c.optDouble("temperature_2m").roundToInt(),Data.symbol(code,day)){showRadar=true} }
+  if(h!=null) PrecipitationTile(c,h,imperial)
   val aqi=shownAir?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.takeIf{!it.isNaN()} ?: shownAir?.optJSONObject("hourly")?.let{hh->val tt=hh.optJSONArray("time");val nowH=cityNow.toString().take(13);val ai=(0 until (tt?.length()?:0)).firstOrNull{tt!!.optString(it).take(13)==nowH};if(ai!=null)hh.optJSONArray("us_aqi")?.optDouble(ai,Double.NaN)?.takeIf{!it.isNaN()} else null}
   TileGrid{
   if(h!=null) WinterCard(h,c)
@@ -522,12 +526,14 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  // Page dots pinned to the very bottom as an overlay (Prem: "put that
  // down") - no black bar behind the city title.
  Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()){
-  Row(Modifier.fillMaxWidth().padding(bottom=7.dp),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){cityList.forEach{city->Box(Modifier.padding(horizontal=3.5.dp).size(if(city.lat==place.lat&&city.lon==place.lon)8.dp else 6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=if(city.lat==place.lat&&city.lon==place.lon)1f else .35f)).clickable{choose(city)})}}
-  Row(Modifier.fillMaxWidth().background(Color(0xFF0B3547).copy(alpha=.80f)).border(.5.dp,Color.White.copy(alpha=.14f)).navigationBarsPadding().padding(horizontal=18.dp,vertical=9.dp),horizontalArrangement=Arrangement.SpaceBetween){
+  val curIdx=cityList.indexOfFirst{it.lat==place.lat&&it.lon==place.lon}.coerceAtLeast(0)
+  val dotStart=(curIdx-1).coerceIn(0,max(0,cityList.size-3))
+  Row(Modifier.fillMaxWidth().height(20.dp).graphicsLayer{alpha=dotsAlpha},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){cityList.drop(dotStart).take(3).forEach{city->Box(Modifier.padding(horizontal=3.5.dp).size(if(city.lat==place.lat&&city.lon==place.lon)8.dp else 6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=if(city.lat==place.lat&&city.lon==place.lon)1f else .35f)).clickable{choose(city)})}}
+  Row(Modifier.fillMaxWidth().background(Color(0xFF0B3547).copy(alpha=.80f)).border(.5.dp,Color.White.copy(alpha=.14f)).navigationBarsPadding().padding(horizontal=10.dp,vertical=9.dp),horizontalArrangement=Arrangement.SpaceBetween){
    listOf(Triple("⌂︎","Home",true),Triple("▦︎","Map",false),Triple("⚙︎","Settings",false)).forEach{(icon,label,active)->
-    Column(Modifier.width(72.dp).clickable{when(label){"Map"->showRadar=true;"Settings"->showSettings=true;else->refresh++}},horizontalAlignment=Alignment.CenterHorizontally){
+    Column(Modifier.weight(1f).clickable{when(label){"Map"->showRadar=true;"Settings"->showSettings=true;else->refresh++}},horizontalAlignment=Alignment.CenterHorizontally){
      Text(icon,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=23.sp,lineHeight=25.sp)
-     Text(label,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=12.sp,fontFamily=FontFamily.SansSerif)
+     Text(label,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=12.sp,fontFamily=FontFamily.SansSerif,maxLines=1,softWrap=false)
      if(active)Box(Modifier.padding(top=3.dp).width(34.dp).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=.55f)))
     }
    }
@@ -700,13 +706,13 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  val ctx=LocalContext.current; val key="tile_"+title.lowercase().replace(Regex("[^a-z0-9]+"),"_")
  var expanded by remember(key){val pr=Data.prefs(ctx)
   // One-time reset (v3.20.6): only Precipitation, Winter and Winter
-  // Driving Index open by default. Road Conditions is a small tile now
+  // Winter Driving small tap-expand tile, closed by default (Prem).
   // (Prem's choice), so collapse it and everything else once, then
   // remember the user's own taps from then on.
-  if(!pr.getBoolean("tile_defaults_v4",false)){
-   val keep=setOf("tile_precipitation_next_24_hours","tile_winter_next_24_hours","tile_winter_driving_index_driving_score")
+  if(!pr.getBoolean("tile_defaults_v5",false)){
+   val keep=setOf("tile_precipitation_next_24_hours","tile_winter_next_24_hours")
    val e=pr.edit(); pr.all.keys.filter{it.startsWith("tile_")&&it !in keep}.forEach{e.remove(it)}
-   keep.forEach{e.putBoolean(it,true)}; e.putBoolean("tile_defaults_v4",true).apply()
+   keep.forEach{e.putBoolean(it,true)}; e.putBoolean("tile_defaults_v5",true).apply()
   }
   mutableStateOf(pr.getBoolean(key,defaultExpanded))}
  val wx=LocalWx.current; val inGrid=LocalInGrid.current

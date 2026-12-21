@@ -21,6 +21,7 @@
 <TextView android:id="@+id/widget_precip" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:textColor="#E8F0FF" android:textSize="13sp" android:text=""/>
 </LinearLayout>
 </LinearLayout>
+<TextClock android:id="@+id/widget_clock" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="#FFFFFF" android:textSize="40sp" android:textStyle="bold" android:format12Hour="h:mm" android:format24Hour="HH:mm" android:visibility="gone"/>
 <TextView android:id="@+id/widget_extra" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:padding="10dp" android:background="@drawable/widget_chip" android:textColor="#FFFFFF" android:textSize="13sp" android:lineSpacingMultiplier="1.35"/>
 <ImageView android:id="@+id/widget_image" android:layout_width="match_parent" android:layout_height="130dp" android:layout_marginTop="10dp" android:scaleType="centerCrop" android:visibility="gone"/>
 </LinearLayout>

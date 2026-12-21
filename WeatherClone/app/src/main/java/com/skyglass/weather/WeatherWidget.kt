@@ -35,12 +35,19 @@ open class WeatherWidget : AppWidgetProvider() {
         fun renderAll(c: Context) {
             val manager = AppWidgetManager.getInstance(c)
             for (cls in listOf(WeatherWidget::class.java, HourlyWidget::class.java, DailyWidget::class.java,
-                RadarWidget::class.java, CameraWidget::class.java, DrivingWidget::class.java, CompactWidget::class.java)) {
+                RadarWidget::class.java, CameraWidget::class.java, DrivingWidget::class.java, CompactWidget::class.java,
+                Clock2x2Widget::class.java, Clock4x1Widget::class.java, Clock4x2Widget::class.java,
+                Current2x1Widget::class.java, Current2x2Widget::class.java, Current4x1Widget::class.java, Forecast4x2Widget::class.java,
+                BridgeWidget::class.java, AirWidget::class.java, SunMoonWidget::class.java)) {
                 val ids = manager.getAppWidgetIds(ComponentName(c, cls))
                 val mode = when (cls) {
                     HourlyWidget::class.java -> "hourly"; DailyWidget::class.java -> "daily"
                     RadarWidget::class.java -> "radar"; CameraWidget::class.java -> "camera"
                     DrivingWidget::class.java -> "driving"; CompactWidget::class.java -> "compact"
+                    Clock2x2Widget::class.java, Clock4x1Widget::class.java, Clock4x2Widget::class.java -> "clock"
+                    Current2x1Widget::class.java, Current2x2Widget::class.java, Current4x1Widget::class.java -> "current"
+                    Forecast4x2Widget::class.java -> "forecast"; BridgeWidget::class.java -> "bridge"
+                    AirWidget::class.java -> "air"; SunMoonWidget::class.java -> "sunmoon"
                     else -> "conditions"
                 }
                 for (id in ids) renderOne(c, manager, id, mode)
@@ -124,6 +131,31 @@ open class WeatherWidget : AppWidgetProvider() {
                     extra = "Wind ${current?.optDouble("wind_speed_10m")?.roundToInt() ?: "—"} $su · gusts ${current?.optDouble("wind_gusts_10m")?.roundToInt() ?: "—"} $su\nTap for driving mode, cameras & alerts"
                 }
                 "compact" -> extra = ""
+                "clock" -> extra = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d")) +
+                    (if (hi != null && !hi.isNaN() && lo != null && !lo.isNaN()) "\nH:${hi.roundToInt()}°  L:${lo.roundToInt()}°" else "")
+                "current" -> extra = cond + (if (hi != null && !hi.isNaN() && lo != null && !lo.isNaN()) " · H:${hi.roundToInt()}° L:${lo.roundToInt()}°" else "")
+                "forecast" -> extra = (0..3).joinToString("\n") { k ->
+                        val date = daily?.optJSONArray("time")?.optString(k) ?: ""
+                        val dow = if (k == 0) "Today" else runCatching { java.time.LocalDate.parse(date).dayOfWeek.name.take(3) }.getOrDefault("")
+                        "$dow  ${Data.symbol(daily?.num("weather_code", k) ?: 3)}  ${daily?.num("temperature_2m_min", k)}° / ${daily?.num("temperature_2m_max", k)}°  ${daily?.num("precipitation_probability_max", k)}%"
+                    }
+                "bridge" -> extra = if (place.lat in 45.95..47.15 && place.lon in -64.55..-61.85)
+                        "🌉 Confederation Bridge\n" + (prefs.getString("bridge_summary", "Tap for live bridge status") ?: "Tap for live bridge status")
+                    else "🌉 Confederation Bridge\nPEI locations only — tap to open"
+                "air" -> {
+                    val aq = runCatching { JSONObject(prefs.getString("air_cache_${place.lat},${place.lon}", "") ?: "") }.getOrNull()
+                    val aqi = aq?.optJSONObject("current")?.optDouble("us_aqi", Double.NaN) ?: Double.NaN
+                    val pm = aq?.optJSONObject("current")?.optDouble("pm2_5", Double.NaN) ?: Double.NaN
+                    extra = if (!aqi.isNaN()) "Air quality  AQI ${aqi.roundToInt()}" +
+                        (if (!pm.isNaN()) "\nPM2.5 ${pm.roundToInt()} µg/m³" else "") +
+                        "\n" + when { aqi <= 50 -> "Good"; aqi <= 100 -> "Moderate"; aqi <= 150 -> "Unhealthy for sensitive groups"; else -> "Unhealthy" }
+                    else "Air quality\nOpen app to load AQI"
+                }
+                "sunmoon" -> {
+                    val sr = daily?.optJSONArray("sunrise")?.optString(1)?.takeLast(5) ?: daily?.optJSONArray("sunrise")?.optString(0)?.takeLast(5) ?: "—"
+                    val ss = daily?.optJSONArray("sunset")?.optString(1)?.takeLast(5) ?: daily?.optJSONArray("sunset")?.optString(0)?.takeLast(5) ?: "—"
+                    extra = "☀︎ Sunrise $sr · Sunset $ss\n☾ Moon — tap for phase"
+                }
                 "radar" -> extra = "Radar  ● Live\nLive precipitation — tap to open map"
                 "camera" -> {
                     val fav = prefs.getStringSet("cam_favs", emptySet())!!.firstOrNull()
@@ -143,6 +175,7 @@ open class WeatherWidget : AppWidgetProvider() {
             }
             views.setTextViewText(R.id.widget_extra, extra)
             views.setViewVisibility(R.id.widget_extra, if (extra.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
+            views.setViewVisibility(R.id.widget_clock, if (mode == "clock") android.view.View.VISIBLE else android.view.View.GONE)
             views.setViewVisibility(R.id.widget_image,
                 if (mode == "radar" || mode == "camera") android.view.View.VISIBLE else android.view.View.GONE)
             val open = when (mode) {
@@ -198,6 +231,16 @@ class RadarWidget : WeatherWidget() { override val mode = "radar" }
 class CameraWidget : WeatherWidget() { override val mode = "camera" }
 class DrivingWidget : WeatherWidget() { override val mode = "driving" }
 class CompactWidget : WeatherWidget() { override val mode = "compact" }
+class Clock2x2Widget : WeatherWidget() { override val mode = "clock" }
+class Clock4x1Widget : WeatherWidget() { override val mode = "clock" }
+class Clock4x2Widget : WeatherWidget() { override val mode = "clock" }
+class Current2x1Widget : WeatherWidget() { override val mode = "current" }
+class Current2x2Widget : WeatherWidget() { override val mode = "current" }
+class Current4x1Widget : WeatherWidget() { override val mode = "current" }
+class Forecast4x2Widget : WeatherWidget() { override val mode = "forecast" }
+class BridgeWidget : WeatherWidget() { override val mode = "bridge" }
+class AirWidget : WeatherWidget() { override val mode = "air" }
+class SunMoonWidget : WeatherWidget() { override val mode = "sunmoon" }
 
 class WeatherWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
     override fun doWork(): Result = try {

@@ -236,7 +236,7 @@ fun SettingsDialog(
             }
             Glass("ABOUT") {
                 Text("GlassSky Weather", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                Text("Version 3.20.34", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
+                Text("Version 3.20.35", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Text("By BhullarP", fontSize = 15.sp, color = Color.White.copy(alpha = .8f))
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -553,139 +553,10 @@ private fun hVal(h: JSONObject, key: String, i: Int): Double =
 private fun toC(v: Double, imperial: Boolean) = if (imperial) (v - 32) * 5 / 9 else v
 
 @Composable
-fun QueueCards(
-    place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: JSONObject?,
-    imperial: Boolean, speedUnit: String, todayIdx: Int,
-    onCameras: () -> Unit, onDriving: () -> Unit
-) {
-    if (h == null) return
+fun PrecipitationTile(c: JSONObject, h: JSONObject, imperial: Boolean) {
     val idx = hourIdx(h, c)
-    val temp = c.optDouble("temperature_2m")
-    val tempC = toC(temp, imperial)
-    val dew = hVal(h, "dew_point_2m", idx)
-    val dewC = if (dew.isNaN()) Double.NaN else toC(dew, imperial)
-
-    // Black ice / road frost (estimate from real forecast values)
-    var precipRecent = 0.0
-    for (i in max(0, idx - 6) until min(idx + 4, h.optJSONArray("time")?.length() ?: 0)) {
-        val p = hVal(h, "precipitation", i); if (!p.isNaN()) precipRecent += p
-    }
-    val spread = if (dewC.isNaN()) 99.0 else tempC - dewC
-    val iceRisk = when {
-        tempC in -4.0..2.0 && spread <= 2.5 && precipRecent > 0.2 -> 2
-        tempC <= 3.0 && spread <= 3.0 && precipRecent > 0.05 -> 1
-        tempC in -2.0..1.0 && spread <= 1.5 -> 1
-        else -> 0
-    }
-    InfoTile("ROAD CONDITIONS · BLACK ICE", when(iceRisk){2->"⚠ Risk HIGH";1->"⚠ Risk possible";else->"Risk low"}) {
-        Text(
-            when (iceRisk) {
-                2 -> "⚠ Black ice risk: HIGH — near-freezing, moist air and recent precipitation. Bridges and shaded spots freeze first."
-                1 -> "⚠ Black ice / road frost possible — temperature near freezing with moist air."
-                else -> "Black ice risk: low right now."
-            },
-            fontSize = 16.sp, lineHeight = 22.sp,
-            color = if (iceRisk > 0) LocalWx.current.warn else LocalWx.current.fg
-        )
-        Text("Estimate from forecast temperature, dew point and precipitation — always judge the road yourself.", fontSize = 12.sp, color = LocalWx.current.dim)
-    }
-
-    // Insights (little features)
-    val feels = c.optDouble("apparent_temperature")
-    val feelsDiff = (feels - temp).roundToInt()
-    val windNow = c.optDouble("wind_speed_10m")
-    val gustNow = c.optDouble("wind_gusts_10m")
-    val gustKmh = if (imperial) gustNow / 0.621371 else gustNow
-    val visKm = hVal(h, "visibility", idx) / 1000.0
-    val uv = hVal(h, "uv_index", idx)
-    val pressNow = hVal(h, "surface_pressure", idx)
-    val press3 = if (idx >= 3) hVal(h, "surface_pressure", idx - 3) else Double.NaN
-    val pressTrend = if (pressNow.isNaN() || press3.isNaN()) null else pressNow - press3
-    val ydayTemp = if (idx >= 24) hVal(h, "temperature_2m", idx - 24) else Double.NaN
-    val vsYday = if (ydayTemp.isNaN()) null else (temp - ydayTemp).roundToInt()
-    // Rain/snow start or end
     val times = h.optJSONArray("time")
     fun timeLabel(i: Int) = times?.optString(i)?.takeLast(5) ?: ""
-    val precipNow = c.optDouble("precipitation", 0.0)
-    var precipNote: String? = null
-    if (precipNow > 0.05) {
-        for (i in idx until min(idx + 24, times?.length() ?: 0)) {
-            val p = hVal(h, "precipitation", i)
-            if (!p.isNaN() && p < 0.1) { precipNote = "Precipitation easing/ending around ${timeLabel(i)}"; break }
-        }
-        if (precipNote == null) precipNote = "Precipitation continuing through the next 24 hours"
-    } else {
-        for (i in idx until min(idx + 24, times?.length() ?: 0)) {
-            val p = hVal(h, "precipitation", i)
-            val prob = hVal(h, "precipitation_probability", i)
-            if (!p.isNaN() && p >= 0.2 && (prob.isNaN() || prob >= 40)) {
-                precipNote = "Precipitation likely starting around ${timeLabel(i)}"; break
-            }
-        }
-    }
-    // Pollen (Open-Meteo air quality; coverage is mainly Europe — null elsewhere)
-    var pollenNote: String? = null
-    val airHourly = air?.optJSONObject("hourly")
-    if (airHourly != null) {
-        val aTimes = airHourly.optJSONArray("time")
-        val nowH = c.optString("time").take(13)
-        val ai = (0 until (aTimes?.length() ?: 0)).firstOrNull { aTimes!!.optString(it).take(13) == nowH }
-        if (ai != null) {
-            val parts = mutableListOf<String>()
-            for ((key, label) in listOf("grass_pollen" to "grass", "birch_pollen" to "birch", "ragweed_pollen" to "ragweed")) {
-                val v = airHourly.optJSONArray(key)?.optDouble(ai, Double.NaN) ?: Double.NaN
-                if (!v.isNaN()) parts += "$label ${v.roundToInt()}/m³"
-            }
-            if (parts.isNotEmpty()) pollenNote = "Pollen: " + parts.joinToString(" · ")
-        }
-    }
-    InfoTile("INSIGHTS", (precipNote ?: "Feels ${feels.roundToInt()}° · visibility ${if(visKm.isNaN())"—" else Units.visKm(visKm,imperial)}")) {
-        val lines = mutableListOf<String>()
-        lines += when {
-            feelsDiff <= -2 -> "Feels ${-feelsDiff}° colder than the thermometer — wind is stripping heat."
-            feelsDiff >= 2 -> "Feels ${feelsDiff}° warmer than the thermometer — humidity/sun."
-            else -> "Feels about the same as the thermometer."
-        }
-        if (vsYday != null) lines += when {
-            vsYday > 0 -> "$vsYday° warmer than this time yesterday."
-            vsYday < 0 -> "${-vsYday}° colder than this time yesterday."
-            else -> "Same temperature as this time yesterday."
-        }
-        precipNote?.let { lines += it + "." }
-        if (!visKm.isNaN()) lines += when {
-            visKm < 0.2 -> "⚠ Dense fog — visibility under ${if(imperial)"0.1 mi" else "200 m"}. Slow down, low beams."
-            visKm < 1.0 -> "⚠ Fog — visibility about ${Units.visKm(visKm,imperial)}."
-            visKm < 5.0 -> "Reduced visibility, about ${Units.visKm(visKm,imperial)}."
-            else -> "Visibility good, about ${Units.visKm(visKm,imperial)}."
-        }
-        if (gustKmh >= 60) lines += "⚠ Gusts ${gustNow.roundToInt()} $speedUnit — high-profile vehicle caution."
-        else if (gustKmh >= 40) lines += "Gusts ${gustNow.roundToInt()} $speedUnit — noticeable push on a high-profile vehicle."
-        if (!uv.isNaN()) lines += "UV index ${uv.roundToInt()}" + when {
-            uv >= 8 -> " — very high, sunscreen and shade."
-            uv >= 6 -> " — high, sunscreen advised."
-            uv >= 3 -> " — moderate."
-            else -> " — low."
-        }
-        pollenNote?.let { lines += it }
-        if (pressTrend != null) lines += "Pressure ${Units.pressureHpa(pressNow,imperial)}, " + when {
-            pressTrend >= 2 -> "rising fast — clearing likely."
-            pressTrend >= 0.7 -> "rising — improving."
-            pressTrend <= -2 -> "falling fast — stormy change possible."
-            pressTrend <= -0.7 -> "falling — unsettled."
-            else -> "steady."
-        }
-        if (!dew.isNaN()) lines += "Dew point ${dew.roundToInt()}° — " + when {
-            dewC < 10 -> "dry, comfortable air."
-            dewC < 16 -> "comfortable."
-            dewC < 18 -> "a bit humid."
-            dewC < 21 -> "humid and muggy."
-            else -> "very muggy."
-        }
-        for (line in lines) {
-            Text(line, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(vertical = 2.dp))
-        }
-    }
-
     // Precipitation totals graph (next 24 h)
     val hours = (idx until min(idx + 24, times?.length() ?: 0)).toList()
     if (hours.isNotEmpty()) {
@@ -730,6 +601,46 @@ fun QueueCards(
                 )
             }
         }
+    }
+
+}
+
+@Composable
+fun QueueCards(
+    place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: JSONObject?,
+    imperial: Boolean, speedUnit: String, todayIdx: Int,
+    onCameras: () -> Unit, onDriving: () -> Unit
+) {
+    if (h == null) return
+    val idx = hourIdx(h, c)
+    val temp = c.optDouble("temperature_2m")
+    val tempC = toC(temp, imperial)
+    val dew = hVal(h, "dew_point_2m", idx)
+    val dewC = if (dew.isNaN()) Double.NaN else toC(dew, imperial)
+
+    // Black ice / road frost (estimate from real forecast values)
+    var precipRecent = 0.0
+    for (i in max(0, idx - 6) until min(idx + 4, h.optJSONArray("time")?.length() ?: 0)) {
+        val p = hVal(h, "precipitation", i); if (!p.isNaN()) precipRecent += p
+    }
+    val spread = if (dewC.isNaN()) 99.0 else tempC - dewC
+    val iceRisk = when {
+        tempC in -4.0..2.0 && spread <= 2.5 && precipRecent > 0.2 -> 2
+        tempC <= 3.0 && spread <= 3.0 && precipRecent > 0.05 -> 1
+        tempC in -2.0..1.0 && spread <= 1.5 -> 1
+        else -> 0
+    }
+    InfoTile("BLACK ICE", when(iceRisk){2->"⚠ Risk HIGH";1->"⚠ Risk possible";else->"Risk low"}) {
+        Text(
+            when (iceRisk) {
+                2 -> "⚠ Black ice risk: HIGH — near-freezing, moist air and recent precipitation. Bridges and shaded spots freeze first."
+                1 -> "⚠ Black ice / road frost possible — temperature near freezing with moist air."
+                else -> "Black ice risk: low right now."
+            },
+            fontSize = 16.sp, lineHeight = 22.sp,
+            color = if (iceRisk > 0) LocalWx.current.warn else LocalWx.current.fg
+        )
+        Text("Estimate from forecast temperature, dew point and precipitation — always judge the road yourself.", fontSize = 12.sp, color = LocalWx.current.dim)
     }
 
     // Sun + golden hour
@@ -968,7 +879,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                 settings.loadWithOverviewMode = false
                 settings.textZoom = 100
                 settings.allowFileAccess = true
-                settings.userAgentString = "GlassSkyWeather/3.20.34 (+https://github.com/Dullma999/iweather-app.)"
+                settings.userAgentString = "GlassSkyWeather/3.20.35 (+https://github.com/Dullma999/iweather-app.)"
                 addJavascriptInterface(object {
                     @JavascriptInterface fun onCam(i: Int) {
                         camsNow.getOrNull(i)?.let { c ->
@@ -1019,7 +930,7 @@ private fun CamImage(url: String, refresh: Int) {
                         else "$url?ts=${System.currentTimeMillis() / 60000}"
                 val conn = URL(u).openConnection()
                 conn.connectTimeout = 12000; conn.readTimeout = 12000
-                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.34")
+                conn.setRequestProperty("User-Agent", "GlassSkyWeather/3.20.35")
                 conn.getInputStream().use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
         }
