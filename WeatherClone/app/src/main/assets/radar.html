@@ -11,8 +11,11 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 .leaflet-control-attribution a{color:rgba(255,255,255,.65)!important}
 #status{position:fixed;left:10px;bottom:182px;z-index:2000;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:12px;padding:7px 11px;font-size:14px;pointer-events:none;max-width:85%}
 #srcbtn{position:fixed;top:10px;left:10px;z-index:2000;border:0;border-radius:11px;padding:11px 13px;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:15px;font-weight:bold;max-width:44vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#layerpick{position:fixed;top:10px;right:10px;z-index:2000;border:0;border-radius:11px;padding:11px 13px;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:17px;font-weight:bold;max-width:48vw}
-#legend{position:fixed;left:10px;top:64px;z-index:2000;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:12px;padding:8px 10px;font-size:11px;display:none;max-width:38vw}
+#layertabs{position:fixed;top:58px;left:10px;right:10px;z-index:2000;display:flex;gap:6px;overflow-x:auto;padding:6px;border-radius:16px;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);scrollbar-width:none}
+#layertabs::-webkit-scrollbar{display:none}
+#layertabs button{flex:1 0 auto;border:0;border-radius:11px;padding:9px 12px;color:rgba(18,51,68,.85);background:transparent;font-size:15px;font-weight:bold;white-space:nowrap}
+#layertabs button.on{background:#0a84ff;color:#fff}
+#legend{position:fixed;left:10px;top:118px;z-index:2000;color:#123;background:rgba(255,255,255,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:12px;padding:8px 10px;font-size:11px;display:none;max-width:38vw}
 #legend .ttl{font-weight:bold;font-size:12px;margin-bottom:4px}
 #legend .grad{display:flex;gap:6px;align-items:stretch}
 #legend .bar{width:10px;border-radius:5px;min-height:82px}
@@ -36,15 +39,16 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
 <body>
 <div id="map"></div>
 <button id="srcbtn">Map: Dark ⇄</button>
-<select id="layerpick">
-<option value="precip">🌧 Precipitation</option>
-<option value="temp">🌡 Temperature</option>
-<option value="aqi">🍃 Air Quality</option>
-<option value="wind">💨 Wind</option>
-<option value="snow">❄ Snow</option>
-<option value="sat">🛰 Satellite</option>
-<option value="clouds">☁ Clouds</option>
-</select>
+<div id="layertabs">
+<button data-layer="precip" class="on">🌧 Rain</button>
+<button data-layer="wind">💨 Wind</button>
+<button data-layer="temp">🌡 Temperature</button>
+<button data-layer="pressure">◔ Pressure</button>
+<button data-layer="clouds">☁ Clouds</button>
+<button data-layer="snow">❄ Snow</button>
+<button data-layer="aqi">🍃 Air Quality</button>
+<button data-layer="sat">🛰 Satellite</button>
+</div>
 <div id="legend"></div>
 <div id="status">Loading…</div>
 <div id="bar">
@@ -215,6 +219,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     temp:{title:'Temperature',unit:imp?'°F':'°C',steps:[[-20,'#7c3aed',imp?'-4°':'-20°'],[-10,'#2563eb',imp?'14°':'-10°'],[0,'#38bdf8',imp?'32°':'0°'],[10,'#4ade80',imp?'50°':'10°'],[20,'#facc15',imp?'68°':'20°'],[30,'#f97316',imp?'86°':'30°'],[38,'#dc2626',imp?'100°+':'38°+']]},
     aqi:{title:'Air Quality',unit:'US AQI',steps:[[0,'#4ade80','Good 0'],[51,'#facc15','Moderate 51'],[101,'#fb923c','Sensitive 101'],[151,'#ef4444','Unhealthy 151'],[201,'#a855f7','Very unhealthy 201']]},
     wind:{title:'Wind',unit:imp?'mph':'km/h',steps:[[0,'#a5f3fc','0'],[15,'#4ade80',imp?'9':'15'],[30,'#facc15',imp?'19':'30'],[45,'#fb923c',imp?'28':'45'],[60,'#ef4444',imp?'37+ gust caution':'60+ gust caution']]},
+    pressure:{title:'Pressure',unit:'hPa',steps:[[970,'#7c3aed','970 low'],[990,'#2563eb','990'],[1005,'#38bdf8','1005'],[1013,'#4ade80','1013'],[1025,'#facc15','1025'],[1040,'#f97316','1040 high']]},
     snow:{title:'Snowfall',unit:'cm/h',steps:[[0.05,'#e0f2fe','Light'],[0.5,'#bae6fd',''],[1,'#7dd3fc','Moderate'],[2.5,'#38bdf8','Heavy'],[5,'#2563eb','Extreme']]}
   };
   function colorFor(name,v){
@@ -276,7 +281,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     if(overlay){ map.removeLayer(overlay); overlay=null; }
     frameIndex=Math.max(0,Math.min(12,pos));
     ensureGridMarkers();
-    var varName={precip:'precip',temp:'temp',aqi:'aqi',wind:'wind',snow:'snow'}[layer];
+    var varName={precip:'precip',temp:'temp',aqi:'aqi',wind:'wind',snow:'snow',pressure:'pressure'}[layer];
     if(varName==='aqi'&&grid.aqiFailed){ status.textContent='Air quality unavailable \u00b7 tap 1h for radar'; return; }
     if(!grid.vars[varName]||!grid.vars[varName].length||grid.vars[varName].every(function(x){return !x||x.every(function(v){return v===null||v===undefined;});})){
       // e.g. Air Quality is not in the loaded-forecast seed: fetch the
@@ -296,7 +301,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       stampEpoch=grid.times[grid.startIdx]+frameIndex*3600;
     }
     var ti=Math.floor(tiFloat), tiFrac=tiFloat-ti;
-    var showLab=!preview&&layer==='temp'; heatVals=[];
+    var showLab=!preview&&(layer==='temp'||layer==='pressure'); heatVals=[];
     var spacing=90;
     if(grid.points.length>1&&grid.points[0]&&grid.points[1]){
       var p0=map.latLngToContainerPoint([grid.points[0].lat,grid.points[0].lon]);
@@ -323,7 +328,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       }
       rawVals.push(v);
       var col=(v===null||v===undefined)?null:colorFor(layer,v);
-      if(col) heatVals.push({lat:p.lat,lon:p.lon,col:col,a:layer==='temp'||layer==='aqi'?0.5:(v<0.5?0.62:v<1.5?0.78:0.92),r:blobR});
+      if(col) heatVals.push({lat:p.lat,lon:p.lon,col:col,a:layer==='temp'||layer==='aqi'||layer==='pressure'?0.5:(v<0.5?0.62:v<1.5?0.78:0.92),r:blobR});
       var lab=gridLabels&&gridLabels[pi];
       if(lab){
         var el=lab.getElement();
@@ -343,7 +348,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       var dd=Math.hypot(pa.x-pb.x,pa.y-pb.y);
       if(dd<20||dd>spacing*1.7) continue;
       var mv=(va+vb)/2, mc=colorFor(layer,mv);
-      if(mc) heatVals.push({lat:(grid.points[a].lat+grid.points[b].lat)/2,lon:(grid.points[a].lon+grid.points[b].lon)/2,col:mc,a:layer==='temp'||layer==='aqi'?0.42:0.45,r:blobR*0.8});
+      if(mc) heatVals.push({lat:(grid.points[a].lat+grid.points[b].lat)/2,lon:(grid.points[a].lon+grid.points[b].lon)/2,col:mc,a:layer==='temp'||layer==='aqi'||layer==='pressure'?0.42:0.45,r:blobR*0.8});
     }
     drawHeat();
     range.max=12; range.step=0.1; range.value=frameIndex;
@@ -377,9 +382,9 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     showGrid(i===undefined?0:i);
   }
   function setLayer(name){
-    clearEc();
+    clearOverlay(); // never stack layers: old tiles/heat/labels gone
     layer=name;
-    document.getElementById('layerpick').value=name;
+    document.querySelectorAll('#layertabs button').forEach(function(b){b.classList.toggle('on',b.dataset.layer===name);});
     showLegend(name);
     bar.style.display=(!preview&&name!=='clouds')?'flex':'none';
     if(name==='clouds'){
@@ -394,7 +399,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     if((name==='precip'||name==='snow')&&mode==='1h') status.textContent=inNA?'Observed rain + snow radar \u00b7 Environment Canada':'Observed radar + nowcast \u00b7 RainViewer';
     render();
   }
-  document.getElementById('layerpick').addEventListener('change',function(e){ setLayer(e.target.value); });
+  document.querySelectorAll('#layertabs button').forEach(function(b){b.addEventListener('click',function(){setLayer(b.dataset.layer);});});
   function setTicks(){
     var labels=mode==='1h'?(inNA?['-2h','-1h','Latest','+30m','+1h']:['Now','+15m','+30m','+45m','+60m']):['Now','+2h','+4h','+6h','+8h','+10h','+12h'];
     document.getElementById('ticks').innerHTML=labels.map(function(t){return '<span>'+t+'</span>';}).join('');
@@ -469,7 +474,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
       pts.push({lat:la,lon:lo}); lats.push(la); lons.push(lo);
     }
     var base='latitude='+lats.join(',')+'&longitude='+lons.join(',');
-    var fUrl='https://api.open-meteo.com/v1/forecast?'+base+'&hourly=temperature_2m,precipitation,rain,snowfall,wind_speed_10m,wind_gusts_10m&forecast_days=3&timeformat=unixtime&timezone=auto';
+    var fUrl='https://api.open-meteo.com/v1/forecast?'+base+'&hourly=temperature_2m,precipitation,rain,snowfall,wind_speed_10m,wind_gusts_10m,surface_pressure&forecast_days=3&timeformat=unixtime&timezone=auto';
     var aUrl='https://air-quality-api.open-meteo.com/v1/air-quality?'+base+'&hourly=us_aqi&forecast_days=3&timeformat=unixtime&timezone=auto';
     function getJson(url){
       var ctl=('AbortController' in window)?new AbortController():null;
@@ -496,6 +501,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
         snow:fc.map(function(x){return x.hourly.snowfall;}),
         wind:fc.map(function(x){return x.hourly.wind_speed_10m;}),
         gust:fc.map(function(x){return x.hourly.wind_gusts_10m;}),
+        pressure:fc.map(function(x){return x.hourly.surface_pressure;}),
         aqi:aq.map(function(x){return x&&x.hourly?x.hourly.us_aqi:null;})
       }};
       try{ localStorage.setItem(gridKey,JSON.stringify(grid)); }catch(e){}
@@ -519,7 +525,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
 
   if(preview){
     status.style.display='none';
-    document.getElementById('layerpick').style.display='none';
+    document.getElementById('layertabs').style.display='none';
     document.getElementById('srcbtn').style.display='none';
     mode='1h';
   }
@@ -528,7 +534,7 @@ window.onerror=function(){var st=document.getElementById('status'); if(st&&/JS e
     if(preview) return;
     clearTimeout(moveTimer);
     moveTimer=setTimeout(function(){
-      var gridView=mode==='12h'||layer==='temp'||layer==='aqi'||layer==='wind';
+      var gridView=mode==='12h'||layer==='temp'||layer==='aqi'||layer==='wind'||layer==='pressure';
       if(gridView&&!gridLoading&&(!grid||!gridCoversView())){ grid=null; status.textContent='Forecast loading\u2026'; loadGrid(); }
     },650);
   });

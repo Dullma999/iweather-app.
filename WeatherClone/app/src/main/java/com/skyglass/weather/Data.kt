@@ -23,15 +23,31 @@ object Units {
  fun tempC(v:Double,imp:Boolean)="${kotlin.math.round(if(imp)v*9/5+32 else v).toInt()}°"
 }
 object Data {
+ // Weather provider model (Open-Meteo models param, real free models).
+ // Set from prefs on launch / in Settings; best_match = auto best.
+ @Volatile var selectedModel:String="best_match"
+ @Volatile var selectedTheme:String="transparent"
+ val MODELS=listOf(
+  "best_match" to "Open-Meteo Best Match (auto)",
+  "gem_seamless" to "Environment Canada GEM (Canada)",
+  "gfs_seamless" to "NOAA GFS Global (USA)",
+  "ecmwf_ifs025" to "ECMWF IFS 0.25° (Europe)",
+  "ecmwf_aifs025" to "ECMWF AIFS (AI model)",
+  "icon_seamless" to "DWD ICON (Germany)",
+  "ukmo_seamless" to "UK Met Office",
+  "meteofrance_seamless" to "Météo-France",
+  "jma_seamless" to "JMA (Japan)")
+ fun modelParam()=if(selectedModel=="best_match")"" else "&models="+selectedModel
+
  fun get(url:String):JSONObject { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=12000; c.readTimeout=12000; c.setRequestProperty("User-Agent","GlassSkyWeather/" + BuildConfig.VERSION_NAME + " (+https://github.com/Dullma999/iweather-app.)"); c.setRequestProperty("Accept","application/geo+json,application/json"); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() } }
  fun getArray(url:String):org.json.JSONArray { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/" + BuildConfig.VERSION_NAME); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); val t=c.inputStream.bufferedReader().use { it.readText() }; return if(t.trimStart().startsWith("[")) org.json.JSONArray(t) else org.json.JSONArray().put(JSONObject(t)) } finally { c.disconnect() } }
- fun forecast(p:Place,imperial:Boolean=false)=get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=14&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
+ fun forecast(p:Place,imperial:Boolean=false)=get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=14&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape${modelParam()}&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
  // ONE multi-location request for many cities (comma-separated lat/lon).
  // Fast swiping must never fire a request per city (Open-Meteo 429s).
  fun forecastAll(places:List<Place>,imperial:Boolean=false):List<JSONObject>{
   if(places.isEmpty()) return emptyList()
   val lats=places.joinToString(","){it.lat.toString()}; val lons=places.joinToString(","){it.lon.toString()}
-  val a=getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=14&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
+  val a=getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=14&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape${modelParam()}&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
   return (0 until a.length()).map{a.getJSONObject(it)}
  }
  // Persistent per-city cache (unit-aware, legacy key as fallback).

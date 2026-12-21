@@ -65,6 +65,8 @@ fun SettingsDialog(
     onShareCard: () -> Unit, onShareText: () -> Unit,
     savedCities: List<String> = emptyList(),
     onImportCities: (List<String>) -> Unit = {},
+    onLocate: () -> Unit = {},
+    onDataChanged: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
@@ -85,6 +87,82 @@ fun SettingsDialog(
                     Switch(checked = imperial, onCheckedChange = { onUnits() })
                 }
                 Text("Switch on for Fahrenheit, mph and miles · rain stays mm, snow stays cm", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+            }
+            Glass("WEATHER PROVIDER") {
+                var model by remember { mutableStateOf(Data.prefs(ctx).getString("wx_model", "best_match") ?: "best_match") }
+                Text("Forecast model (free, via Open-Meteo). Best Match auto-picks the highest-resolution model for each place.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                for ((key, label) in Data.MODELS) {
+                    Row(Modifier.fillMaxWidth().clickable {
+                        model = key; Data.selectedModel = key
+                        val e = Data.prefs(ctx).edit().putString("wx_model", key)
+                        // Drop forecast caches so the new model shows at once.
+                        Data.prefs(ctx).all.keys.filter { it.startsWith("cache") }.forEach { e.remove(it) }
+                        e.remove("last_batch_at").remove("om_backoff_until").apply()
+                        onDataChanged()
+                    }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f), fontSize = 16.sp, color = Color.White)
+                        if (model == key) Text("✓", fontSize = 18.sp, color = Color(0xFF7FC4FF), fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text("Some models give fewer extras (UV, rain chance) — those show blank/0 rather than fake values.", fontSize = 12.sp, color = Color.White.copy(alpha = .6f))
+            }
+            Glass("THEME") {
+                var theme by remember { mutableStateOf(Data.prefs(ctx).getString("wx_theme", "transparent") ?: "transparent") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((key, label) in listOf("liquid" to "Liquid Glass", "frosted" to "Frosted Glass", "transparent" to "Transparent")) {
+                        FilterChip(selected = theme == key, onClick = {
+                            theme = key; Data.selectedTheme = key
+                            Data.prefs(ctx).edit().putString("wx_theme", key).apply()
+                            onDataChanged()
+                        }, label = { Text(label, color = Color.White) })
+                    }
+                }
+                Text("Liquid: soft blur, scene shows through · Frosted: light and calm, most solid · Transparent: everything straight on the backdrop.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+            }
+            Glass("LOCATION") {
+                var gpsSync by remember { mutableStateOf(Data.prefs(ctx).getBoolean("gps_sync", true)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Always sync to current location", Modifier.weight(1f), fontSize = 16.sp, color = Color.White)
+                    Switch(checked = gpsSync, onCheckedChange = {
+                        gpsSync = it
+                        Data.prefs(ctx).edit().putBoolean("gps_sync", it).apply()
+                    })
+                }
+                Text("Automatically switches the app to your current town or village when you travel. Turn off to stay on a chosen place.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                TextButton(onClick = onLocate) { Text("◎ Locate via GPS", fontSize = 17.sp) }
+            }
+            Glass("CACHE & STORAGE") {
+                var cacheMsg by remember { mutableStateOf("") }
+                var confirmReset by remember { mutableStateOf(false) }
+                fun cacheKb(): Long {
+                    var bytes = 0L
+                    for ((k, v) in Data.prefs(ctx).all) if (k.startsWith("cache") && v is String) bytes += v.length
+                    return bytes / 1024
+                }
+                var kb by remember { mutableStateOf(cacheKb()) }
+                Text("Weather cache: $kb KB", fontSize = 14.sp, color = Color.White.copy(alpha = .75f))
+                TextButton(onClick = {
+                    val e = Data.prefs(ctx).edit()
+                    Data.prefs(ctx).all.keys.filter { it.startsWith("cache") }.forEach { e.remove(it) }
+                    e.remove("last_batch_at").remove("om_backoff_until").remove("last_updated").apply()
+                    kb = 0; cacheMsg = "Weather cache cleared — fresh forecast loading."
+                    onDataChanged()
+                }) { Text("🗑 Clear weather cache", fontSize = 17.sp) }
+                TextButton(onClick = { confirmReset = true }) {
+                    Text("⚠ Delete all data (reset)", fontSize = 17.sp, color = Color(0xFFFF9D9D)) }
+                if (cacheMsg.isNotEmpty()) Text(cacheMsg, fontSize = 13.sp, color = Color(0xFFFFD5A0))
+                if (confirmReset) AlertDialog(
+                    onDismissRequest = { confirmReset = false },
+                    title = { Text("Delete all data?") },
+                    text = { Text("Saved cities, settings and cache on this phone will be deleted. Export saved cities first if you want to keep them. This cannot be undone.") },
+                    confirmButton = { TextButton(onClick = {
+                        Data.prefs(ctx).edit().clear().apply()
+                        Data.selectedModel = "best_match"; Data.selectedTheme = "transparent"
+                        confirmReset = false; kb = 0
+                        cacheMsg = "All data deleted. Reopen the app for a fresh start."
+                        onDataChanged()
+                    }) { Text("Delete all") } },
+                    dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } })
             }
             Glass("ALERTS") {
                 Row(verticalAlignment = Alignment.CenterVertically) {

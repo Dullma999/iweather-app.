@@ -62,10 +62,15 @@ fun wxThemeFor(code:Int,day:Boolean):WxTheme{
  // Fixed light-blue background always (Prem 2026-12-19): translucent
  // blue-teal cards, white text, translucent glass so the scene shows through subtly
  // while white text stays readable (Prem 2026-12-19).
+ val (cardA,chipA,borderA)=when(Data.selectedTheme){
+  "liquid"->Triple(.50f,.42f,.48f)
+  "frosted"->Triple(.90f,.86f,.34f)
+  else->Triple(.76f,.58f,.22f) // transparent: scene straight through
+ }
  return WxDark.copy(
-  card=Color(0xFF123E4D).copy(alpha=.76f),
-  border=Color.White.copy(alpha=.22f),
-  chip=Color(0xFF16485A).copy(alpha=.58f),
+  card=Color(0xFF123E4D).copy(alpha=cardA),
+  border=Color.White.copy(alpha=borderA),
+  chip=Color(0xFF16485A).copy(alpha=chipA),
   accent=Color(0xFFBFE6FF))
 }
 // GPS place shown as pin + city, never written "My Location".
@@ -142,11 +147,13 @@ class MainActivity:ComponentActivity(){
  val topInset=WindowInsets.statusBars.union(WindowInsets.displayCutout).asPaddingValues().calculateTopPadding()
  var place by remember{mutableStateOf(run{
    val prefs=Data.prefs(this);val gps=prefs.getString("gps_city","")?.split("|")
-   if(gps!=null&&gps.size==3&&gps[0].isNotBlank()) Place("My Location (${gps[0]})",gps[1].toDouble(),gps[2].toDouble()) else Data.place(this)})};
+   if(prefs.getBoolean("gps_sync",true)&&gps!=null&&gps.size==3&&gps[0].isNotBlank()) Place("My Location (${gps[0]})",gps[1].toDouble(),gps[2].toDouble()) else Data.place(this)})};
   var data by remember{mutableStateOf(Data.cached(this,place))};
  var dataKey by remember{mutableStateOf(if(data!=null)"${place.lat},${place.lon}" else "")};
  var observedKey by remember{mutableStateOf("")}; var airKey by remember{mutableStateOf("")}; var error by remember{mutableStateOf("")}; var refresh by remember{mutableIntStateOf(0)}; var search by remember{mutableStateOf(false)}; var searchDirect by remember{mutableStateOf(false)}; var query by remember{mutableStateOf("")}; var results by remember{mutableStateOf(emptyList<Place>())}; var saved by remember{mutableStateOf(Data.dedupeSaved(Data.prefs(this).getString("cities_ordered",null)?.split("\n")?.filter{it.isNotBlank()} ?: Data.prefs(this).getStringSet("cities",emptySet())!!.toList().sorted()))}; var searchError by remember{mutableStateOf("")}; var air by remember{mutableStateOf<JSONObject?>(null)}; var showRadar by remember{mutableStateOf(false)}; var show14 by remember{mutableStateOf(false)}; var selectedDay by remember{mutableStateOf<Int?>(null)}; var selectedMetric by remember{mutableStateOf<String?>(null)}; var metricDay by remember{mutableIntStateOf(0)}; var hourlyMode by remember{mutableIntStateOf(0)}
  var imperial by remember{mutableStateOf(Data.prefs(this).getBoolean("imperial",false))}
+ var gpsSync by remember{mutableStateOf(Data.prefs(this).getBoolean("gps_sync",true))}
+ remember{Data.selectedModel=Data.prefs(this).getString("wx_model","best_match")?:"best_match";Data.selectedTheme=Data.prefs(this).getString("wx_theme","transparent")?:"transparent";true}
  var alertsOn by remember{mutableStateOf(Data.prefs(this).getBoolean("alerts_on",false))}
  var wxAlerts by remember{mutableStateOf(emptyList<WxAlert>())}
  var rainSoon by remember{mutableStateOf<Int?>(null)}; var minuteVals by remember{mutableStateOf(emptyList<Double>())}; var observed by remember{mutableStateOf<Observed?>(null)}
@@ -213,7 +220,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    if(p.lat!=place.lat||p.lon!=place.lon) switchTo(p)
    search=false
  }
- LaunchedEffect(gps){gps?.let{choose(it,false)}}
+ LaunchedEffect(gps){if(gpsSync)gps?.let{choose(it,false)}}
  // Fresh install (nothing saved yet): ask for location so new users see
  // their own city, not the Brantford default. Existing users untouched.
  LaunchedEffect(Unit){
@@ -221,8 +228,8 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    val fresh=!prefs.contains("name") && prefs.getString("cities_ordered",null).isNullOrBlank()
    // Reopen reverts to My Location (Prem): refresh GPS silently when
    // permission is already granted; only prompt on fresh install.
-   if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED) locate()
-   else if(fresh) requestGps()
+   if(fresh) requestGps()
+   else if(gpsSync&&checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED) locate()
  }
  var lastManualRefresh by remember{mutableIntStateOf(0)}
  // Refresh indicator watchdog: if a refresh is cancelled mid-flight
@@ -370,7 +377,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
      if(nc!=null) Text("${nc.optDouble("temperature_2m").roundToInt()}\u00B0 ${Data.condition(nc.optInt("weather_code",-1))}",color=Color.White.copy(alpha=.9f),fontSize=20.sp)
    } }
  } else {
-  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().verticalScroll(homeScroll).padding(start=16.dp,end=16.dp,top=4.dp,bottom=140.dp),horizontalAlignment=Alignment.Start){
+  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={refresh++},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().verticalScroll(homeScroll).padding(start=16.dp,end=16.dp,top=4.dp,bottom=185.dp),horizontalAlignment=Alignment.Start){
 Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={requestGps()}){Text("\u27A4\uFE0E Showing ${pinName(place.name)} \u2014 tap to use your location",color=Color.White,fontSize=13.sp)} }
  val hdrShadow=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF102A3A).copy(alpha=.60f),Offset(0f,2f),7f))
  Column(Modifier.fillMaxWidth().graphicsLayer{
@@ -390,9 +397,13 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
   if(c!=null&&d!=null){
    fun fmtMins(m:Int):String{val hh=(m/60)%24;val mm=m%60;val ap=if(hh<12)"AM" else "PM";val h12=if(hh%12==0)12 else hh%12;return "$h12:${mm.toString().padStart(2,'0')} $ap"}
    val det=androidx.compose.ui.text.TextStyle(color=Color.White.copy(alpha=.94f),fontSize=15.sp,shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF102A3A).copy(alpha=.60f),Offset(0f,2f),7f),fontFamily=FontFamily.SansSerif)
-   Row(Modifier.fillMaxWidth().padding(top=2.dp)){Text("\uD83C\uDF21 Feels like ${c.optDouble("apparent_temperature").roundToInt()}\u00B0",Modifier.weight(1f),style=det);Text("\u224B Wind ${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit",Modifier.weight(1f),style=det)}
-   Row(Modifier.fillMaxWidth().padding(top=3.dp)){Text("\uD83D\uDCA7 Humidity ${c.optInt("relative_humidity_2m")}%",Modifier.weight(1f),style=det);Text("\u2191 Sunrise ${fmtMins(sunriseMins)}",Modifier.weight(1f),style=det)}
-   Text("\u2193 Sunset ${fmtMins(sunsetMins)}",Modifier.padding(top=3.dp),style=det)
+   // Tablet landscape: details stay together on the left (capped
+   // width), never split across the wide scene.
+   Column(Modifier.widthIn(max=430.dp).fillMaxWidth()){
+    Row(Modifier.fillMaxWidth().padding(top=2.dp)){Text("\uD83C\uDF21 Feels like ${c.optDouble("apparent_temperature").roundToInt()}\u00B0",Modifier.weight(1f),style=det);Text("\u224B Wind ${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit",Modifier.weight(1f),style=det)}
+    Row(Modifier.fillMaxWidth().padding(top=3.dp)){Text("\uD83D\uDCA7 Humidity ${c.optInt("relative_humidity_2m")}%",Modifier.weight(1f),style=det);Text("\u2191 Sunrise ${fmtMins(sunriseMins)}",Modifier.weight(1f),style=det)}
+    Text("\u2193 Sunset ${fmtMins(sunsetMins)}",Modifier.padding(top=3.dp),style=det)
+   }
   }
   if(shownObserved!=null) Text(shownObserved!!.source,fontSize=11.sp,lineHeight=14.sp,color=Color.White.copy(alpha=.78f),style=hdrShadow,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.fillMaxWidth().padding(top=4.dp,end=10.dp))
  }
@@ -540,7 +551,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
   val curIdx=cityList.indexOfFirst{it.lat==place.lat&&it.lon==place.lon}.coerceAtLeast(0)
   val dotStart=(curIdx-1).coerceIn(0,max(0,cityList.size-3))
   Row(Modifier.fillMaxWidth().height(20.dp).graphicsLayer{alpha=dotsAlpha},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){cityList.drop(dotStart).take(3).forEach{city->Box(Modifier.padding(horizontal=3.5.dp).size(if(city.lat==place.lat&&city.lon==place.lon)8.dp else 6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha=if(city.lat==place.lat&&city.lon==place.lon)1f else .35f)).clickable{choose(city)})}}
-  Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).padding(bottom=8.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF0B3547).copy(alpha=.82f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(28.dp)).navigationBarsPadding().padding(horizontal=8.dp,vertical=8.dp),horizontalArrangement=Arrangement.SpaceBetween){
+  Row(Modifier.widthIn(max=760.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal=12.dp).padding(bottom=8.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF0B3547).copy(alpha=.82f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(28.dp)).navigationBarsPadding().padding(horizontal=8.dp,vertical=8.dp),horizontalArrangement=Arrangement.SpaceBetween){
    listOf(Triple("⌂︎","Dashboard",!show14),Triple("◎︎","Radar",false),Triple("▦︎","14 Days",show14),Triple("⚙︎","Settings",false)).forEach{(icon,label,active)->
     Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(if(active)Color.White.copy(alpha=.16f) else Color.Transparent).clickable{when(label){"Radar"->showRadar=true;"Settings"->showSettings=true;"14 Days"->show14=true;else->navScope.launch{homeScroll.animateScrollTo(0)}}}.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
      Text(icon,color=if(active)Color.White else Color.White.copy(alpha=.72f),fontSize=23.sp,lineHeight=25.sp)
@@ -557,7 +568,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  if(showRoute) RouteDialog{showRoute=false}
   if(showCameras) CamerasDialog(place){showCameras=false}
   if(showDriving) DrivingModeDialog(place,c?.optDouble("temperature_2m")?.roundToInt(),Data.condition(code),c?.optDouble("wind_speed_10m")?.roundToInt(),c?.optDouble("wind_gusts_10m")?.roundToInt(),speedUnit,imperial,wxAlerts,{showDriving=false;showCameras=true}){showDriving=false}
-  if(showSettings) SettingsDialog(imperial,alertsOn,{imperial=!imperial;Data.prefs(this@MainActivity).edit().putBoolean("imperial",imperial).apply()},{alertsOn=!alertsOn;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",alertsOn).putBoolean("alerts_prompted",true).apply();if(alertsOn){requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}},{showSettings=false;showRoute=true},{showSettings=false;showDriving=true},{showSettings=false;showCameras=true},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareForecastText(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx),if(wxAlerts.isNotEmpty())" ⚠ "+wxAlerts.first().title else "")}},saved,{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply();refresh++}){showSettings=false}
+  if(showSettings) SettingsDialog(imperial,alertsOn,{imperial=!imperial;Data.prefs(this@MainActivity).edit().putBoolean("imperial",imperial).apply()},{alertsOn=!alertsOn;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",alertsOn).putBoolean("alerts_prompted",true).apply();if(alertsOn){requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}},{showSettings=false;showRoute=true},{showSettings=false;showDriving=true},{showSettings=false;showCameras=true},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareForecastText(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx),if(wxAlerts.isNotEmpty())" ⚠ "+wxAlerts.first().title else "")}},saved,{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply();refresh++},onLocate={showSettings=false;gpsSync=true;Data.prefs(this@MainActivity).edit().putBoolean("gps_sync",true).apply();requestGps()},onDataChanged={refresh++}){showSettings=false}
  if(showAlertPrompt) AlertDialog(onDismissRequest={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()},title={Text("Weather alert notifications?")},text={Text("Get severe weather (Environment Canada / NWS) and rain/snow starting & ending notifications with times (small ding) in the background, checked about every 30 minutes — even when the app is closed. You can change this anytime in Settings.")},confirmButton={TextButton(onClick={showAlertPrompt=false;alertsOn=true;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",true).putBoolean("alerts_prompted",true).apply();requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}){Text("Turn on alerts")}},dismissButton={TextButton(onClick={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()}){Text("Not now")}})
  if(search) LocationsScreen(saved,place,imperial,{search=false},{p,saveIt->choose(p,saveIt)},{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply()},{search=false;requestGps()},startSearch=searchDirect,gpsPlace=gpsPlace)
  }
@@ -576,7 +587,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  val titles=listOf("Conditions" to "Temperature (°${if(imperial)"F" else "C"})",
   "Precipitation" to "Intensity & Chance","Wind" to "Speed & Gusts")
  val glyphs=listOf("☁︎","❄︎","≋︎")
- Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=.72f),Color(0xFF0B3245).copy(alpha=.80f))),RoundedCornerShape(24.dp))
+ Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=when(Data.selectedTheme){"liquid"->.48f;"frosted"->.92f;else->.72f}),Color(0xFF0B3245).copy(alpha=when(Data.selectedTheme){"liquid"->.58f;"frosted"->.95f;else->.80f}))),RoundedCornerShape(24.dp))
   .border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).clickable{onTap()}.padding(horizontal=18.dp,vertical=16.dp)){
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){
    key(mode){val titleIn=remember{Animatable(0f)};LaunchedEffect(mode){titleIn.snapTo(0f);titleIn.animateTo(1f,tween(340,easing=FastOutSlowInEasing))}
@@ -680,7 +691,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  val wx=LocalWx.current
  val snow=code in 71..77||code in 85..86
  val total=vals.sum()
- Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=.72f),Color(0xFF0B3245).copy(alpha=.80f))),RoundedCornerShape(24.dp))
+ Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=when(Data.selectedTheme){"liquid"->.48f;"frosted"->.92f;else->.72f}),Color(0xFF0B3245).copy(alpha=when(Data.selectedTheme){"liquid"->.58f;"frosted"->.95f;else->.80f}))),RoundedCornerShape(24.dp))
   .border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).padding(horizontal=18.dp,vertical=16.dp)){
   Text(if(snow)"Snow — next hour" else "Rain — next hour",fontSize=17.sp,
    fontWeight=FontWeight.SemiBold,color=wx.fg,fontFamily=FontFamily.SansSerif)
@@ -713,7 +724,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  val interaction=remember{MutableInteractionSource()}; val pressed by interaction.collectIsPressedAsState()
  val scale by animateFloatAsState(if(pressed&&onClick!=null).975f else 1f,spring(dampingRatio=.75f,stiffness=380f),label="press")
  val wx=LocalWx.current
- Column(modifier.padding(bottom=10.dp).graphicsLayer{scaleX=scale;scaleY=scale;alpha=if(pressed&&onClick!=null).92f else 1f}.then(if(onClick!=null)Modifier.clickable(interactionSource=interaction,indication=null){onClick()} else Modifier).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=.72f),Color(0xFF0B3245).copy(alpha=.80f))),RoundedCornerShape(24.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).padding(horizontal=18.dp,vertical=16.dp)){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,Modifier.weight(1f),fontSize=13.sp,letterSpacing=1.1.sp,fontWeight=FontWeight.Medium,color=Color(0xFFB9DDE8),fontFamily=FontFamily.SansSerif);if(trailing.isNotEmpty())Text(trailing,fontSize=13.sp,color=Color.White.copy(alpha=.82f),fontFamily=FontFamily.SansSerif)};Spacer(Modifier.height(10.dp));content()}}
+ Column(modifier.padding(bottom=10.dp).graphicsLayer{scaleX=scale;scaleY=scale;alpha=if(pressed&&onClick!=null).92f else 1f}.then(if(onClick!=null)Modifier.clickable(interactionSource=interaction,indication=null){onClick()} else Modifier).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=when(Data.selectedTheme){"liquid"->.48f;"frosted"->.92f;else->.72f}),Color(0xFF0B3245).copy(alpha=when(Data.selectedTheme){"liquid"->.58f;"frosted"->.95f;else->.80f}))),RoundedCornerShape(24.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).padding(horizontal=18.dp,vertical=16.dp)){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,Modifier.weight(1f),fontSize=13.sp,letterSpacing=1.1.sp,fontWeight=FontWeight.Medium,color=Color(0xFFB9DDE8),fontFamily=FontFamily.SansSerif);if(trailing.isNotEmpty())Text(trailing,fontSize=13.sp,color=Color.White.copy(alpha=.82f),fontFamily=FontFamily.SansSerif)};Spacer(Modifier.height(10.dp));content()}}
 @Composable fun InfoTile(title:String,summary:String,defaultExpanded:Boolean=false,content:@Composable ColumnScope.()->Unit){
  val ctx=LocalContext.current; val key="tile_"+title.lowercase().replace(Regex("[^a-z0-9]+"),"_")
  var expanded by remember(key){val pr=Data.prefs(ctx)
@@ -728,7 +739,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   }
   mutableStateOf(pr.getBoolean(key,defaultExpanded))}
  val wx=LocalWx.current; val inGrid=LocalInGrid.current
- Column(Modifier.fillMaxWidth(if(expanded||!inGrid)1f else .485f).padding(bottom=8.dp).heightIn(min=if(expanded)0.dp else 76.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=.72f),Color(0xFF0B3245).copy(alpha=.80f))),RoundedCornerShape(20.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.25f),RoundedCornerShape(20.dp)).clickable{expanded=!expanded;Data.prefs(ctx).edit().putBoolean(key,expanded).apply()}.padding(horizontal=14.dp,vertical=11.dp)){
+ Column(Modifier.fillMaxWidth(if(expanded||!inGrid)1f else .485f).padding(bottom=8.dp).heightIn(min=if(expanded)0.dp else 76.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=when(Data.selectedTheme){"liquid"->.48f;"frosted"->.92f;else->.72f}),Color(0xFF0B3245).copy(alpha=when(Data.selectedTheme){"liquid"->.58f;"frosted"->.95f;else->.80f}))),RoundedCornerShape(20.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.25f),RoundedCornerShape(20.dp)).clickable{expanded=!expanded;Data.prefs(ctx).edit().putBoolean(key,expanded).apply()}.padding(horizontal=14.dp,vertical=11.dp)){
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,fontSize=11.sp,lineHeight=14.sp,letterSpacing=.7.sp,fontWeight=FontWeight.Medium,color=wx.faint,fontFamily=FontFamily.SansSerif,maxLines=2,overflow=TextOverflow.Ellipsis);Text(summary,fontSize=13.5.sp,lineHeight=17.sp,color=wx.fg.copy(alpha=.94f),fontFamily=FontFamily.SansSerif,maxLines=3,overflow=TextOverflow.Ellipsis)};Text(if(expanded)"▾" else "▸",color=wx.dim,fontSize=18.sp,modifier=Modifier.padding(start=6.dp))}
   if(expanded){Spacer(Modifier.height(10.dp));content()}
  }
