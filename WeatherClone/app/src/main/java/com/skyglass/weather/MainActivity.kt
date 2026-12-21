@@ -225,12 +225,15 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    else if(fresh) requestGps()
  }
  var lastManualRefresh by remember{mutableIntStateOf(0)}
+ // Refresh indicator watchdog: if a refresh is cancelled mid-flight
+ // (auto-tick, city swipe) the spinner must still clear. Hard timeout.
+ LaunchedEffect(refreshing){ if(refreshing){ delay(20_000); refreshing=false } }
  var autoTick by remember{mutableIntStateOf(0)}
  // Stale-cache watchdog: while the app stays open, re-check every minute
  // so a >30-min cache (or an expired 429 backoff) actually refreshes
  // instead of sitting at e.g. "Updated 12:04 PM" all afternoon.
  LaunchedEffect(Unit){while(true){delay(60_000);autoTick++}}
- // BATCH architecture (v3.20.35): ONE multi-location Open-Meteo request
+ // BATCH architecture (v3.20.36): ONE multi-location Open-Meteo request
  // for every stale/missing saved city on launch; swipe = instant cache,
  // zero network. Refresh at most every 30 min (manual pull throttled
  // 60 s); HTTP 429 = silent 15-min backoff, cache stays on screen.
@@ -267,7 +270,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    prefs.edit().putLong("last_batch_at",System.currentTimeMillis()).remove("om_backoff_until").apply()
    lastUpdated=System.currentTimeMillis()
    WeatherWidget.schedule(this@MainActivity); WeatherWidget.renderAll(this@MainActivity)
-  }catch(e:CancellationException){throw e}
+  }catch(e:CancellationException){ refreshing=false; throw e }
   catch(e:Exception){
    if(e.message?.contains("429")==true)
      prefs.edit().putLong("om_backoff_until",System.currentTimeMillis()+15*60*1000L).apply()
@@ -546,7 +549,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
   if(showCameras) CamerasDialog(place){showCameras=false}
   if(showDriving) DrivingModeDialog(place,c?.optDouble("temperature_2m")?.roundToInt(),Data.condition(code),c?.optDouble("wind_speed_10m")?.roundToInt(),c?.optDouble("wind_gusts_10m")?.roundToInt(),speedUnit,imperial,wxAlerts,{showDriving=false;showCameras=true}){showDriving=false}
   if(showSettings) SettingsDialog(imperial,alertsOn,{imperial=!imperial;Data.prefs(this@MainActivity).edit().putBoolean("imperial",imperial).apply()},{alertsOn=!alertsOn;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",alertsOn).putBoolean("alerts_prompted",true).apply();if(alertsOn){requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}},{showSettings=false;showRoute=true},{showSettings=false;showDriving=true},{showSettings=false;showCameras=true},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareForecastText(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx),if(wxAlerts.isNotEmpty())" ⚠ "+wxAlerts.first().title else "")}},saved,{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply();refresh++}){showSettings=false}
- if(showAlertPrompt) AlertDialog(onDismissRequest={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()},title={Text("Weather alert notifications?")},text={Text("Get severe weather (Environment Canada / NWS) and rain-starting notifications in the background, checked about every 30 minutes — even when the app is closed. You can change this anytime in Settings.")},confirmButton={TextButton(onClick={showAlertPrompt=false;alertsOn=true;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",true).putBoolean("alerts_prompted",true).apply();requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}){Text("Turn on alerts")}},dismissButton={TextButton(onClick={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()}){Text("Not now")}})
+ if(showAlertPrompt) AlertDialog(onDismissRequest={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()},title={Text("Weather alert notifications?")},text={Text("Get severe weather (Environment Canada / NWS) and rain/snow starting & ending notifications with times (small ding) in the background, checked about every 30 minutes — even when the app is closed. You can change this anytime in Settings.")},confirmButton={TextButton(onClick={showAlertPrompt=false;alertsOn=true;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",true).putBoolean("alerts_prompted",true).apply();requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}){Text("Turn on alerts")}},dismissButton={TextButton(onClick={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()}){Text("Not now")}})
  if(search) LocationsScreen(saved,place,imperial,{search=false},{p,saveIt->choose(p,saveIt)},{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply()},{search=false;requestGps()},startSearch=searchDirect,gpsPlace=gpsPlace)
  }
 }

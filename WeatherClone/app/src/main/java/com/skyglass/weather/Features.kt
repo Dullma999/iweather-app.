@@ -75,30 +75,40 @@ object Alerts {
   return nm.areNotificationsEnabled()
  }
  @android.annotation.SuppressLint("MissingPermission")
- private fun notifyNow(ctx:Context,key:String,title:String,text:String):Boolean{
+ private fun notifyNow(ctx:Context,key:String,title:String,text:String,precip:Boolean=false):Boolean{
   if(!canPost(ctx)) return false
   val nm=ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-  nm.createNotificationChannel(NotificationChannel("weather_alerts","Weather alerts",NotificationManager.IMPORTANCE_HIGH).apply{description="Severe weather and rain-starting alerts"})
+  nm.createNotificationChannel(NotificationChannel("weather_alerts","Weather alerts",NotificationManager.IMPORTANCE_HIGH).apply{description="Severe weather alerts"})
+  // Rain/snow start+end: own channel so the small ding applies even
+  // for users whose older alerts channel already exists.
+  val ding=android.net.Uri.parse("android.resource://"+ctx.packageName+"/"+R.raw.ding)
+  nm.createNotificationChannel(NotificationChannel("precip_alerts","Rain & snow starting/ending",NotificationManager.IMPORTANCE_HIGH).apply{
+   description="Rain and snow starting and ending, with times"
+   setSound(ding,android.media.AudioAttributes.Builder()
+    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+   vibrationPattern=longArrayOf(0,60)
+  })
   val intent=PendingIntent.getActivity(ctx,0,Intent(ctx,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
-  val n=NotificationCompat.Builder(ctx,"weather_alerts")
+  val n=NotificationCompat.Builder(ctx,if(precip)"precip_alerts" else "weather_alerts")
    .setSmallIcon(R.drawable.ic_stat_cloud).setColor(0xFF4DA3FF.toInt())
    .setContentTitle(title).setContentText(text)
    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
    .setContentIntent(intent).setAutoCancel(true).build()
   return runCatching{ nm.notify(key.hashCode(),n); true }.getOrDefault(false)
  }
- fun post(ctx:Context,key:String,title:String,text:String):Boolean{
+ fun post(ctx:Context,key:String,title:String,text:String,precip:Boolean=false):Boolean{
   val prefs=Data.prefs(ctx)
   // v2 namespace: ids recorded by older builds (possibly never posted) get a fresh chance.
   val seen=prefs.getStringSet("notified_ids_v2",emptySet())!!.toMutableSet()
   if(key in seen) return false
-  if(!notifyNow(ctx,key,title,text)) return false
+  if(!notifyNow(ctx,key,title,text,precip)) return false
   seen.add(key); if(seen.size>200) seen.clear().also{seen.add(key)}
   prefs.edit().putStringSet("notified_ids_v2",seen).apply()
   return true
  }
  fun postTest(ctx:Context):Boolean=notifyNow(ctx,"test:"+System.currentTimeMillis(),
-  "GlassSky Weather test","Notifications are working — severe weather and rain alerts will appear like this.")
+  "GlassSky Weather test","Notifications are working — rain/snow starting and ending alerts arrive with this small ding.",precip=true)
 }
 
 // ---------- Rain starting soon (Open-Meteo minutely_15) ----------
@@ -118,6 +128,57 @@ fun precipNextHour(p:Place):Pair<Int?,List<Double>>{
  return null to next
 }
 fun rainStartingInMinutes(p:Place):Int?=precipNextHour(p).first
+
+// Rain AND snow, starting AND ending, with clock times (Open-Meteo
+// minutely_15). Returns (dedupe key, title, text) events worth posting
+// now: a start or end within the next ~45 minutes. Worker runs every
+// ~30 min, so the window overlaps checks; dedupe keys stop repeats.
+fun precipEvents(p:Place):List<Triple<String,String,String>>{
+ val j=Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&current=precipitation,rain,snowfall,weather_code&minutely_15=precipitation,rain,snowfall,weather_code&forecast_days=2")
+ val cur=j.optJSONObject("current")?:return emptyList()
+ val m=j.optJSONObject("minutely_15")?:return emptyList()
+ val times=m.optJSONArray("time")?:return emptyList()
+ val precip=m.optJSONArray("precipitation")?:return emptyList()
+ val rain=m.optJSONArray("rain"); val snow=m.optJSONArray("snowfall"); val codes=m.optJSONArray("weather_code")
+ val now=cur.optString("time")
+ val start=(0 until times.length()).firstOrNull{times.optString(it)>=now}?:return emptyList()
+ fun wet(i:Int)=precip.optDouble(i,0.0)>0.05||(snow?.optDouble(i,0.0)?:0.0)>0.05
+ fun kind(i:Int):String{
+  val code=codes?.optInt(i,-1)?:-1
+  return if((snow?.optDouble(i,0.0)?:0.0)>0.05||code in 71..77||code in 85..86) "Snow" else "Rain"
+ }
+ fun clock(i:Int):String{
+  val hhmm=times.optString(i).takeLast(5)
+  val h=hhmm.substringBefore(":").toIntOrNull()?:return hhmm
+  val min=hhmm.substringAfter(":")
+  return "${if(h%12==0)12 else h%12}:$min ${if(h<12)"AM" else "PM"}"
+ }
+ val city=p.name.substringBefore(",")
+ val out=mutableListOf<Triple<String,String,String>>()
+ val horizon=min(start+3,times.length()-1) // starts/ends within ~45 min
+ if(wet(start)){
+  // Currently precipitating: warn when it is expected to end.
+  val end=(start+1..min(start+16,times.length()-1)).firstOrNull{!wet(it)}
+  if(end!=null&&end<=horizon+1){
+   val k=kind(start)
+   out+=Triple("precip-end:${p.name}:${times.optString(end)}",
+    "${if(k=="Snow")"❄" else "🌧"} $k ending around ${clock(end)}",
+    "$k in $city is expected to end around ${clock(end)} (Open-Meteo).")
+  }
+ } else {
+  val begin=(start..horizon).firstOrNull{wet(it)}
+  if(begin!=null){
+   val k=kind(begin)
+   val end=(begin+1..min(begin+16,times.length()-1)).firstOrNull{!wet(it)}
+   val mins=(begin-start)*15
+   out+=Triple("precip-start:${p.name}:${times.optString(begin)}",
+    "${if(k=="Snow")"❄" else "🌧"} $k starting ${if(mins<=0)"now" else "in ~$mins min"} (${clock(begin)})",
+    "$k expected in $city from about ${clock(begin)}"+
+     (if(end!=null)" until about ${clock(end)}" else "")+" (Open-Meteo).")
+  }
+ }
+ return out
+}
 
 // ---------- Winter extras ----------
 @Composable fun WinterCard(h:JSONObject,c:JSONObject){

@@ -174,10 +174,16 @@ open class WeatherWidget : AppWidgetProvider() {
                 }
             }
             views.setTextViewText(R.id.widget_extra, extra)
-            views.setViewVisibility(R.id.widget_extra, if (extra.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
+            // Resize safety: small widgets drop the extra block, image
+            // and metric column instead of overlapping/clipping text.
+            val tiny = minH < 140
+            views.setViewVisibility(R.id.widget_extra, if (extra.isBlank() || tiny) android.view.View.GONE else android.view.View.VISIBLE)
+            views.setViewVisibility(R.id.widget_metrics, if (minW < 230) android.view.View.GONE else android.view.View.VISIBLE)
+            views.setViewVisibility(R.id.widget_region, if (tiny) android.view.View.GONE else android.view.View.VISIBLE)
+            views.setTextViewTextSize(R.id.widget_temp, android.util.TypedValue.COMPLEX_UNIT_SP, if (tiny) 36f else 54f)
             views.setViewVisibility(R.id.widget_clock, if (mode == "clock") android.view.View.VISIBLE else android.view.View.GONE)
             views.setViewVisibility(R.id.widget_image,
-                if (mode == "radar" || mode == "camera") android.view.View.VISIBLE else android.view.View.GONE)
+                if ((mode == "radar" || mode == "camera") && minH >= 180) android.view.View.VISIBLE else android.view.View.GONE)
             val open = when (mode) {
                 "camera" -> "cameras"; "driving" -> "driving"; "radar" -> "radar"; else -> ""
             }

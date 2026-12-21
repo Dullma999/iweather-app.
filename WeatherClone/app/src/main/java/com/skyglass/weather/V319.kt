@@ -49,12 +49,11 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
                 if (Alerts.post(ctx, it.id, "⚠ " + it.title, it.area + " · " + it.source)) posted++
             }
             val place = Data.place(ctx)
-            val rs = runCatching { rainStartingInMinutes(place) }.getOrNull()
-            if (rs != null && Alerts.post(
-                ctx, "rain:${place.name}:${System.currentTimeMillis() / 3600000}",
-                "🌧 Rain starting in ~$rs min",
-                "Precipitation expected soon in ${place.name.substringBefore(",")} (Open-Meteo)."
-            )) posted++
+            // Rain + snow, starting + ending, with times and a small ding.
+            val events = runCatching { precipEvents(place) }.getOrDefault(emptyList())
+            for ((key, title, text) in events) {
+                if (Alerts.post(ctx, key, title, text, precip = true)) posted++
+            }
             // Saved-route weather: alerts at both ends of each saved route.
             val routes = prefs.getString("saved_routes", "")!!.split("\n").filter { it.isNotBlank() }
             for (entry in routes.take(4)) {
