@@ -63,21 +63,6 @@ import kotlin.math.roundToInt
     Row(Modifier.padding(top=6.dp)){Text("● High",color=Color(0xFFFFC46B),fontSize=13.sp,fontFamily=FontFamily.SansSerif);Spacer(Modifier.width(16.dp));Text("● Low",color=Color(0xFF5AC8FA),fontSize=13.sp,fontFamily=FontFamily.SansSerif)}
    }
    Spacer(Modifier.height(14.dp))
-   // AQI card
-   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.14f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(24.dp)).padding(16.dp)){
-    Text("AIR QUALITY",color=Color.White.copy(alpha=.75f),fontSize=13.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
-    if(aqi!=null){
-     Row(verticalAlignment=Alignment.CenterVertically){Text("${aqi.roundToInt()}",color=Color.White,fontSize=42.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
-      Spacer(Modifier.width(12.dp));Text("AQI · "+when{aqi<=50->"Good";aqi<=100->"Moderate";aqi<=150->"Unhealthy for sensitive groups";aqi<=200->"Unhealthy";else->"Very unhealthy"},color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold,fontFamily=FontFamily.SansSerif)}
-     Spacer(Modifier.height(8.dp))
-     Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(Color(0xFF75DCA3),Color(0xFFF4D96B),Color(0xFFFF7D8E),Color(0xFFB76BDE))))){
-      val f=(aqi/300.0).coerceIn(0.0,1.0).toFloat()
-      Canvas(Modifier.fillMaxSize()){drawCircle(Color.White,6.dp.toPx(),Offset((size.width*f).coerceIn(6.dp.toPx(),size.width-6.dp.toPx()),size.height/2))}
-     }
-     if(pm25!=null||pm10!=null) Text(listOfNotNull(pm25?.let{"PM2.5 ${it.roundToInt()}"},pm10?.let{"PM10 ${it.roundToInt()}"}).joinToString(" · ")+" µg/m³",color=Color.White.copy(alpha=.8f),fontSize=14.sp,fontFamily=FontFamily.SansSerif,modifier=Modifier.padding(top=8.dp))
-    } else Text("Air quality unavailable right now",color=Color.White.copy(alpha=.8f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)
-   }
-   Spacer(Modifier.height(14.dp))
    // 14-day list
    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.14f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(24.dp)).padding(horizontal=16.dp,vertical=8.dp)){
     idx.forEachIndexed{k,i->
