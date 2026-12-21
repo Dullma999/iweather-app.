@@ -56,30 +56,43 @@ import kotlin.math.*
 
 fun prefsWidgetStyle(ctx: Context): String = Data.prefs(ctx).getString("widget_style", "glass") ?: "glass"
 
-// Dropdown selector like competitor: closed shows current choice, tap opens menu.
+// Dropdown selector like competitor: closed shows current choice, tap
+// expands the options inline (no Popup inside the Settings Dialog -
+// that crashed the app on open in v3.20.48).
 @Composable
 fun GlassDropdown(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = options.firstOrNull { it.first == selected }?.second ?: selected
-    Box(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                 .background(Color.White.copy(alpha = .10f))
                 .border(1.dp, Color.White.copy(alpha = .25f), RoundedCornerShape(14.dp))
-                .clickable { open = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+                .clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(current, Modifier.weight(1f), fontSize = 17.sp, color = Color.White, maxLines = 1)
-            Text("⌄", fontSize = 20.sp, color = Color.White.copy(alpha = .8f))
+            Text(if (open) "⌃" else "⌄", fontSize = 20.sp, color = Color.White.copy(alpha = .8f))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false },
-            modifier = Modifier.background(Color(0xFF1B2748))) {
-            for ((key, label) in options) {
-                DropdownMenuItem(
-                    text = { Text(label, color = Color.White, fontSize = 16.sp, maxLines = 1) },
-                    trailingIcon = if (key == selected) ({ Text("✓", color = Color(0xFF7FC4FF), fontWeight = FontWeight.Bold) }) else null,
-                    onClick = { open = false; onPick(key) }
-                )
+        if (open) {
+            Spacer(Modifier.height(6.dp))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF1B2748))
+                    .border(1.dp, Color.White.copy(alpha = .18f), RoundedCornerShape(14.dp))
+                    .padding(vertical = 6.dp)
+            ) {
+                for ((key, label) in options) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable { open = false; onPick(key) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(label, Modifier.weight(1f), color = Color.White, fontSize = 16.sp, maxLines = 1)
+                        if (key == selected) Text("✓", color = Color(0xFF7FC4FF), fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }
