@@ -113,6 +113,7 @@ class MainActivity:ComponentActivity(){
  private var gpsCancel:androidx.core.os.CancellationSignal?=null
  private fun setGps(lat:Double,lon:Double){
    gpsMessage=""
+   if(gps?.let{isGpsPlace(it.name)&&pinName(it.name).isNotEmpty()&&kotlin.math.abs(it.lat-lat)<0.001&&kotlin.math.abs(it.lon-lon)<0.001}==true)return
    val version=++fixVersion
    val cached=Data.prefs(this).getString("gps_city","")?.split("|")
    val cachedName=if(cached!=null&&cached.size==3&&kotlin.math.abs(cached[1].toDouble()-lat)<0.05&&kotlin.math.abs(cached[2].toDouble()-lon)<0.05) cached[0] else null
@@ -143,8 +144,8 @@ class MainActivity:ComponentActivity(){
    val lm=getSystemService(Context.LOCATION_SERVICE) as LocationManager
    val enabled=lm.getProviders(true)
    val last=enabled.mapNotNull{runCatching{lm.getLastKnownLocation(it)}.getOrNull()}.filter{System.currentTimeMillis()-it.time in 0..300000L}.maxByOrNull{it.time}
-   if(last!=null)setGps(last.latitude,last.longitude)
-   val provider=listOf(LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER).firstOrNull{it in enabled}?:run{gpsMessage="Enable location services";return}
+   if(last!=null&&gps==null)setGps(last.latitude,last.longitude)
+   val provider=(if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)listOf(LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER) else listOf(LocationManager.NETWORK_PROVIDER)).firstOrNull{it in enabled}?:run{gpsMessage="Enable location services";return}
    gpsCancel?.cancel()
    val token=androidx.core.os.CancellationSignal()
    gpsCancel=token
@@ -157,11 +158,13 @@ class MainActivity:ComponentActivity(){
   }catch(e:Exception){gpsMessage="Location unavailable"}
  }
  override fun onDestroy(){gpsCancel?.cancel();fixVersion++;super.onDestroy()}
+ private val notifPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){ }
  fun requestNotifications(){ if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
  private fun requestGps(){ if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED) locate() else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION)) }
+ private var requestedWidget by mutableIntStateOf(-1)
  private var openTarget by mutableStateOf("")
- override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent); setIntent(intent); openTarget=intent.getStringExtra("open")?:""}
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState); openTarget=intent.getStringExtra("open")?:""; androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false); window.statusBarColor=android.graphics.Color.TRANSPARENT; window.navigationBarColor=android.graphics.Color.TRANSPARENT; androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply{isAppearanceLightStatusBars=false; isAppearanceLightNavigationBars=false}; window.decorView.post{AlertWorker.schedule(this);if(Data.prefs(this).getBoolean("alerts_on",false))AlertWorker.runNow(this)}; setContent{ MaterialTheme(colorScheme=darkColorScheme()){ Screen() } } }
+ override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent); setIntent(intent); requestedWidget=intent.getIntExtra("widgetId",-1);openTarget=intent.getStringExtra("open")?:""}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState); requestedWidget=intent.getIntExtra("widgetId",-1);openTarget=intent.getStringExtra("open")?:""; androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window,false); window.statusBarColor=android.graphics.Color.TRANSPARENT; window.navigationBarColor=android.graphics.Color.TRANSPARENT; androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply{isAppearanceLightStatusBars=false; isAppearanceLightNavigationBars=false}; window.decorView.post{AlertWorker.schedule(this);if(Data.prefs(this).getBoolean("alerts_on",false))AlertWorker.runNow(this)}; setContent{ MaterialTheme(colorScheme=darkColorScheme()){ Screen() } } }
  @OptIn(ExperimentalMaterial3Api::class)
   @Composable fun Screen(){
  // v3.20.6: edge-to-edge full-screen sky restored. Header buttons
@@ -220,7 +223,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  var dotsVisible by remember{mutableStateOf(false)}
  LaunchedEffect(pagerState.currentPage,pagerState.isScrollInProgress){dotsVisible=true;if(!pagerState.isScrollInProgress){delay(1800);dotsVisible=false}}
  val dotsAlpha by animateFloatAsState(if(dotsVisible)1f else 0f,tween(350),label="dots")
- LaunchedEffect(pagerState.settledPage,cityList) {
+ LaunchedEffect(pagerState.settledPage) {
    cityList.getOrNull(pagerState.settledPage)?.let { target ->
      if(target.lat!=place.lat || target.lon!=place.lon) switchTo(target)
    }
@@ -245,9 +248,19 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    if(p.lat!=place.lat||p.lon!=place.lon) switchTo(p) else if(isGpsPlace(p.name)&&p.name!=place.name){place=p;Data.save(this@MainActivity,p)}
    search=false
  }
- LaunchedEffect(openTarget,intent){val id=intent.getIntExtra("widgetId",-1);if(id>=0){intent.removeExtra("widgetId");choose(WeatherWidget.cityFor(this@MainActivity,id),false)}}
+ var widgetCity by remember{mutableStateOf(false)}
+ LaunchedEffect(requestedWidget){
+  val id=requestedWidget
+  if(id>=0){
+   requestedWidget=-1
+   intent.removeExtra("widgetId")
+   val target=WeatherWidget.cityFor(this@MainActivity,id)
+   widgetCity=!isGpsPlace(target.name)
+   choose(target,false)
+  }
+ }
  var radarLocate by remember{mutableStateOf(false)}
- LaunchedEffect(gps){if(gpsSync||radarLocate)gps?.let{choose(it,false);radarLocate=false}}
+ LaunchedEffect(gps){if((gpsSync&&!widgetCity)||radarLocate)gps?.let{choose(it,false);radarLocate=false}}
  // Fresh install (nothing saved yet): ask for location so new users see
  // their own city, not the Brantford default. Existing users untouched.
  LaunchedEffect(Unit){
@@ -274,7 +287,8 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  // Stale-cache watchdog: while the app stays open, re-check every minute
  // so a >30-min cache (or an expired 429 backoff) actually refreshes
  // instead of sitting at e.g. "Updated 12:04 PM" all afternoon.
- LaunchedEffect(Unit){while(true){delay(60_000);autoTick++}}
+ LaunchedEffect(Unit){while(true){delay(60_000);autoTick++
+  if(autoTick%5==0&&gpsSync&&isGpsPlace(place.name)&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)&&checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED)locate()}}
  // BATCH architecture (v3.20.36): ONE multi-location Open-Meteo request
  // for every stale/missing saved city on launch; swipe = instant cache,
  // zero network. Refresh at most every 30 min (manual pull throttled
@@ -607,11 +621,11 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  if(selectedDay!=null&&d!=null&&h!=null&&c!=null) DayDetailDialog(place.name.substringBefore(","),d,h,c,selectedDay!!,todayIdx,{selectedDay=it},{selectedDay=null})
  if(show14&&d==null)TabPage(2,goTab,{show14=false}){Text("Forecast unavailable · refresh Dashboard",Modifier.systemBarsPadding().padding(20.dp),color=Color.White)}
  if(show14&&d!=null) FourteenDaysDialog(cityLabel,d,shownAir,todayIdx,imperial,place.lat,place.lon,daysScroll,goTab,{show14=false;selectedDay=it}){show14=false}
- if(showRadar) TabPage(1,goTab,{showRadar=false}){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){if(isGpsPlace(cityLabel)){PinIcon(20);Spacer(Modifier.width(6.dp))};Text(displayCity(cityLabel),Modifier.weight(1f),color=Color.White,fontSize=17.sp,maxLines=2);TextButton(onClick={radarLocate=true;gps?.let{choose(it,false)};requestGps()}){Text("GPS",color=Color.White)};TextButton(onClick={showRadar=false}){Text("Done")}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=radarTemp,symbol=Data.symbol(code,day),seedJson=remember(place.lat,place.lon,dataKey){buildRadarSeed(this@MainActivity,place,cityList)})} }
+ if(showRadar) TabPage(1,goTab,{showRadar=false}){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){if(isGpsPlace(cityLabel)){PinIcon(20);Spacer(Modifier.width(6.dp))};Text(displayCity(cityLabel),Modifier.weight(1f),color=Color.White,fontSize=17.sp,maxLines=2);TextButton(onClick={widgetCity=false;radarLocate=true;gps?.let{choose(it,false)};requestGps()}){Text("GPS",color=Color.White)};TextButton(onClick={showRadar=false}){Text("Done")}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=radarTemp,symbol=Data.symbol(code,day),seedJson=remember(place.lat,place.lon,dataKey){buildRadarSeed(this@MainActivity,place,cityList)})} }
  if(showRoute) RouteDialog{showRoute=false}
   if(showCameras) CamerasDialog(place){showCameras=false}
   if(showDriving) DrivingModeDialog(place,c?.optDouble("temperature_2m")?.roundToInt(),Data.condition(code),c?.optDouble("wind_speed_10m")?.roundToInt(),c?.optDouble("wind_gusts_10m")?.roundToInt(),speedUnit,imperial,wxAlerts,{showDriving=false;showCameras=true}){showDriving=false}
-  if(showSettings) SettingsDialog(settingsScroll,goTab,imperial,alertsOn,{imperial=!imperial;Data.prefs(this@MainActivity).edit().putBoolean("imperial",imperial).apply()},{alertsOn=!alertsOn;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",alertsOn).putBoolean("alerts_prompted",true).apply();if(alertsOn){requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}},{showSettings=false;showRoute=true},{showSettings=false;showDriving=true},{showSettings=false;showCameras=true},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareForecastText(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx),if(wxAlerts.isNotEmpty())" ⚠ "+wxAlerts.first().title else "")}},saved,{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply();refresh++},onLocate={showSettings=false;gpsSync=true;Data.prefs(this@MainActivity).edit().putBoolean("gps_sync",true).apply();requestGps()},onDataChanged={refresh++}){showSettings=false;dashboardRevision++}
+  if(showSettings) SettingsDialog(settingsScroll,goTab,imperial,alertsOn,{imperial=!imperial;Data.prefs(this@MainActivity).edit().putBoolean("imperial",imperial).apply()},{alertsOn=!alertsOn;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",alertsOn).putBoolean("alerts_prompted",true).apply();if(alertsOn){requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}},{showSettings=false;showRoute=true},{showSettings=false;showDriving=true},{showSettings=false;showCameras=true},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareWeatherCard(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx))}},{val cc=c;val dd=d;if(cc!=null&&dd!=null)runCatching{shareForecastText(this@MainActivity,place.name.substringBefore(","),cc.optDouble("temperature_2m").roundToInt(),Data.condition(code),dd.num("temperature_2m_max",todayIdx),dd.num("temperature_2m_min",todayIdx),if(wxAlerts.isNotEmpty())" ⚠ "+wxAlerts.first().title else "")}},saved,{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply();refresh++},onLocate={showSettings=false;widgetCity=false;gpsSync=true;Data.prefs(this@MainActivity).edit().putBoolean("gps_sync",true).apply();requestGps()},onDataChanged={refresh++}){showSettings=false;dashboardRevision++}
  if(showAlertPrompt) AlertDialog(onDismissRequest={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()},title={Text("Weather alert notifications?")},text={Text("Get severe weather (Environment Canada / NWS) and rain/snow starting & ending notifications with times (small ding) in the background, checked about every 30 minutes — even when the app is closed. You can change this anytime in Settings.")},confirmButton={TextButton(onClick={showAlertPrompt=false;alertsOn=true;Data.prefs(this@MainActivity).edit().putBoolean("alerts_on",true).putBoolean("alerts_prompted",true).apply();requestNotifications();AlertWorker.schedule(this@MainActivity);AlertWorker.runNow(this@MainActivity)}){Text("Turn on alerts")}},dismissButton={TextButton(onClick={showAlertPrompt=false;Data.prefs(this@MainActivity).edit().putBoolean("alerts_prompted",true).apply()}){Text("Not now")}})
  if(search) LocationsScreen(saved,place,imperial,{search=false},{p,saveIt->choose(p,saveIt)},{list->val clean=Data.dedupeSaved(list);saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply()},{search=false;requestGps()},startSearch=searchDirect,gpsPlace=gpsPlace)
  }

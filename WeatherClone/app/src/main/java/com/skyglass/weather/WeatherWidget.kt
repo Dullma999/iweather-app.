@@ -206,25 +206,26 @@ open class WeatherWidget : AppWidgetProvider() {
             val imageMode=mode=="radar"||mode=="camera"
             if(mode=="radar"){
                 val file=c.getFileStreamPath("wxmap$id")
-                val img=if(file.exists()&&preview==null)BitmapFactory.decodeFile(file.path) else null
+                val img=if(file.exists()&&place==cityFor(c,id))BitmapFactory.decodeFile(file.path) else null
                 if(img!=null)views.setImageViewBitmap(R.id.widget_image,img)
                 extra=if(img!=null)"Radar · RainViewer" else "Radar · tap to open"
             }
             val stamp=if(mode=="radar")c.getFileStreamPath("wxmap$id").lastModified() else Data.cacheTime(c,place)
             val updated=if(stamp>0)android.text.format.DateFormat.getTimeFormat(c).format(java.util.Date(stamp)) else "—"
-            val tiny=minH<95
+            val tiny=minH<90
             val short=mode in listOf("snow","hourly","driving","forecast")||imageMode
             val scale=design.optDouble("scale",1.0).toFloat()
             fun show(v:Int,ok:Boolean)=views.setViewVisibility(v,if(ok)0 else 8)
             fun font(v:Int,size:Float){views.setTextColor(v,ink);views.setTextViewTextSize(v,android.util.TypedValue.COMPLEX_UNIT_SP,size*scale)}
             views.setTextViewText(R.id.widget_updated,(if(stamp>0&&System.currentTimeMillis()-stamp>5400000)"Old · " else "")+updated)
-            show(R.id.widget_updated,design.optBoolean("stamp",true)&&minW>=155)
+            show(R.id.widget_updated,design.optBoolean("stamp",true)&&minW>=105)
             show(R.id.widget_region,false)
             show(R.id.widget_main,!imageMode&&mode!="hourly"&&!(tiny&&short))
             show(R.id.widget_icon,icons&&!tiny)
             show(R.id.widget_detail,!tiny&&(!short||minH>175))
-            if(minH<170)views.setTextViewText(R.id.widget_detail,cond+" · "+(feels?.takeIf{it.isFinite()}?.roundToInt()?:"—")+"° feels · "+(daily?.num("precipitation_probability_max",1)?:0)+"%")
+            if(minH<170)views.setTextViewText(R.id.widget_detail,cond+" · Feels "+(feels?.takeIf{it.isFinite()}?.roundToInt()?:"—")+"° · "+(daily?.num("precipitation_probability_max",1)?:"—")+"%")
             if(tiny&&!short)views.setTextViewText(R.id.widget_temp,(current?.optInt("temperature_2m")?:"—").toString()+"° "+cond)
+            views.setInt(R.id.widget_temp,"setMaxLines",1)
             show(R.id.widget_metrics,minW>=230&&minH>=235&&!short&&design.optBoolean("metrics",true))
             show(R.id.widget_clock,mode=="clock")
             show(R.id.widget_image,imageMode)
@@ -264,14 +265,13 @@ open class WeatherWidget : AppWidgetProvider() {
                 }.getOrNull()
                 if (bmp != null) {
                     c.openFileOutput("wxmap$id",0).use{bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
-                    val views = RemoteViews(c.packageName, R.layout.weather_widget)
-                    views.setImageViewBitmap(R.id.widget_image, bmp)
-                    manager.partiallyUpdateAppWidget(id, views)
+                    renderOne(c,manager,id,original)
                 }
             }
             val fav = prefs.getStringSet("cam_favs", emptySet())!!.firstOrNull()
             val imgUrl = fav?.split("|")?.getOrNull(3)
             if (imgUrl != null) for (id in manager.getAppWidgetIds(ComponentName(c, CameraWidget::class.java))) {
+                if(id !in due||widgetDesign(c,id).optString("layout","default")!="default")continue
                 val bmp = runCatching {
                     URL(imgUrl).openStream().use { BitmapFactory.decodeStream(it) }
                 }.getOrNull()
