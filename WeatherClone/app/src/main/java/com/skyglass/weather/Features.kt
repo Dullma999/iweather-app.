@@ -32,7 +32,7 @@ import java.io.FileOutputStream
 import kotlin.math.*
 
 // ---------- Severe weather alerts (Environment Canada + NWS, real feeds) ----------
-data class WxAlert(val id:String,val title:String,val area:String,val source:String)
+data class WxAlert(val id:String,val title:String,val area:String,val source:String,val severity:String="")
 object Alerts {
  fun fetchFor(places:List<Place>):List<WxAlert>{
   val out=mutableListOf<WxAlert>()
@@ -50,7 +50,7 @@ object Alerts {
      val title=listOf("alert_name_en","name_en","event_en","title_en","alert_type_en","type_en").firstNotNullOfOrNull{pr.optString(it).ifBlank{null}} ?: "Weather alert"
      val area=listOf("area_name_en","area_en","region_en","location_en").firstNotNullOfOrNull{pr.optString(it).ifBlank{null}} ?: p.name.substringBefore(",")
      val id=f.optString("id").ifBlank{pr.optString("alert_id").ifBlank{"$title|$area"}}
-     out+=WxAlert("ec:$id","$title — ${p.name.substringBefore(",")}",area,"Environment Canada")
+     out+=WxAlert("ec:$id","$title — ${p.name.substringBefore(",")}",area,"Environment Canada",pr.optString("severity_en",pr.optString("severity")))
     }
    }
    // US National Weather Service (point must be in the US; errors ignored).
@@ -60,7 +60,7 @@ object Alerts {
     for(i in 0 until (feats?.length()?:0)){
      val pr=feats!!.optJSONObject(i)?.optJSONObject("properties")?:continue
      val event=pr.optString("event").ifBlank{"Weather alert"}
-     out+=WxAlert("nws:"+pr.optString("id").ifBlank{"$event|${p.name}"},"$event — ${p.name.substringBefore(",")}",pr.optString("areaDesc"),"National Weather Service")
+     out+=WxAlert("nws:"+pr.optString("id").ifBlank{"$event|${p.name}"},"$event — ${p.name.substringBefore(",")}",pr.optString("areaDesc"),"National Weather Service",pr.optString("severity"))
     }
    }
   }
@@ -351,7 +351,7 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
  }).distinct().sorted()
  val lats=sampleKms.joinToString(","){pointAt(it).first.toString()}
  val lons=sampleKms.joinToString(","){pointAt(it).second.toString()}
- val fc=Data.getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&hourly=temperature_2m,precipitation,snowfall,wind_gusts_10m,weather_code&forecast_days=3&timeformat=unixtime&timezone=auto")
+ val fc=Data.getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&hourly=temperature_2m,precipitation,snowfall,wind_gusts_10m,weather_code,visibility&forecast_days=3&timeformat=unixtime&timezone=auto")
  val nowSec=startSec
  val sb=StringBuilder()
  sb.appendLine("${start.name.substringBefore(",")} → ${dest.name.substringBefore(",")}: ${Units.distKm(totalKm,imperial)}, ~${"%.1f".format(totalKm/speedKmh)} h driving at ${Units.speedKmh(speedKmh,imperial)} average")
@@ -362,6 +362,10 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
   val h=loc.optJSONObject("hourly")?:return@forEachIndexed
   val times=h.optJSONArray("time")?:return@forEachIndexed
   val arrive=nowSec+(km/speedKmh*3600).toLong()
+  if(times.length()==0||arrive<times.optLong(0)||arrive>=times.optLong(times.length()-1)+3600L){
+   sb.appendLine(Units.distKm(km,imperial)+" · ETA outside forecast coverage")
+   return@forEachIndexed
+  }
   var ti=0; for(i in 0 until times.length()) if(times.optLong(i)<=arrive) ti=i
   val temp=h.optJSONArray("temperature_2m")?.optDouble(ti,0.0)?:0.0
   val precip=h.optJSONArray("precipitation")?.optDouble(ti,0.0)?:0.0
@@ -373,7 +377,8 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
   if(gust>=60) flags+="⚠ gusts ${Units.speedKmh(gust,imperial)} — high-profile vehicle caution"
   if(code in listOf(56,57,66,67)) flags+="⚠ freezing rain"
   if(snow>0.2) flags+="❄ snow ${Units.snowCm(snow,imperial)}/h"
-  if(precip>2.5) flags+="🌧 heavy rain"
+  h.optJSONArray("visibility")?.optDouble(ti)?.takeIf{it.isFinite()}?.let{flags+="Visibility "+Units.visKm(it/1000.0,imperial)}
+  if(precip>2.5&&snow==0.0&&code in listOf(61,63,65,80,81,82)) flags+="🌧 heavy rain"
   val tag=when{km==sleepKm->"🛏 SLEEP STOP";km==0.0->"Start";km==totalKm->"Destination";else->Units.distKm(km,imperial)}
   sb.appendLine("$tag · $whenStr · ${Units.tempC(temp,imperial)} ${Data.condition(code)} · gust ${Units.speedKmh(gust,imperial)}${if(flags.isEmpty())"" else "\n   "+flags.joinToString(" · ")}")
  }
@@ -385,7 +390,10 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
  if(h!=null){
   val times=h.optJSONArray("time")
   val arrive=nowSec+(sleepKm/speedKmh*3600).toLong()
-  var ti=0; for(i in 0 until (times?.length()?:0)) if(times!!.optLong(i)<=arrive) ti=i
+  if(times==null||times.length()==0||arrive<times.optLong(0)||arrive>=times.optLong(times.length()-1)+3600L){
+   sb.appendLine("Sleep stop outside forecast coverage")
+  }else{
+  var ti=0; for(i in 0 until times.length()) if(times.optLong(i)<=arrive) ti=i
   var minT=Double.MAX_VALUE; var precipSum=0.0; var snowSum=0.0; var maxGust=0.0
   for(i in ti until min(ti+10,times?.length()?:0)){
    minT=min(minT,h.optJSONArray("temperature_2m")?.optDouble(i,0.0)?:0.0)
@@ -394,8 +402,9 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
    maxGust=max(maxGust,h.optJSONArray("wind_gusts_10m")?.optDouble(i,0.0)?:0.0)
   }
   sb.appendLine()
-  sb.appendLine("🛏 Tonight near ${city.ifBlank{"your stop point"}} (~${Units.distKm(sleepKm,imperial)} in): low ${Units.tempC(minT,imperial)}, rain ${Units.precipMm(precipSum,imperial)}, snow ${Units.snowCm(snowSum,imperial)}, gusts to ${Units.speedKmh(maxGust,imperial)} overnight.")
+  sb.appendLine("🛏 Tonight near ${city.ifBlank{"your stop point"}} (~${Units.distKm(sleepKm,imperial)} in): low ${Units.tempC(minT,imperial)}, total precipitation ${Units.precipMm(precipSum,imperial)}, snow ${Units.snowCm(snowSum,imperial)}, gusts to ${Units.speedKmh(maxGust,imperial)} overnight.")
   if(maxGust>=60) sb.appendLine("⚠ Strong gusts overnight — park nose into the wind if you can.")
+ }
  }
  // Severe alerts along the route (sampled points, EC + NWS).
  runCatching{
@@ -412,3 +421,4 @@ private fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,star
  sb.appendLine("Estimate at ${Units.speedKmh(speedKmh,imperial)} average from your chosen start time · Routing: OSRM/OpenStreetMap · Weather: Open-Meteo")
  return sb.toString()
 }
+

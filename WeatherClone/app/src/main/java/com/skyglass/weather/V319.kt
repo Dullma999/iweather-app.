@@ -197,6 +197,16 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         val worst = next12[scores.indexOf(scores.min())]
         val winter = 100 - scores.take(6).average().roundToInt()
         InfoTile("WINTER DRIVING INDEX · DRIVING SCORE", "Risk "+when{winter>=55->"HIGH";winter>=30->"MODERATE";winter>=12->"LOW";else->"MINIMAL"}+" · score now ${scores.first()}/100", defaultExpanded = false) {
+            val upcoming=next12.take(6)
+            val vis=upcoming.map{hv(h,"visibility",it)}.filter{it.isFinite()}.minOrNull()
+            val gust=upcoming.map{hv(h,"wind_gusts_10m",it)}.filter{it.isFinite()}.maxOrNull()
+            val snowDepth=upcoming.map{hv(h,"snowfall",it)}
+            Text("Next 6 hours",fontWeight=FontWeight.Bold)
+            vis?.let{Text("Lowest visibility "+Units.visKm(it/1000.0,imperial))}
+            gust?.let{Text("Peak gust "+it.roundToInt()+" "+speedUnit)}
+            if(snowDepth.all{it.isFinite()})Text("Snow "+Units.snowCm(snowDepth.sum(),imperial))
+            val freezing=upcoming.filter{h.num("weather_code",it) in listOf(56,57,66,67)}
+            if(freezing.isNotEmpty())Text("Freezing precipitation · "+freezing.joinToString{tLabel(it)},color=LocalWx.current.warn)
             Text("Winter driving risk (next 6 h): " + when {
                 winter >= 55 -> "HIGH"; winter >= 30 -> "MODERATE"; winter >= 12 -> "LOW"; else -> "MINIMAL"
             } + "  ·  score now ${scores.first()}/100", fontSize = 17.sp, fontWeight = FontWeight.Medium,
@@ -325,3 +335,4 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         Text(if (favCount > 0) "★ $favCount favourite(s) — tap to open" else "☆ Star cameras for one-tap access", fontSize = 15.sp)
     }
 }
+

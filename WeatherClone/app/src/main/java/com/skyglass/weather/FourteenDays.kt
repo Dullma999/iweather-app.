@@ -20,7 +20,11 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 
 @Composable fun FourteenDaysDialog(city:String,d:JSONObject,airIn:JSONObject?,todayIdx:Int,imperial:Boolean,lat:Double=0.0,lon:Double=0.0,onDay:(Int)->Unit,onClose:()->Unit){
- var air by remember{mutableStateOf(airIn)}
+ val cache=Data.prefs(androidx.compose.ui.platform.LocalContext.current)
+ val airKey="aqLast:$lat:$lon"
+ var air by remember(lat,lon){mutableStateOf(airIn)}
+ val cachedAir=remember(lat,lon){runCatching{JSONObject(cache.getString(airKey,"")?:"")}.getOrNull()}
+ LaunchedEffect(air){air?.optJSONObject("current")?.let{if(it.optDouble("us_aqi").isFinite()&&it.optString("time").isNotBlank())cache.edit().putString(airKey,it.toString()).apply()}}
  var aqiFailed by remember{mutableStateOf(false)}
  var aqiRetry by remember{mutableStateOf(0)}
  LaunchedEffect(city,aqiRetry){
@@ -73,14 +77,16 @@ import kotlinx.coroutines.*
      }
     }
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-     idx.forEachIndexed{k,i->val date=d.optJSONArray("time")?.optString(i);Text(if(k==0)"Now" else runCatching{LocalDate.parse(date?:"").dayOfWeek.getDisplayName(TextStyle.NARROW,Locale.ENGLISH)}.getOrDefault("·"),color=Color.White.copy(alpha=.7f),fontSize=11.sp,fontFamily=FontFamily.SansSerif)}
+     idx.forEachIndexed{k,i->val date=d.optJSONArray("time")?.optString(i);Text(runCatching{LocalDate.parse(date?:"").let{it.dayOfWeek.getDisplayName(TextStyle.NARROW,Locale.ENGLISH)+"\n"+it.dayOfMonth}}.getOrDefault("·"),color=Color.White.copy(alpha=.7f),fontSize=11.sp,fontFamily=FontFamily.SansSerif)}
     }
     Row(Modifier.padding(top=6.dp)){Text("● High",color=Color(0xFFFFC46B),fontSize=13.sp,fontFamily=FontFamily.SansSerif);Spacer(Modifier.width(16.dp));Text("● Low",color=Color(0xFF5AC8FA),fontSize=13.sp,fontFamily=FontFamily.SansSerif)}
    }
    Spacer(Modifier.height(14.dp))
    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.14f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(24.dp)).padding(16.dp)){
     Text("AIR QUALITY",color=Color.White.copy(alpha=.75f),fontSize=13.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
+    if(aqi==null&&cachedAir!=null)Text("Last saved AQI "+cachedAir.optInt("us_aqi")+" · "+cachedAir.optString("time").replace("T"," "),color=Color.White)
     if(aqi!=null){
+     air?.optJSONObject("current")?.optString("time")?.takeIf{it.isNotBlank()}?.let{Text(it.replace("T"," "),color=Color.White)}
      Row(verticalAlignment=Alignment.CenterVertically){Text("${aqi.roundToInt()}",color=Color.White,fontSize=42.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
       Spacer(Modifier.width(12.dp));Text("AQI · "+when{aqi<=50->"Good";aqi<=100->"Moderate";aqi<=150->"Unhealthy for sensitive groups";aqi<=200->"Unhealthy";else->"Very unhealthy"},color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold,fontFamily=FontFamily.SansSerif)}
      Spacer(Modifier.height(8.dp))
@@ -100,7 +106,7 @@ import kotlinx.coroutines.*
      val label=if(k==0)"Today" else runCatching{LocalDate.parse(date?:"").let{it.dayOfWeek.getDisplayName(TextStyle.SHORT,Locale.ENGLISH)+" "+it.dayOfMonth}}.getOrDefault("—")
      Row(Modifier.fillMaxWidth().clickable{onDay(i)}.padding(vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
       Text(label,Modifier.width(72.dp),color=Color.White,fontSize=16.sp,fontWeight=if(k==0)FontWeight.Bold else FontWeight.Normal,fontFamily=FontFamily.SansSerif)
-      Text(Data.symbol(d.num("weather_code",i)),Modifier.width(34.dp),fontSize=22.sp)
+      Box(Modifier.width(34.dp)){WxIcon(Data.symbol(d.num("weather_code",i)),22)}
       Column(Modifier.weight(1f)){
        Text("${d.num("precipitation_probability_max",i)}%",color=Color(0xFF7FC4FF),fontSize=15.sp,fontFamily=FontFamily.SansSerif)
        Text(when{snow[k]>0.05&&rain[k]>0.05->Units.precipMm(rain[k],imperial)+" · "+Units.snowCm(snow[k],imperial);snow[k]>0.05->Units.snowCm(snow[k],imperial);else->Units.precipMm(rain[k],imperial)},color=Color.White.copy(alpha=.75f),fontSize=13.sp,fontFamily=FontFamily.SansSerif)
@@ -116,3 +122,4 @@ import kotlinx.coroutines.*
  }
 }
 @Composable private fun Stat(label:String,value:String){Column{Text(label,color=Color.White.copy(alpha=.7f),fontSize=13.sp,fontFamily=FontFamily.SansSerif);Text(value,color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)}}
+

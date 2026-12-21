@@ -182,14 +182,17 @@ private fun MetricSection(
         metric == "pressure" -> 0.02953
         else -> 1.0
     }
+    val snowChart = metric=="precipitation" && daily.dbl("snowfall_sum",dayIdx)>0 && daily.dbl("rain_sum",dayIdx)<=0.0
+    val chartField=if(snowChart) "snowfall" else def.field
     val unit = when {
+        snowChart -> " cm"
         !imp -> def.unit
         metric == "visibility" -> " mi"
         metric == "pressure" -> " inHg"
         metric == "wind" -> " mph"
         else -> def.unit
     }
-    val values = hours.map { hourly.dbl(def.field, it) * def.scale * conv }
+    val values = hours.map { hourly.dbl(chartField, it) * def.scale * conv }
     fun fmt(v: Double) = when {
         imp && metric == "pressure" -> "%.2f%s".format(v, unit)
         imp && metric == "visibility" -> "%.1f%s".format(v, unit)
@@ -234,10 +237,11 @@ private fun MetricSection(
     Text(sub, color = Color.White.copy(alpha = .8f), fontSize = 15.sp)
     Spacer(Modifier.height(10.dp))
 
+    if(metric=="precipitation") Text(if(snowChart)"Hourly snowfall (cm)" else "Hourly precipitation · water equivalent (mm)",color=Color.White,fontSize=14.sp)
     val pad = ((maxV - minV) * 0.15).coerceAtLeast(1.0)
     LineChart(
         values = values,
-        minV = if (metric in listOf("humidity", "cloud", "chance")) 0.0 else minV - pad,
+        minV = if (metric in listOf("humidity", "cloud", "chance", "precipitation")) 0.0 else minV - pad,
         maxV = if (metric in listOf("humidity", "cloud", "chance")) 100.0 else maxV + pad,
         unit = unit.trim(),
         labels = hours.map { hourly.str("time", it).takeLast(5) }
@@ -283,7 +287,7 @@ private fun MetricSection(
         val prevDate = daily.str("time", dayIdx - 1)
         val times = hourly.optJSONArray("time")
         val prevHours = (0 until (times?.length() ?: 0)).filter { times!!.optString(it).startsWith(prevDate) }
-        val prevValues = prevHours.map { hourly.dbl(def.field, it) * def.scale }
+        val prevValues = prevHours.map { hourly.dbl(chartField, it) * def.scale }
         if (prevValues.isNotEmpty()) {
             val prevAvg = prevValues.average()
             val diff = avg - prevAvg
@@ -406,3 +410,4 @@ private fun AirSection(air: JSONObject?, dateStr: String, dayLabel: String) {
         }
     }
 }
+

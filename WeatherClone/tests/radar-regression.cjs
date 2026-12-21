@@ -1,7 +1,7 @@
 // Run: node WeatherClone/tests/radar-regression.cjs
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync(process.argv[2]||'WeatherClone/app/src/main/assets/radar.html','utf8').split('<script>')[1].split('</script>')[0];
-const exposed=src.replace('  setBase(0);start();','  globalThis.test={parseTimes,mapRequest,clearImages,render,makeFrames,start,captureView,covers,rawBounds,preload,resetView,switchImages,regionKey,getState:()=>({active,pending,frames,index,shown,view,frameCache}),setFrames:(f)=>{frames=f;},setPlaying:v=>{playing=v;},nextGeneration:()=>{generation++;},setLayer:v=>{layer=v;}};');
+const exposed=src.replace('  setBase(0);start();','  globalThis.test={seed:(id,times)=>{capsCache[id]={at:Date.now(),promise:Promise.resolve({times,styles:[]})};},setModeForTest:v=>{mode=v;},parseTimes,mapRequest,clearImages,render,makeFrames,start,captureView,covers,rawBounds,preload,resetView,switchImages,regionKey,getState:()=>({active,pending,frames,index,shown,view,frameCache}),setFrames:(f)=>{frames=f;},setPlaying:v=>{playing=v;},nextGeneration:()=>{generation++;},setLayer:v=>{layer=v;}};');
 function el(){return {style:{},dataset:{},children:[],childElementCount:0,replaceChildren(){this.children=[];this.childElementCount=0;},appendChild(x){this.children.push(x);this.childElementCount++;},classList:{toggle(){}},setAttribute(){},textContent:'',addEventListener(){}};}
 const els={};const document={hidden:false,getElementById(k){return els[k]??=el();},createElement:el,querySelectorAll(){return[];},addEventListener(){}};
 const overlays=new Set(), all=[], handlers={};
@@ -36,7 +36,7 @@ t.render(1);assert.notEqual(t.getState().view.version,before);let requested=t.ge
 const stale=requested[0].events.load;t.clearImages();stale();assert.equal(overlays.size,0);
 t.setPlaying(false);t.setFrames(fs1);t.render(0);let first=t.getState().pending;first.forEach(x=>x.fire('load'));assert.equal(t.getState().shown,0);
 t.render(1);let failed=t.getState().pending;failed[0].fire('error');assert.equal(t.getState().shown,0);assert.equal(first[0].opacity,.92);assert.match(els.status.textContent,/last loaded frame/);
-t.clearImages();const one={...f,specs:[{id:'GDPS_15km_WindSpeed_10m',style:'WINDSPEEDKMH-LINEAR',title:'Wind'}],kind:'forecast'};
+t.clearImages();const one={...f,time:Date.now()+3600000,specs:[{id:'GDPS_15km_WindSpeed_10m',style:'WINDSPEEDKMH-LINEAR',title:'Wind'}],kind:'forecast'};
 t.setFrames([one]);t.render(0);t.getState().pending[0].fire('load');assert.equal(overlays.size,1);assert.match(els.stamp.textContent,/Forecast/);
 // Switching tabs hides the previous image but returning reuses its already decoded pixels.
 t.setPlaying(false);let old=t.getState().active[0],count=all.length;t.nextGeneration();t.switchImages();
@@ -52,3 +52,14 @@ t.clearImages();t.setFrames(fs1);t.render(0);let abandoned=t.getState().pending;
 assert(!overlays.has(abandoned[0]));assert(!overlays.has(abandoned[1]));
 t.setLayer('wind');assert.equal(t.regionKey({obs:true,hr:true}),t.regionKey({obs:false,hr:false}));
 console.log('PASS: real timestamp parsing, independent WMS layers, atomic rain/snow, buffered viewport, cached frame switch, bounded lookahead, zoom clipping, stale callbacks, retained valid frame on failure, reduced request size, lazy legends, layer cache reuse, full-cycle cache, abandoned seek cancellation, region-specific reload');
+
+(async()=>{
+ const now=Date.now(),times=[-120,-1,6,12,60,66,720,726].map(m=>now+m*60000);
+ t.seed('example',times);
+ for(const [mode,expected] of [['1h',[6,12,60]],['12h',[6,12,60,66,720]]]){
+   t.setModeForTest(mode);
+   const future=await t.makeFrames([{id:'example'}],'forecast','EC',.76);
+   assert.deepEqual(Array.from(future,x=>(x.time-now)/60000),expected);
+ }
+ console.log('PASS: phone-relative 60-minute and 12-hour forecast windows exclude past frames');
+})().catch(e=>{console.error(e);process.exitCode=1;});

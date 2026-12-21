@@ -330,12 +330,13 @@ fun LineChart(
     secondary: List<Double>? = null, secondaryLabel: String = ""
 ) {
     val span = (maxV - minV).coerceAtLeast(1.0)
+    fun chartNum(x:Double)=if(unit.trim() in listOf("mm","cm")) "%.2f".format(x) else x.roundToInt().toString()
     var scrub by remember(values) { mutableStateOf(-1) }
     // Scrub readout, like iOS Weather: time, condition and value while dragging.
     if (scrub in values.indices) {
         val label = labels.getOrNull(scrub) ?: ""
         Text(
-            "$label   ${values[scrub].roundToInt()}$unit" +
+            "$label   ${chartNum(values[scrub])}$unit" +
                 if (secondary != null && scrub in secondary.indices)
                     "   ·   $secondaryLabel: ${secondary[scrub].roundToInt()}$unit" else "",
             color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
@@ -413,7 +414,7 @@ fun LineChart(
         ) {
             for (g in 4 downTo 0) {
                 Text(
-                    "${(minV + span * g / 4).roundToInt()}$unit",
+                    "${chartNum(minV + span * g / 4)}$unit",
                     color = Color.White.copy(alpha = .7f), fontSize = 11.sp
                 )
             }
@@ -463,3 +464,4 @@ private fun daySummary(
     sb.append("Temperature range is from $low° to $high° and feels like $feelsLow° to $feelsHigh°.")
     return sb.toString()
 }
+

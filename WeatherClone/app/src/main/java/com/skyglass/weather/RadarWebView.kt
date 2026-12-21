@@ -34,6 +34,20 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
     AndroidView(
         factory={ ctx ->
             WebView(ctx).apply {
+                if(preview){
+                    var lastVisible:Boolean?=null
+                    val check=android.view.ViewTreeObserver.OnScrollChangedListener {
+                        val visible=isShown && getGlobalVisibleRect(android.graphics.Rect())
+                        if(lastVisible!=visible){
+                            lastVisible=visible
+                            evaluateJavascript("window.__visible&&window.__visible($visible)",null)
+                        }
+                    }
+                    addOnAttachStateChangeListener(object:android.view.View.OnAttachStateChangeListener{
+                        override fun onViewAttachedToWindow(v:android.view.View){v.viewTreeObserver.addOnScrollChangedListener(check)}
+                        override fun onViewDetachedFromWindow(v:android.view.View){if(v.viewTreeObserver.isAlive)v.viewTreeObserver.removeOnScrollChangedListener(check)}
+                    })
+                }
                 settings.javaScriptEnabled=true
                 settings.domStorageEnabled=true
                 // Do NOT use wide viewport / overview mode: inside the 240dp
@@ -66,6 +80,7 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
                         return WebResourceResponse(asset.second,"UTF-8",ctx.assets.open(asset.first))
                     }
                     override fun onPageFinished(view:WebView, url:String) {
+                        if(preview)view.evaluateJavascript("window.__visible&&window.__visible("+view.getGlobalVisibleRect(android.graphics.Rect())+")",null)
                         view.evaluateJavascript("window.__skyglassResize&&window.__skyglassResize()",null)
                     }
                     override fun onReceivedError(view:WebView, request:WebResourceRequest, error:WebResourceError) {
@@ -90,10 +105,12 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
         },
         update={ view ->
             val imp=Units.imperial(view.context)
+            val clock=if(android.text.format.DateFormat.is24HourFormat(view.context)) 24 else 12
+            val save=if(Data.prefs(view.context).getBoolean("radar_save",false)) 1 else 0
             val last=loadedFor
             if(last==null || kotlin.math.abs(last.first-lat)>0.01 || kotlin.math.abs(last.second-lon)>0.01 || last.third!=imp) {
                 loadedFor=Triple(lat,lon,imp)
-                view.loadUrl("https://appassets.androidplatform.net/radar/radar.html?lat=$lat&lon=$lon&preview=${if(preview) 1 else 0}&imp=${if(imp) 1 else 0}&temp=${temp?:""}&sym="+android.net.Uri.encode(symbol))
+                view.loadUrl("https://appassets.androidplatform.net/radar/radar.html?clock=$clock&save=$save&lat=$lat&lon=$lon&preview=${if(preview) 1 else 0}&imp=${if(imp) 1 else 0}&temp=${temp?:""}&sym="+android.net.Uri.encode(symbol))
             }
         },
         modifier=modifier,
@@ -157,3 +174,4 @@ fun buildRadarSeed(ctx:Context, center:Place, cities:List<Place>):String? {
     return JSONObject().put("points",points).put("times",times)
         .put("startIdx",1).put("vars",vars).put("source","loaded forecast").toString()
 }
+

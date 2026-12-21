@@ -111,6 +111,17 @@ fun SettingsDialog(
                 TextButton(onClick = onDismiss) { Text("Done") }
             }
             Spacer(Modifier.height(12.dp))
+            Glass("DASHBOARD") {
+                val prefs=Data.prefs(ctx)
+                fun idKey(id:String)=if(id=="radar_save")id else "dash_"+id
+                for((id,label) in listOf("radar" to "Precipitation map","precip" to "Precipitation chart","winter" to "Winter","tools" to "Travel tools","extras" to "Driving and local conditions","air" to "Air quality","wind" to "Wind","moon" to "Moon phase","map_first" to "Map above hourly forecast","radar_save" to "Battery saver · static preview")){
+                    var enabled by remember(id){mutableStateOf(prefs.getBoolean(idKey(id),id!="map_first"&&id!="radar_save"))}
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Text(label,Modifier.weight(1f),color=Color.White)
+                        Switch(checked=enabled,onCheckedChange={enabled=it;prefs.edit().putBoolean(idKey(id),it).apply()})
+                    }
+                }
+            }
             Glass("UNITS") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (imperial) "°F · mph" else "°C · km/h", Modifier.weight(1f), fontSize = 18.sp, color = Color.White)
@@ -340,8 +351,8 @@ fun SettingsDialog(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Free and open source (MIT). Sources: Open-Meteo forecast; Environment Canada " +
-                    "observed conditions, alerts and GeoMet rain/snow radar; US National Weather Service alerts; RainViewer " +
-                    "radar/satellite; NASA GIBS clouds; OpenStreetMap contributors (maps and " +
+                    "observed conditions, alerts and GeoMet rain/snow radar; US National Weather Service alerts; GeoMet " +
+                    "radar extrapolation, GOES satellite and weather models; OpenStreetMap contributors (maps and " +
                     "city/village search via Nominatim); Esri base maps; OSRM routing; official public " +
                     "highway camera feeds including Ontario 511 and New Brunswick 511.",
                     fontSize = 13.sp, color = Color.White.copy(alpha = .75f), lineHeight = 19.sp
@@ -655,7 +666,11 @@ private fun toC(v: Double, imperial: Boolean) = if (imperial) (v - 32) * 5 / 9 e
 fun PrecipitationTile(c: JSONObject, h: JSONObject, imperial: Boolean) {
     val idx = hourIdx(h, c)
     val times = h.optJSONArray("time")
-    fun timeLabel(i: Int) = times?.optString(i)?.takeLast(5) ?: ""
+    val clock24=android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    fun timeLabel(i:Int):String {
+        val raw=times?.optString(i)?.takeLast(5)?:""
+        return if(clock24)raw else runCatching{java.time.LocalTime.parse(raw).format(java.time.format.DateTimeFormatter.ofPattern("h a"))}.getOrDefault(raw)
+    }
     // Precipitation totals graph (next 24 h)
     val hours = (idx until min(idx + 24, times?.length() ?: 0)).toList()
     if (hours.isNotEmpty()) {
@@ -667,6 +682,13 @@ fun PrecipitationTile(c: JSONObject, h: JSONObject, imperial: Boolean) {
             (rainVals.maxOrNull() ?: 0.0).takeIf{it>0.05}?.let{"Rain peak ${Units.precipMm(it,imperial)}/h"},
             (snowVals.maxOrNull() ?: 0.0).takeIf{it>0.05}?.let{"Snow peak ${Units.snowCm(it,imperial)}/h"}
         ).joinToString(" · ").ifBlank{"Peak ${Units.precipMm(maxV,imperial)}/h"}, defaultExpanded = true) {
+            val firstWet=hours.indexOfFirst{hVal(h,"precipitation",it)>0.0||hVal(h,"snowfall",it)>0.0}
+            if(firstWet>=0){
+                val wet=hours.drop(firstWet).takeWhile{hVal(h,"precipitation",it)>0.0||hVal(h,"snowfall",it)>0.0}
+                val kind=if(wet.all{hVal(h,"snowfall",it)>0.0&&hVal(h,"rain",it)==0.0})"Snow" else "Precipitation"
+                val end=hours.getOrNull(firstWet+wet.size)
+                Text(kind+" · "+(if(firstWet==0)"now" else timeLabel(wet.first()))+(if(end!=null&&hVal(h,"precipitation",end)==0.0)" to about "+timeLabel(end) else ""),fontSize=16.sp)
+            }
             if (maxV <= 0.0) {
                 Text("No precipitation forecast in the next 24 hours.", fontSize = 16.sp)
             } else {
@@ -1224,3 +1246,4 @@ fun fetchCameras(ctx: android.content.Context, place: Place, onKey: String, nbKe
     return out.filter { it.lat != 0.0 || it.lon != 0.0 }
         .sortedBy { distKm(place.lat, place.lon, it.lat, it.lon) }
 }
+
