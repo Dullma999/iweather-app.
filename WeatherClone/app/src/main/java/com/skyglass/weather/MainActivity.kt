@@ -351,7 +351,7 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
      val region=place.name.substringAfter(",","").trim()
      if(region.isNotEmpty()&&homeScroll.value<240) Text("  $region",Modifier.weight(1f),color=Color.White.copy(alpha=.78f),fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
      if(c!=null) Text("  ${(blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${blendObserved?.condition?:Data.condition(code)}",
-      color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false,fontFamily=FontFamily.SansSerif,maxLines=1,
+      color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false,fontFamily=FontFamily.SansSerif,
       modifier=Modifier.graphicsLayer{alpha=((homeScroll.value-260)/520f).coerceIn(0f,1f);translationY=(1f-alpha)*10f})
     }
     Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
