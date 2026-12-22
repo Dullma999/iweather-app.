@@ -1,8 +1,17 @@
 # GlassSky Weather
 
-**Latest: v3.20.35** (versionCode 94) · Android · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
+**Latest: v3.20.56** (versionCode 115) · Android · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
 
 A free, open-source, iOS-Weather-style Android app with everything real — no fake data. Animated painterly lake scene driven by each city's real sunrise/sunset and condition (sun glare + lake reflection, visible cloud layer, snow, rain, fog, thunder), transparent glass cards, and tap-anything detail sheets.
+
+## What changed in the latest release (v3.20.56)
+
+Since v3.20.35, this release rolls up the v3.20.36-v3.20.56 work:
+
+- **Widgets:** the 4x2 widget now shows the real city name and live condition text, uses a frosted-glass look with a live scene, and refreshes after installs and app updates; widget preview images were added and the selected widget city is retained.
+- **Notifications and alerts:** real Environment Canada alerts are used for Canadian locations, alert notifications are clearer and open the app, the daily notification is back, and the notification-permission callback was restored.
+- **Forecast and data:** daily rows show the real Environment Canada forecast text, alerts have real detail, the precipitation map is back, provider data no longer falls back to a default city, and failed loads retry automatically.
+- **Polish and reliability:** cleaner icons, an aurora scene behind the city list, steadier weather scenes, fewer jitters and crashes, and an updated-x-min-ago label so freshness is visible.
 
 ## Features
 
