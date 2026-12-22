@@ -12,6 +12,7 @@ Since v3.20.35, this release rolls up the v3.20.36-v3.20.56 work:
 - **Notifications and alerts:** real Environment Canada alerts are used for Canadian locations, alert notifications are clearer and open the app, the daily notification is back, and the notification-permission callback was restored.
 - **Forecast and data:** daily rows show the real Environment Canada forecast text, alerts have real detail, the precipitation map is back, provider data no longer falls back to a default city, and failed loads retry automatically.
 - **Polish and reliability:** cleaner icons, an aurora scene behind the city list, steadier weather scenes, fewer jitters and crashes, and an updated-x-min-ago label so freshness is visible.
+- **Radar, GPS and widget manager:** precipitation radar with Canadian, US and global sources, GPS location fixes, new snow and dashboard widgets with a widget manager, and provider-accuracy and crash fixes.
 
 ## Features
 
