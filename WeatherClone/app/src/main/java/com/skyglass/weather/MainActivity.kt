@@ -459,7 +459,17 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  }
  if(error.isNotEmpty()||retryError.isNotEmpty())TextButton(enabled=!busy,onClick={refresh++}){Text(retryError.ifBlank{error}+" · Retry",color=Color.White)}
  if(shownUpdated>0&&System.currentTimeMillis()-shownUpdated>1800000L)Text("Saved forecast · "+android.text.format.DateUtils.getRelativeTimeSpanString(shownUpdated).toString()+" · pull to retry",color=Color.White)
- for(a in wxAlerts.take(3)){ Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(when(a.severity.lowercase()){"extreme","severe","red"->Color(0xFF872337);"moderate","orange"->Color(0xFF94430D);"minor","yellow"->Color(0xFF77580B);else->Color(0xFF41466E)}.copy(alpha=.94f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text("⚠︎ "+a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text(a.area+" · "+a.source,color=Color.White.copy(alpha=.85f),fontSize=13.sp)}} }
+ // Compact alert strips, worst first: title + source only so a long
+ // county/area list never covers the home screen. Tap expands the
+ // full area list.
+ val sortedAlerts=wxAlerts.sortedBy{when(it.severity.lowercase()){"extreme","severe","red"->0;"moderate","orange"->1;"minor","yellow"->2;else->3}}
+ for(a in sortedAlerts.take(3)){ key(a.id){ var alertExpanded by remember{mutableStateOf(false)}
+  Box(Modifier.fillMaxWidth().padding(vertical=3.dp).background(when(a.severity.lowercase()){"extreme","severe","red"->Color(0xFF872337);"moderate","orange"->Color(0xFF94430D);"minor","yellow"->Color(0xFF77580B);else->Color(0xFF41466E)}.copy(alpha=.94f),RoundedCornerShape(12.dp)).clickable{alertExpanded=!alertExpanded}.padding(horizontal=12.dp,vertical=9.dp)){Column{
+   Row(verticalAlignment=Alignment.CenterVertically){Text("⚠︎ "+a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp,modifier=Modifier.weight(1f));Text(if(alertExpanded)"▾" else "▸",color=Color.White.copy(alpha=.85f),fontSize=15.sp)}
+   Text(a.source+(if(alertExpanded)"" else " · tap for areas"),color=Color.White.copy(alpha=.85f),fontSize=12.sp)
+   if(alertExpanded&&a.area.isNotBlank())Text(a.area,color=Color.White.copy(alpha=.92f),fontSize=13.sp,modifier=Modifier.padding(top=6.dp))
+  }} } }
+ if(sortedAlerts.size>3)Text("+"+(sortedAlerts.size-3)+" more alert"+(if(sortedAlerts.size-3==1)"" else "s"),color=Color.White.copy(alpha=.85f),fontSize=12.sp,modifier=Modifier.padding(start=4.dp,top=2.dp))
  // Snow squall/whiteout + empty-trailer gust warnings from real hourly
  // forecast (next 12 h): heavy snow rate, snow + low visibility + gusts,
  // and strong gusts that push a high/empty trailer.
