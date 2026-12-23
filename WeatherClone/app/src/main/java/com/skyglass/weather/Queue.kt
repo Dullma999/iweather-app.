@@ -207,6 +207,12 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
                     Switch(colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF147BCA),uncheckedTrackColor=Color(0x553D6179),uncheckedThumbColor=Color(0xFFBAD7E9)),checked = alertsOn, onCheckedChange = { onAlerts() })
                 }
                 Text("Environment Canada + US National Weather Service severe alerts, plus rain/snow starting and ending with times (small ding), checked in the background about every 30 minutes and on open/refresh", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                var allSaved by remember { mutableStateOf(Data.prefs(ctx).getBoolean("notif_all_saved", false)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Notifications for all saved locations", Modifier.weight(1f).padding(end=14.dp), fontSize = 16.sp, color = Color.White)
+                    Switch(colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF147BCA),uncheckedTrackColor=Color(0x553D6179),uncheckedThumbColor=Color(0xFFBAD7E9)),checked = allSaved, onCheckedChange = { allSaved = it; Data.prefs(ctx).edit().putBoolean("notif_all_saved", it).apply(); if (alertsOn) AlertWorker.runNow(ctx) })
+                }
+                Text(if (allSaved) "On: alerts for My Location + every saved location." else "Off (default): alerts for My Location only — no notifications for far saved cities.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
                 var risks by remember{mutableStateOf(Data.prefs(ctx).getBoolean("dash_route_risks",false))}
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text("Route risk alerts",Modifier.weight(1f),color=Color.White)

@@ -80,6 +80,8 @@ object Data {
   val a=getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=14&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape${modelParam()}&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
   return (0 until a.length()).map{sanitize(a.getJSONObject(it))}
  }
+ // Real historical day (Open-Meteo archive, ERA5) for Today-vs-history.
+ fun archiveDay(p:Place,date:String,imperial:Boolean=false)=get("https://archive-api.open-meteo.com/v1/archive?latitude=${p.lat}&longitude=${p.lon}&start_date=$date&end_date=$date&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&daily=temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,rain_sum,snowfall_sum,wind_speed_10m_max,weather_code")
  // Persistent per-city cache (unit-aware, legacy key as fallback).
  fun key(p:Place)="${p.lat},${p.lon}"
  private fun unit(c:Context,imp:Boolean?=null)=if(imp?:prefs(c).getBoolean("imperial",false))"imp" else "met"

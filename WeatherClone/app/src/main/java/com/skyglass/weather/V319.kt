@@ -60,11 +60,18 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
             val saved = prefs.getString("cities_ordered", null)?.split("\n")?.filter { it.isNotBlank() }
                 ?.mapNotNull { val a = it.split("|"); if (a.size == 3) runCatching { Place(a[0], a[1].toDouble(), a[2].toDouble()) }.getOrNull() else null }
                 ?: emptyList()
-            val places = (listOf(Data.place(ctx)) + saved).map { Data.displayPlace(ctx, it) }.distinctBy { "${it.lat},${it.lon}" }
+            // Default: My Location only (Prem: 30 saved incl. other
+            // countries). All saved only if Settings toggle is on.
+            val allSaved = prefs.getBoolean("notif_all_saved", false)
+            val gps = prefs.getString("gps_city", "")?.split("|")?.takeIf { it.size == 3 }
+                ?.let { runCatching { Place("My Location (${it[0]})", it[1].toDouble(), it[2].toDouble()) }.getOrNull() }
+            val myLoc = gps ?: Data.displayPlace(ctx, Data.place(ctx))
+            val places = if (allSaved) (listOf(myLoc) + saved).map { Data.displayPlace(ctx, it) }.distinctBy { "${it.lat},${it.lon}" }
+                else listOf(myLoc)
             Alerts.fetchFor(places).forEach {
                 if (Alerts.post(ctx, it.id, "⚠ " + it.title, it.area + " · " + it.source)) posted++
             }
-            val place = Data.place(ctx)
+            val place = myLoc
             // Rain + snow, starting + ending, with times and a small ding.
             val events = runCatching { precipEvents(place) }.getOrDefault(emptyList())
             for ((key, title, text) in events) {
@@ -72,7 +79,7 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
             }
             // Saved-route weather: alerts at both ends of each saved route.
             val routes = prefs.getString("saved_routes", "")!!.split("\n").filter { it.isNotBlank() }
-            for (entry in routes.take(4)) {
+            for (entry in if (allSaved || prefs.getBoolean("dash_route_risks", false)) routes.take(4) else emptyList()) {
                 val f = entry.split("\t")
                 if (f.size != 6) continue
                 val pts = listOf(
