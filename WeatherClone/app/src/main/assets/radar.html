@@ -112,6 +112,12 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   if(preview)document.getElementById('tools').style.display='none';
   var speed=1,savePower=params.get('save')==='1',inView=true,lastRefresh=Date.now();
   var clock={hour:'numeric',minute:'2-digit',hour12:params.get('clock')!=='24'};
+  // Viewed-place timezone: frames/age are absolute UTC epoch; only display
+  // uses the viewed place's UTC offset, never the phone timezone. Viewing
+  // Toronto from Pakistan (or Malerkotla from Toronto) shows place time.
+  var tzOff=params.get('tzoff');tzOff=(tzOff!==null&&tzOff!==''&&Number.isFinite(Number(tzOff)))?Number(tzOff):null;
+  function placeDate(t){return tzOff===null?new Date(t):new Date(t+tzOff*1000);}
+  function placeClock(t){var d=placeDate(t);return tzOff===null?d.toLocaleTimeString([],clock):d.toLocaleTimeString([],Object.assign({timeZone:'UTC'},clock));}
   document.getElementById('speed').onclick=function(){speed=speed===1?2:speed===2?0.5:1;this.textContent=speed+'×';if(playing)schedule();};
   var attribution='Environment and Climate Change Canada (MSC GeoMet)';
   var sources=[
@@ -147,7 +153,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   var layer=preview?(symbol.includes('❄')?'snow':'precip'):read('layer',symbol.includes('❄')?'snow':'precip'),mode='1h',generation=0,frames=[],index=0,shown=-1,playing=false,active=null,pending=null,playTimer=null,sliderTimer=null,moveTimer=null,prefetchTimer=null;
   var capsCache={},frameCache=new Map(),view=null,viewVersion=0,activeEntry=null,pendingEntry=null,cacheClock=0,legendOpen=false,moving=false,failedFrames=0,deferredForecast=null;
   function query(q){return WMS+'?'+new URLSearchParams(q).toString();}
-  function fmt(t){var d=new Date(t);return d.toLocaleDateString([],{month:'short',day:'numeric'})+' · '+d.toLocaleTimeString([],clock);}
+  function fmt(t){var d=placeDate(t);var o=tzOff===null?{}:{timeZone:'UTC'};return d.toLocaleDateString([],Object.assign({month:'short',day:'numeric'},o))+' · '+placeClock(t);}
   function setStatus(s){status.textContent=s;}
   function duration(s){
     var m=/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(s);
@@ -380,8 +386,8 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       if(!preview)save(cursorKey+layer+mode,f.time);
       range.value=seek===null?position(shown):seek;seek=null;stamp.textContent=fmt(f.time)+' · '+(f.kind==='forecast'?'Forecast':f.kind==='satellite'?'Satellite':'Observed');failedFrames=0;
       setStatus(f.source+(f.kind==='forecast'?' · model forecast':f.kind==='satellite'?' · satellite':' · observed radar'));showLegend(f);
-      if(preview)setStatus('Forecast · '+new Date(f.time).toLocaleTimeString([],clock));
-      else if(f.kind==='forecast')setStatus(f.source+' · '+(f.issued&&f.issued<=Date.now()?'latest model run '+new Date(f.issued).toLocaleTimeString([],clock):'checked '+new Date(lastRefresh).toLocaleTimeString([],clock)));
+      if(preview)setStatus('Forecast · '+placeClock(f.time));
+      else if(f.kind==='forecast')setStatus(f.source+' · '+(f.issued&&f.issued<=Date.now()?'latest model run '+placeClock(f.issued):'checked '+placeClock(lastRefresh)));
       // Start optional forecast metadata/next-frame downloads only after radar is visible.
       if(deferredForecast){var append=deferredForecast;deferredForecast=null;append();}
       clearTimeout(prefetchTimer);
@@ -427,12 +433,12 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     if(timed()){
       windowStart=Date.now();range.max=durationMinutes();
       [0,durationMinutes()/2,durationMinutes()].forEach(function(m){
-        var s=document.createElement('span');s.textContent=(m?'':'Now · ')+new Date(windowStart+m*MIN).toLocaleTimeString([],clock);ticks.appendChild(s);
+        var s=document.createElement('span');s.textContent=(m?'':'Now · ')+placeClock(windowStart+m*MIN);ticks.appendChild(s);
       });
       range.value=position(Math.max(0,Math.min(index,frames.length-1)));return;
     }
     var positions=frames.length===1?[0]:[0,Math.round((frames.length-1)/2),frames.length-1];
-    Array.from(new Set(positions)).forEach(function(i){var s=document.createElement('span');s.textContent=new Date(frames[i].time).toLocaleTimeString([],clock);ticks.appendChild(s);});
+    Array.from(new Set(positions)).forEach(function(i){var s=document.createElement('span');s.textContent=placeClock(frames[i].time);ticks.appendChild(s);});
   }
   var lastRegion='';
   function regionKey(r){

@@ -29,7 +29,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 @SuppressLint("SetJavaScriptEnabled")
 @Suppress("UNUSED_PARAMETER")
 @Composable
-fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boolean=false, temp:Int?=null, symbol:String="", seedJson:String?=null) {
+fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boolean=false, temp:Int?=null, symbol:String="", seedJson:String?=null, tzOffsetSec:Int?=null) {
     var loadedFor by remember { mutableStateOf<Triple<Double,Double,Boolean>?>(null) }
     AndroidView(
         factory={ ctx ->
@@ -110,7 +110,7 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
             val last=loadedFor
             if(last==null || kotlin.math.abs(last.first-lat)>0.01 || kotlin.math.abs(last.second-lon)>0.01 || last.third!=imp) {
                 loadedFor=Triple(lat,lon,imp)
-                view.loadUrl("https://appassets.androidplatform.net/radar/radar.html?clock=$clock&save=$save&lat=$lat&lon=$lon&preview=${if(preview) 1 else 0}&imp=${if(imp) 1 else 0}&temp=${temp?:""}&sym="+android.net.Uri.encode(symbol))
+                view.loadUrl("https://appassets.androidplatform.net/radar/radar.html?clock=$clock&save=$save&lat=$lat&lon=$lon&preview=${if(preview) 1 else 0}&imp=${if(imp) 1 else 0}&temp=${temp?:""}&tzoff=${tzOffsetSec?:""}&sym="+android.net.Uri.encode(symbol))
             }else if(temp!=null){
                 view.evaluateJavascript("window.updateWeather&&window.updateWeather($temp,"+org.json.JSONObject.quote(symbol)+")",null)
             }
