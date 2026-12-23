@@ -168,7 +168,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     if(prev&&Date.now()>=prev.at&&Date.now()-prev.at<4*MIN)return prev.promise;
     // Reuse verified provider metadata across the dashboard and fullscreen WebViews.
     // Never use a prediction or invent a timestamp.
-    var storageKey='geomet-caps-v2:'+id;
+    var storageKey='geomet-caps-v3:'+id;
     try{
       var saved=JSON.parse(localStorage.getItem(storageKey)||'null');
       if(saved&&Date.now()-saved.at>=0&&Date.now()-saved.at<4*MIN&&
@@ -188,7 +188,11 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
         if(!times.length)throw Error('No available frames');
         var styleNames=children(el,'Style').map(function(s){return children(s,'Name')[0].textContent;});
         var reference=children(el,'Dimension').find(function(d){return d.getAttribute('name')==='reference_time';});
-        var data={times:times,styles:styleNames,issued:reference?Date.parse(reference.getAttribute('default')):null};
+        // Newest model run actually available, not just the dimension default:
+        // GDPS runs only 00/12 UTC, so run age is not data staleness.
+        var runs=reference?parseTimes(reference.textContent).filter(function(t){return t<=Date.now();}):[];
+        var issued=runs.length?runs[runs.length-1]:(reference?Date.parse(reference.getAttribute('default')):null);
+        var data={times:times,styles:styleNames,issued:issued};
         try{localStorage.setItem(storageKey,JSON.stringify({at:Date.now(),data:data}));}catch(e){}
         return data;
       }).finally(function(){clearTimeout(timeout);});
@@ -309,9 +313,12 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   function covers(v,b){return !!v&&v.s<=b.s+1e-7&&v.n>=b.n-1e-7&&v.w<=b.w+1e-7&&v.e>=b.e-1e-7;}
   function mapRequest(f,spec,v){
     v=v||view||captureView();
-    return {bounds:v.bounds,url:query({service:'WMS',version:'1.3.0',request:'GetMap',layers:spec.id,
+    var q={service:'WMS',version:'1.3.0',request:'GetMap',layers:spec.id,
       styles:spec.style,crs:'EPSG:3857',bbox:v.bbox,width:v.width,height:v.height,
-      format:'image/png',transparent:'TRUE',time:new Date(f.time).toISOString().replace('.000',''),exceptions:'XML'})};
+      format:'image/png',transparent:'TRUE',time:new Date(f.time).toISOString().replace('.000',''),exceptions:'XML'};
+    // Pin the newest model run so a frame never comes from an older run.
+    if(f.issued)q.dim_reference_time=new Date(f.issued).toISOString().replace('.000','');
+    return {bounds:v.bounds,url:query(q)};
   }
   function resetView(){
     clearPending();
@@ -320,7 +327,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     view=captureView();
     if(activeEntry&&!covers(activeEntry.view,rawBounds()))activeEntry.group.forEach(function(img){img.setOpacity(0);});
   }
-  function entryKey(f){return view.version+'|'+f.time+'|'+f.specs.map(function(s){return s.id+'/'+s.style;}).join(',');}
+  function entryKey(f){return view.version+'|'+(f.issued||'')+'|'+f.time+'|'+f.specs.map(function(s){return s.id+'/'+s.style;}).join(',');}
   function trimCache(){
     var max=preview?13:26; // retain a complete 2h observed loop plus short forecast
     while(frameCache.size>max){
@@ -374,7 +381,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       range.value=seek===null?position(shown):seek;seek=null;stamp.textContent=fmt(f.time)+' · '+(f.kind==='forecast'?'Forecast':f.kind==='satellite'?'Satellite':'Observed');failedFrames=0;
       setStatus(f.source+(f.kind==='forecast'?' · model forecast':f.kind==='satellite'?' · satellite':' · observed radar'));showLegend(f);
       if(preview)setStatus('Forecast · '+new Date(f.time).toLocaleTimeString([],clock));
-      else if(f.kind==='forecast')setStatus(f.source+' · estimate · '+(f.issued&&f.issued<=Date.now()?Math.floor((Date.now()-f.issued)/MIN)+' min old':'checked '+new Date(lastRefresh).toLocaleTimeString([],clock)));
+      else if(f.kind==='forecast')setStatus(f.source+' · '+(f.issued&&f.issued<=Date.now()?'latest model run '+new Date(f.issued).toLocaleTimeString([],clock):'checked '+new Date(lastRefresh).toLocaleTimeString([],clock)));
       // Start optional forecast metadata/next-frame downloads only after radar is visible.
       if(deferredForecast){var append=deferredForecast;deferredForecast=null;append();}
       clearTimeout(prefetchTimer);
