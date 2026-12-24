@@ -1,10 +1,18 @@
 # GlassSky Weather
 
-**Latest: v3.20.56** (versionCode 115) · Android · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
+**Latest: v3.20.60** (versionCode 119) · Android · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
 
 A free, open-source, iOS-Weather-style Android app with everything real — no fake data. Animated painterly lake scene driven by each city's real sunrise/sunset and condition (sun glare + lake reflection, visible cloud layer, snow, rain, fog, thunder), transparent glass cards, and tap-anything detail sheets.
 
-## What changed in the latest release (v3.20.56)
+## What changed in the latest release (v3.20.60)
+
+- **Widgets:** all 19 widgets redesigned. They resize from 1×1 to a full dashboard, with real scenes, moving rain and snow, a moving radar loop and a refresh button on most larger sizes.
+- **Radar:** the past hour of observed radar plus the next hour, hourly layers that always play, and sharper images.
+- **Notifications:** rain and snow start/end times are correct, the same event is not repeated, alerts show their details and clear themselves when they end, and alerts for neighbouring areas are marked "nearby" in the app.
+- **Air quality:** the home screen request works again.
+- **Fixes:** bottom tabs no longer cut off, AQI above 300 labelled Hazardous, 24-hour sunrise and sunset times, correct rain and snow icons, and weather saved separately for each city.
+
+## v3.20.56
 
 Since v3.20.35, this release rolls up the v3.20.36-v3.20.56 work:
 
@@ -18,10 +26,10 @@ Since v3.20.35, this release rolls up the v3.20.36-v3.20.56 work:
 
 - **Home:** left hero (pin + city, big temp, condition, H/L, feels-like), swipe-up parallax into a compact top bar, hourly Conditions/Precipitation/Wind switch that also changes the 10-day forecast, graph scrubbing, premium glass metric boxes (wind compass, humidity, visibility, pressure, UV, cloud, dew point, rain chance) with no weather effects inside.
 - **Real observed conditions:** Environment Canada nearest station always shown in Canada with station name + distance (condition/temp blended within 75 km), RainViewer radar-nowcast check, EC + NWS alerts, background alert notifications every 30 min.
-- **Radar map:** dark basemap with city labels above the radar, strong RainViewer precipitation colours (1h observed + nowcast), 12h coloured forecast from the already-loaded forecast (no extra API call), temperature / air quality / wind / snow / satellite / clouds layers, small legend.
+- **Radar map:** dark basemap with city labels, 1 h of observed Environment Canada radar plus the next hour, 12 h forecast, and rain/snow/ice, temperature, fog and other layers with legends.
 - **Locations:** scene-backed cards with live temp/H-L, My Location pinned on top (never duplicated), swipe delete, drag reorder, worldwide city/village search, instant cache-first city swipe (one multi-location request for all cities, no rate-limit storms).
 - **Trucker tools:** driving mode, highway cameras (Ontario 511 + keyless feeds), winter driving index, black-ice, snow squall/whiteout and empty-trailer wind-gust warnings, Confederation Bridge live status for PEI locations, route + sleep-stop planner, border weather.
-- **Widgets:** 17 glass widgets (Weather + Clock and Current/forecast in 2×1/2×2/4×1/4×2 sizes, hourly, daily, radar, camera, driving, compact, bridge, air quality, sun/moon) with real picker previews, per-widget city or **My Location (follows GPS)**, transparency styles.
+- **Widgets:** 19 live widgets that fit any size from 1×1 to a full dashboard (current, hourly, daily, clock, radar loop, camera, driving, snow, bridge, air quality, sun/moon), with per-widget city or **My Location (follows GPS)** and Live scene, Glass, Solid or Clear style.
 - **Settings:** units (snow always cm, rain always mm), **backup/import saved cities** (JSON file or shareable text), alerts, sources/About.
 - **Data:** Open-Meteo, Environment Canada, RainViewer, NASA GIBS, Ontario/NB 511, NOAA aurora — all real, credited in Settings → About.
 
