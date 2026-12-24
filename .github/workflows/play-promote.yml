@@ -1,0 +1,79 @@
+name: Play promote
+
+# Puts a build that is already on Play onto another testing track.
+# Play refuses a second upload of the same version code.
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Version code already on the source track (for example 120)
+        required: true
+        type: string
+      from_track:
+        description: Track that has the build
+        required: true
+        type: choice
+        default: alpha
+        options: [alpha, internal]
+      to_track:
+        description: Track to put it on
+        required: true
+        type: choice
+        default: internal
+        options: [internal, alpha]
+
+permissions: {}
+
+concurrency:
+  group: play-upload
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promote the build
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          FROM_TRACK: ${{ inputs.from_track }}
+          TO_TRACK: ${{ inputs.to_track }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q google-auth requests
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          import json, os, sys
+          from google.auth.transport.requests import AuthorizedSession
+          from google.oauth2 import service_account
+
+          code, src, dst = (os.environ[k] for k in ("VERSION_CODE", "FROM_TRACK", "TO_TRACK"))
+          if not code.isdigit() or src == dst:
+              sys.exit("Give a numeric version code and two different tracks.")
+          login = service_account.Credentials.from_service_account_info(
+              json.loads(os.environ["PLAY_SERVICE_ACCOUNT_JSON"]),
+              scopes=["https://www.googleapis.com/auth/androidpublisher"])
+          web = AuthorizedSession(login)
+          app = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.skyglass.weather/edits"
+
+          def call(method, url, **kw):
+              r = web.request(method, url, timeout=60, **kw)
+              if not r.ok:
+                  sys.exit(f"Play said {r.status_code}: {r.text[:500]}")
+              return r.json()
+
+          edit = f"{app}/{call('POST', app)['id']}"
+          releases = call("GET", f"{edit}/tracks/{src}").get("releases", [])
+          found = next((r for r in releases if code in r.get("versionCodes", [])), None)
+          if not found:
+              sys.exit(f"Version code {code} is not on {src}.")
+          newest = max((int(c) for r in call("GET", f"{edit}/tracks/{dst}").get("releases", [])
+                        for c in r.get("versionCodes", [])), default=0)
+          print(f"{dst} has {newest} now")
+          if newest >= int(code):
+              sys.exit(f"{dst} already has {newest}; nothing changed.")
+          release = {k: found[k] for k in ("name", "releaseNotes") if k in found}
+          release.update(versionCodes=[code], status="completed")
+          call("PUT", f"{edit}/tracks/{dst}", json={"track": dst, "releases": [release]})
+          call("POST", f"{edit}:commit")
+          print(f"Promoted {code} from {src} to {dst}")
+          PY
