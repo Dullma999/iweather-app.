@@ -1,10 +1,17 @@
 # GlassSky Weather
 
-**Latest: v3.20.62** (versionCode 121) · Android · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
+**Latest: v3.20.63** (versionCode 122) · Android · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
 
 A free, open-source, iOS-Weather-style Android app with everything real — no fake data. Animated painterly lake scene driven by each city's real sunrise/sunset and condition (sun glare + lake reflection, visible cloud layer, snow, rain, fog, thunder), transparent glass cards, and tap-anything detail sheets.
 
-## What changed in the latest release (v3.20.62)
+## What changed in the latest release (v3.20.63)
+
+- Radar no longer stops to buffer before every frame. The whole loop loads together, then plays from memory.
+- Radar opens faster: the Dashboard fetches your radar loop in advance (not in the radar's data-saving mode).
+- The Dashboard radar card loads before you scroll to it, and the Radar page opens already playing until you pause it.
+- An hour the provider can't deliver is skipped instead of stopping playback.
+
+## v3.20.62
 
 - Removed the unneeded Done button from 14 Days and Radar.
 - Swiping between cities no longer shows the old city's weather on the new page.

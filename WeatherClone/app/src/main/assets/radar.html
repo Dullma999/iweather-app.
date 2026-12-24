@@ -327,24 +327,62 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   }
   function schedule(){
     clearTimeout(playTimer);
-    if(inView&&playing&&!moving&&frames.length>1&&!document.hidden)playTimer=setTimeout(function(){render((index+1)%frames.length);},450/speed);
+    if(inView&&playing&&!moving&&frames.length>1&&!document.hidden)playTimer=setTimeout(advance,450/speed);
+  }
+  // The provider takes several seconds to draw each frame, far longer than a
+  // frame is shown, but draws many at once. So load the whole loop together,
+  // then play it from memory instead of stopping before every frame.
+  var tries={},rolling=false,waitSince=0;
+  function entryAt(i){return frameCache.get(entryKey(frames[i]));}
+  function settled(i){var e=entryAt(i);return !!e&&(e.state==='ready'||(e.state==='failed'&&(tries[e.key]||0)>=3));}
+  function readyCount(){var n=0;frames.forEach(function(f,i){var e=entryAt(i);if(e&&e.state==='ready')n++;});return n;}
+  function canLoad(){return inView||(preview&&!covered);} // the dashboard card loads before it is scrolled to
+  function fill(limit){
+    if(!canLoad()||moving||document.hidden||frames.length<2||!view)return;
+    var loading=0;frameCache.forEach(function(e){if(e.state==='loading')loading++;});
+    for(var k=0;k<frames.length&&loading<limit;k++){
+      var i=(index+k)%frames.length,e=entryAt(i),key=entryKey(frames[i]);
+      if(e&&(e.state==='ready'||e.state==='loading'))continue;
+      if((tries[key]||0)>=3)continue;
+      getEntry(i);loading++;
+    }
+    trimCache();
+  }
+  function advance(){
+    if(!playing||!frames.length||!view)return;
+    preload();
+    var all=frames.every(function(f,i){return settled(i);}),ready=readyCount(),next=-1;
+    if(!waitSince)waitSince=Date.now();
+    // Very slow provider: play what has arrived, later frames join the loop as they load.
+    if(all||(ready>=Math.min(4,frames.length)&&Date.now()-waitSince>2000))rolling=true;
+    if(rolling)for(var k=1;k<frames.length&&next<0;k++){var e=entryAt((index+k)%frames.length);if(e&&e.state==='ready')next=(index+k)%frames.length;}
+    if(next>=0){render(next);return;}
+    if(all){stopPlay();setStatus('Other frames unavailable · tap play to retry');tries={};return;}
+    if(!preview)setStatus('Loading animation · '+ready+' of '+frames.length);
+    clearTimeout(playTimer);playTimer=setTimeout(advance,250);
   }
   function rawBounds(){
     var b=map.getBounds();
     return {s:Math.max(-85,b.getSouth()),n:Math.min(85,b.getNorth()),w:Math.max(-180,b.getWest()),e:Math.min(180,b.getEast())};
   }
   function captureView(){
-    var b=rawBounds(),pad=preview?0.20:0.40,dy=(b.n-b.s)*pad,dx=(b.e-b.w)*pad;
-    var v={s:Math.max(-85,b.s-dy),n:Math.min(85,b.n+dy),w:Math.max(-180,b.w-dx),e:Math.min(180,b.e+dx),zoom:map.getZoom(),version:++viewVersion};
-    if(v.s>=v.n||v.w>=v.e)throw Error('Map view outside coverage');
-    var sw=map.options.crs.project(L.latLng(v.s,v.w)),ne=map.options.crs.project(L.latLng(v.n,v.e));
-    var a=map.latLngToContainerPoint([v.n,v.w]),z=map.latLngToContainerPoint([v.s,v.e]);
-    var w=Math.max(1,Math.abs(z.x-a.x)),h=Math.max(1,Math.abs(z.y-a.y));
-    var scale=Math.min(1,(preview?400:savePower?540:1000)/Math.max(w,h));
-    v.width=Math.max(64,Math.round(w*scale));v.height=Math.max(64,Math.round(h*scale));
-    v.bbox=[sw.x,sw.y,ne.x,ne.y].join(',');v.bounds=[[v.s,v.w],[v.n,v.e]];
-    return v;
+    var v=paddedView(rawBounds(),map.getZoom(),preview?0.20:0.40,preview?400:savePower?540:1000);
+    v.version=++viewVersion;return v;
   }
+  // Edges are rounded outward to a coarse grid, so opening the same area again,
+  // even after moving a little, asks for the same images and finds them on the phone.
+  function paddedView(b,zoom,pad,size){
+    var crs=map.options.crs,sw=crs.project(L.latLng(b.s,b.w)),ne=crs.project(L.latLng(b.n,b.e)),max=20037508;
+    if(!(ne.x>sw.x&&ne.y>sw.y))throw Error('Map view outside coverage');
+    var dx=(ne.x-sw.x)*pad,dy=(ne.y-sw.y)*pad,step=Math.pow(2,Math.floor(Math.log2(ne.x-sw.x)+0.5)-4);
+    var x0=Math.max(-max,Math.floor((sw.x-dx)/step)*step),x1=Math.min(max,Math.ceil((ne.x+dx)/step)*step);
+    var y0=Math.max(-max,Math.floor((sw.y-dy)/step)*step),y1=Math.min(max,Math.ceil((ne.y+dy)/step)*step);
+    var lo=crs.unproject(L.point(x0,y0)),hi=crs.unproject(L.point(x1,y1)),perPx=2*max/256/Math.pow(2,zoom);
+    var w=(x1-x0)/perPx,h=(y1-y0)/perPx,scale=Math.min(1,size/Math.max(w,h));
+    return {s:lo.lat,w:lo.lng,n:hi.lat,e:hi.lng,zoom:zoom,bbox:[x0,y0,x1,y1].join(','),bounds:[[lo.lat,lo.lng],[hi.lat,hi.lng]],
+      width:Math.max(64,Math.round(w*scale)),height:Math.max(64,Math.round(h*scale))};
+  }
+  function centered(){var c=map.getCenter();return Math.abs(c.lat-lat)<0.02&&Math.abs(c.lng-lon)<0.02;}
   function covers(v,b){return !!v&&v.s<=b.s+1e-7&&v.n>=b.n-1e-7&&v.w<=b.w+1e-7&&v.e>=b.e-1e-7;}
   function mapRequest(f,spec,v){
     v=v||view||captureView();
@@ -359,12 +397,13 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     clearPending();
     // Retain only the currently displayed frame while a new padded region loads.
     frameCache.forEach(function(entry){if(entry!==activeEntry)discard(entry);});
-    view=captureView();
+    view=captureView();tries={};rolling=false;waitSince=0;
     if(activeEntry&&!covers(activeEntry.view,rawBounds()))activeEntry.group.forEach(function(img){img.setOpacity(0);});
   }
   function entryKey(f){return view.version+'|'+(f.issued||'')+'|'+f.time+'|'+f.specs.map(function(s){return s.id+'/'+s.style;}).join(',');}
   function trimCache(){
     var max=preview?22:26; // retain a complete loop: 1h observed + 1h forecast
+    max=Math.max(max,frames.length+2);
     while(frameCache.size>max){
       var victim=null;
       frameCache.forEach(function(e){if(e!==activeEntry&&e!==pendingEntry&&(!victim||e.used<victim.used))victim=e;});
@@ -378,24 +417,57 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
     var v=view,gen=generation,requests=f.specs.map(function(spec){return mapRequest(f,spec,v);});
     var group=requests.map(function(req){return L.imageOverlay(req.url,req.bounds,{pane:'radar',opacity:0,interactive:false,attribution:attribution});});
     var entry={key:key,group:group,view:v,gen:gen,state:'loading',used:++cacheClock,frame:f,timer:null};
+    tries[key]=(tries[key]||0)+1;
     frameCache.set(key,entry);var remaining=group.length;
     function finish(ok){
       if(entry.state!=='loading'||entry.gen!==generation||frameCache.get(key)!==entry)return;
       clearTimeout(entry.timer);entry.state=ok?'ready':'failed';
       if(!ok)removeImage(group);
+      // While playing, show whichever frame arrives first instead of an empty map.
+      var at=frames.indexOf(entry.frame);
+      if(ok&&playing&&pendingEntry&&(!activeEntry||activeEntry.view!==view)&&entry.view===view&&at>=0){index=at;pendingEntry=entry;pending=group;}
       if(pendingEntry===entry)present(entry);
+      else preload(); // keep the queue full
     }
     group.forEach(function(img){img.once('load',function(){if(--remaining===0)finish(true);});img.once('error',function(){finish(false);});});
-    entry.timer=setTimeout(function(){finish(false);},15000);
+    entry.timer=setTimeout(function(){finish(false);},30000);
     group.forEach(function(img){img.addTo(map);});
     return entry;
   }
   function preload(){
-    if(!inView||moving||document.hidden||frames.length<2||!view)return;
-    // A bounded two-frame lookahead. No unbounded requests or speculative provider data.
-    var ahead=savePower?1:playing&&layer!=="sat"?3:playing?2:1;
-    for(var k=1;k<=ahead&&k<frames.length;k++)getEntry((index+k)%frames.length);
-    trimCache();
+    if(!canLoad()||moving||document.hidden||frames.length<2||!view)return;
+    // Paused satellite and power saving fetch only the next image; the rest get the whole loop.
+    if(!playing&&(savePower||layer==='sat'||preview)){if(!entryAt((index+1)%frames.length))getEntry((index+1)%frames.length);trimCache();return;}
+    fill(savePower?2:preview?4:6);
+  }
+  // Remember what the radar page shows, so the dashboard can fetch it in advance.
+  function rememberLoop(){
+    if(preview||savePower||layer==='sat')return;
+    var seen={},specs=[],size=map.getSize();
+    frames.forEach(function(f){f.specs.forEach(function(s){var k=f.kind+s.id;if(!seen[k]){seen[k]=1;specs.push({id:s.id,style:s.style,title:s.title,kind:f.kind});}});});
+    save('loop',JSON.stringify({w:size.x,h:size.y,zoom:map.getZoom(),hours:span()==='12h'?12:1,region:regionKey(region()),layer:layer,specs:specs}));
+  }
+  // Runs on the dashboard: downloads the radar page's loop into the phone's cache.
+  function warmLoop(){
+    var m=null;try{m=JSON.parse(read('loop','null'));}catch(e){}
+    if(!m||!m.specs||!m.specs.length||covered||document.hidden)return;
+    var r=region(),was=layer;layer=m.layer;var same=regionKey(r)===m.region;layer=was;
+    if(!same)return;
+    var crs=map.options.crs,c=crs.latLngToPoint(L.latLng(lat,lon),m.zoom),half=L.point(m.w/2,m.h/2);
+    var sw=crs.pointToLatLng(L.point(c.x-half.x,c.y+half.y),m.zoom),ne=crs.pointToLatLng(L.point(c.x+half.x,c.y-half.y),m.zoom);
+    var v=paddedView({s:sw.lat,w:sw.lng,n:ne.lat,e:ne.lng},m.zoom,0.40,1000);
+    Promise.all(m.specs.map(function(s){return caps(s.id).then(function(d){
+      var now=Date.now();
+      return d.times.filter(function(t){return s.kind==='radar'?t<=now&&t>=now-HOUR:t>=now&&t<=now+m.hours*HOUR;})
+        .map(function(t){return mapRequest({time:t,issued:d.issued},s,v).url;});
+    }).catch(function(){return [];});})).then(function(all){
+      var urls=[].concat.apply([],all).slice(0,24),keep=[];
+      function next(){
+        if(!urls.length||covered||document.hidden)return;
+        var im=new Image();keep.push(im);im.onload=im.onerror=next;im.src=urls.shift();
+      }
+      next();next();next();
+    });
   }
   function label(f){
     var past=f.kind!=='forecast';
@@ -421,7 +493,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       if(preview&&inView)save(cursorKey,f.time);
       if(!preview)save(cursorKey+layer+span(),f.time);
       range.value=seek===null?position(shown):seek;seek=null;failedFrames=0;
-      label(f);showLegend(f);
+      label(f);showLegend(f);if(centered())rememberLoop();
       // Start optional forecast metadata/next-frame downloads only after radar is visible.
       if(deferredForecast){var append=deferredForecast;deferredForecast=null;append();}
       clearTimeout(prefetchTimer);
@@ -451,7 +523,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
         if(!activeEntry){range.value=position(index);setStatus('Loading '+entry.frame.source+'…');}
         else if(!covers(activeEntry.view,rawBounds()))setStatus('Updating map coverage…');
         else if(!playing)setStatus('Loading '+fmt(entry.frame.time)+'…');
-        else setStatus('Buffering next frame · '+activeEntry.frame.source);
+        if(playing)preload();
       }else present(entry);
       trimCache();
     }catch(e){setStatus(e.message);stopPlay();}
@@ -487,7 +559,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   }
   function start(){
     clearTimeout(retryTimer);
-    seek=null;lastRefresh=Date.now();generation++;var gen=generation;stopPlay();switchImages();deferredForecast=null;failedFrames=0;frames=[];index=0;range.disabled=true;playBtn.disabled=true;playBtn.textContent='▶';stamp.textContent='—';
+    seek=null;tries={};rolling=false;waitSince=0;lastRefresh=Date.now();generation++;var gen=generation;stopPlay();switchImages();deferredForecast=null;failedFrames=0;frames=[];index=0;range.disabled=true;playBtn.disabled=true;playBtn.textContent='▶';stamp.textContent='—';
     bar.style.display=preview?'none':'flex';document.getElementById('barttl').textContent=layer==='sat'?'Satellite':hourly()||mode==='12h'?'Forecast':'Radar';
     document.getElementById('m1').disabled=layer==='sat'||hourly();document.getElementById('m12').disabled=layer==='sat';
     document.getElementById('m1').classList.toggle('on',span()==='1h');document.getElementById('m12').classList.toggle('on',span()==='12h');
@@ -533,7 +605,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
       if(!preview&&mode==='1h'&&timed()&&['snow','precip'].includes(layer)&&cursor>=Date.now()&&cursor<=fs[fs.length-1].time)index=nearest(cursor);
       var selected=Number(read(cursorKey+layer+span(),'0'));
       if(!preview&&selected>=(layer==='sat'?fs[0].time:Date.now())&&selected<=fs[fs.length-1].time)index=nearest(selected);
-      if(fs.length>1&&(preview?!savePower:read('resumePlayback','0')==='1')){playing=true;playBtn.textContent='❚❚';}
+      if(fs.length>1&&(preview?!savePower:read('resumePlayback',savePower?'0':'1')==='1')){playing=true;playBtn.textContent='❚❚';}
       render(index);
     }).catch(function(e){if(gen===generation){setStatus('Weather data unavailable · tap selected tab to retry');stamp.textContent='Unavailable';retryFrame(null);}});
   }
@@ -543,7 +615,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   };});
   function setMode(m){if(layer==='sat'||hourly())return;save("mode",m);if(mode===m&&activeEntry&&!failedFrames&&covers(activeEntry.view,rawBounds()))return;mode=m;start();}
   document.getElementById('m1').onclick=function(){setMode('1h');};document.getElementById('m12').onclick=function(){setMode('12h');};
-  playBtn.onclick=function(){save("resumePlayback",playing?0:1);if(playing)stopPlay();else if(frames.length>1){playing=true;playBtn.textContent='❚❚';if(!pending){preload();schedule();}}};
+  playBtn.onclick=function(){save("resumePlayback",playing?0:1);if(playing)stopPlay();else if(frames.length>1){playing=true;waitSince=0;playBtn.textContent='❚❚';if(!pending){preload();schedule();}}};
   range.oninput=function(){save("resumePlayback",0);stopPlay();clearTimeout(sliderTimer);var gen=generation;var value=Number(range.value);sliderTimer=setTimeout(function(){if(gen!==generation||!frames.length)return;seek=value;render(timed()?nearest(windowStart+value*MIN):value);},65);};
   map.on('movestart zoomstart',function(){moving=true;clearTimeout(playTimer);clearTimeout(prefetchTimer);});
   map.on('move zoom',function(){
@@ -589,6 +661,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   document.querySelectorAll('#layertabs button').forEach(function(btn){btn.classList.toggle('on',btn.dataset.layer===layer);});
   if(!preview&&read('mode','1h')==='12h'){mode='12h';}
   setBase(0);start();
+  if(preview&&!savePower)setTimeout(warmLoop,2500);
 })();
 </script>
 </body>
