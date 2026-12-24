@@ -217,6 +217,7 @@ class WidgetBuilder(private val c:Context,private val id:Int,private val mode:St
  fun build():RemoteViews{
   val px=c.resources.displayMetrics.density
   root.removeAllViews(R.id.widget_body); root.removeAllViews(R.id.widget_motion)
+  root.setInt(R.id.widget_motion,"setFlipInterval",86400000) // nothing moving: don't wake the screen drawing
   val pv=((if(h<70)4 else if(h<130)9 else 12)*px).toInt(); val ph=(pad*px).toInt()
   root.setViewPadding(R.id.widget_body,ph,pv,ph,pv)
   root.setInt(R.id.widget_body,"setGravity",android.view.Gravity.CENTER)
@@ -399,7 +400,7 @@ class WidgetBuilder(private val c:Context,private val id:Int,private val mode:St
   }
   for(b in if(design.optBoolean("motion",true))frames+listOf(frames.last(),frames.last()) else listOf(frames.last()))
    root.addView(R.id.widget_motion,part(R.layout.w_frame).apply{setImageViewBitmap(R.id.w_frame,b)})
-  root.setInt(R.id.widget_motion,"setFlipInterval",650)
+  if(design.optBoolean("motion",true)&&frames.size>1)root.setInt(R.id.widget_motion,"setFlipInterval",650)
   if(h>=70&&w>=110){
    val at=Data.prefs(c).getLong("widgetPicAt$id",0L)
    val title=if(mode=="camera")WeatherWidget.cameraName(c)?:city else city+(if(wx.temp!=null)"  ${wx.temp}°" else "")
