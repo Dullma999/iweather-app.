@@ -139,9 +139,18 @@ object Data {
  }
  fun cached(c:Context,p:Place):JSONObject?{
   val hit=find(c,p)?:return null
-  val j=runCatching{JSONObject(prefs(c).getString(hit.key,"")!!)}.getOrNull()?.takeIf{it.has("current")}?:return null
-  val want=unit(c)
-  return sanitize(if(hit.unit==want) j else convertUnits(j,want=="imp"))
+  val text=prefs(c).getString(hit.key,"")!!; val want=unit(c)
+  // Parsing a forecast takes several milliseconds, which is a dropped frame in
+  // the middle of a swipe, so keep each parsed until its saved text changes.
+  synchronized(parsed){parsed[hit.key]}?.let{if(it.text===text&&it.unit==want)return it.json}
+  val j=runCatching{JSONObject(text)}.getOrNull()?.takeIf{it.has("current")}?:return null
+  val out=sanitize(if(hit.unit==want) j else convertUnits(j,want=="imp"))
+  synchronized(parsed){parsed[hit.key]=Parsed(text,want,out)}
+  return out
+ }
+ private class Parsed(val text:String,val unit:String,val json:JSONObject)
+ private val parsed=object:LinkedHashMap<String,Parsed>(16,.75f,true){
+  override fun removeEldestEntry(e:MutableMap.MutableEntry<String,Parsed>)=size>12
  }
  fun cacheTime(c:Context,p:Place):Long=find(c,p)?.time?:0L
  fun cacheAgeMs(c:Context,p:Place):Long{
@@ -179,6 +188,8 @@ object Data {
   val e=pr.edit(); for(d in drop) owned.getValue(d).forEach{e.remove(it)}; e.apply()
  }
  fun airQualityLight(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi&forecast_days=2&timezone=auto")
+ /** Everything the air quality page shows: each pollutant, its own AQI and five days ahead. */
+ fun airQualityDetail(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide,us_aqi_pm2_5,us_aqi_pm10,us_aqi_ozone,us_aqi_nitrogen_dioxide,us_aqi_sulphur_dioxide,us_aqi_carbon_monoxide&hourly=us_aqi&forecast_days=5&timezone=auto")
  fun airQuality(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi,uv_index,grass_pollen,birch_pollen,ragweed_pollen&past_days=1&forecast_days=7&timezone=auto")
  fun search(q:String):List<Place> {
   val query=q.trim(); if(query.length<2) return emptyList()

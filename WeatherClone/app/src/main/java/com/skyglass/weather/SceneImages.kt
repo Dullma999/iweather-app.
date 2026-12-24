@@ -10,16 +10,17 @@ import androidx.compose.ui.graphics.asImageBitmap
 // repo push path is text-only. Decoded once and cached.
 object SceneImages{
  private var cache:Map<String,ImageBitmap>?=null
- fun load(ctx:Context):Map<String,ImageBitmap>{
+ @Synchronized fun load(ctx:Context):Map<String,ImageBitmap>{
   cache?.let{return it}
-  val out=mutableMapOf<String,ImageBitmap>()
-  for(name in listOf("day","sunrise","sunset","night")){
+  val out=java.util.concurrent.ConcurrentHashMap<String,ImageBitmap>()
+  // One thread each: the first screen waits for these.
+  listOf("day","sunrise","sunset","night").map{name->kotlin.concurrent.thread{
    runCatching{
     val b64=ctx.assets.open("scene_$name.b64").bufferedReader().readText()
     val bytes=Base64.decode(b64,Base64.DEFAULT)
     BitmapFactory.decodeByteArray(bytes,0,bytes.size)?.let{out[name]=it.asImageBitmap()}
    }
-  }
+  }}.forEach{it.join()}
   cache=out; return out
  }
 }

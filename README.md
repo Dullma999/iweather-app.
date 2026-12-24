@@ -9,6 +9,11 @@ A free, open-source, iOS-Weather-style Android app with everything real — no f
 - Removed the unneeded Done button from 14 Days and Radar.
 - Swiping between cities no longer shows the old city's weather on the new page.
 - Driving Mode: wind and gust tiles no longer cut off "km/h".
+- Smoother: the animated sky takes less work to draw, saved cities open without a pause, and a swipe shows the next city's real page as it slides in.
+- Tap Air Quality on 14 Days or the Dashboard for details: main pollutant, each pollutant's level, health advice and the forecast.
+- Weather alerts are slim rows, worst first. Tap one to read it.
+- Dashboard: cards that repeated each other are merged (road conditions, sun and moon, cameras, stops, air quality).
+- The big temperature fades out under the city name instead of being cut off.
 
 ## v3.20.61
 

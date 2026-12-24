@@ -124,8 +124,8 @@ private fun Message(text: String) { if (text.isNotEmpty()) Text(text, Modifier.p
 // ---------- Settings ----------
 private val themes = listOf("liquid" to "Liquid Glass", "frosted" to "Frosted Glass", "transparent" to "Transparent")
 private val widgetStyles = listOf("scene" to "Live scene", "glass" to "Glass", "transparent" to "Clear", "solid" to "Solid")
-private val homeCards = listOf("radar" to "Precipitation map", "precip" to "Precipitation chart", "winter" to "Winter", "tools" to "Travel tools",
-    "extras" to "Driving and local conditions", "air" to "Air quality", "wind" to "Wind", "moon" to "Moon phase")
+private val homeCards = listOf("radar" to "Precipitation map", "precip" to "Precipitation chart", "winter" to "Road conditions", "air" to "Air quality",
+    "tools" to "Cameras and driving mode", "moon" to "Sun and moon", "extras" to "Lightning, saved places and aurora")
 
 private fun clearWeatherCache(ctx: Context) {
     val prefs = Data.prefs(ctx); val e = prefs.edit()

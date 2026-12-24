@@ -152,10 +152,72 @@ private fun AsyncLinesBody(key: Any, load: () -> List<String>) {
     } else for (line in l) Text(line, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(vertical = 2.dp))
 }
 
+/** One card for everything about the road: ice, snow, freezing rain and the driving score. */
+@Composable
+fun RoadTile(c: JSONObject, h: JSONObject, imperial: Boolean, speedUnit: String) {
+    val idx = hourIndex(h, c)
+    val times = h.optJSONArray("time")
+    val h24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    fun tLabel(i: Int) = times?.optString(i)?.takeLast(5)?.let { if (h24) it else clockLabel(isoMinutes(it), false).replace(":00", "") } ?: ""
+
+    // Hourly driving score from real forecast values
+    fun driveScore(i: Int): Int {
+        var s = 100.0
+        val gust = hv(h, "wind_gusts_10m", i); val gustKmh = if (imperial) gust / 0.621371 else gust
+        val precip = hv(h, "precipitation", i); val snow = hv(h, "snowfall", i)
+        val vis = hv(h, "visibility", i) / 1000.0; val code = h.num("weather_code", i)
+        val tempC = hv(h, "temperature_2m", i).let { if (imperial) (it - 32) * 5 / 9 else it }
+        if (!gustKmh.isNaN()) s -= max(0.0, gustKmh - 40) * 0.8
+        if (!precip.isNaN()) s -= precip * 12
+        if (!snow.isNaN()) s -= snow * 25
+        if (!vis.isNaN() && vis < 5) s -= (5 - vis) * 8
+        if (code in listOf(56, 57, 66, 67)) s -= 35
+        if (code in 95..99) s -= 25
+        if (tempC in -3.0..1.0 && !precip.isNaN() && precip > 0) s -= 15
+        return s.roundToInt().coerceIn(0, 100)
+    }
+    val next12 = (idx until min(idx + 12, times?.length() ?: 0)).toList()
+    if (next12.isNotEmpty()) {
+        val scores = next12.map { driveScore(it) }
+        val best = next12[scores.indexOf(scores.max())]
+        val worst = next12[scores.indexOf(scores.min())]
+        val risk = 100 - scores.take(6).average().roundToInt()
+        val ice = iceRisk(c, h, imperial); val winter = winterAhead(h, c)
+        val summary = listOfNotNull(
+            when (ice) { 2 -> "⚠ Black ice likely"; 1 -> "⚠ Black ice possible"; else -> null },
+            if (winter.freezeHours > 0) "⚠ Freezing rain" else null,
+            if (winter.snow24 > 0.05) "Snow ${Units.snowCm(winter.snow24, imperial)}" else null
+        ).ifEmpty { listOf(when { risk >= 55 -> "Poor"; risk >= 30 -> "Take care"; risk >= 12 -> "Fair"; else -> "Good" }) }.joinToString(" · ")
+        InfoTile("ROAD CONDITIONS", "$summary · score ${scores.first()}/100", defaultExpanded = ice > 0 || winter.freezeHours > 0 || winter.snow24 > 0.05) {
+            Text(when (ice) {
+                2 -> "Black ice risk is HIGH: near freezing, moist air and recent precipitation. Bridges and shaded spots freeze first."
+                1 -> "Black ice or road frost possible: near freezing with moist air."
+                else -> "Black ice risk is low right now."
+            }, fontSize = 16.sp, lineHeight = 22.sp, color = if (ice > 0) LocalWx.current.warn else LocalWx.current.fg)
+            WinterLines(h, winter, imperial)
+            val upcoming = next12.take(6)
+            listOfNotNull(
+                upcoming.map { hv(h, "visibility", it) }.filter { it.isFinite() }.minOrNull()?.let { "lowest visibility " + Units.visKm(it / 1000.0, imperial) },
+                upcoming.map { hv(h, "wind_gusts_10m", it) }.filter { it.isFinite() }.maxOrNull()?.let { "peak gust ${it.roundToInt()} $speedUnit" }
+            ).takeIf { it.isNotEmpty() }?.let { Text("Next 6 hours: " + it.joinToString(" · "), fontSize = 15.sp, lineHeight = 21.sp) }
+            Spacer(Modifier.height(8.dp))
+            Text("Driving score by hour", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(if (scores.max() == scores.min()) "About the same all day" else "Best ${tLabel(best)} (${scores.max()}/100) · Worst ${tLabel(worst)} (${scores.min()}/100)", fontSize = 14.sp, color = LocalWx.current.dim)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (k in next12.indices step 2) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(tLabel(next12[k]), fontSize = 11.sp, color = LocalWx.current.dim)
+                    Text("${scores[k]}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        color = when { scores[k] >= 80 -> LocalWx.current.good; scores[k] >= 55 -> LocalWx.current.warn; else -> LocalWx.current.bad })
+                }
+            }
+            Text("Estimated from the forecast. Always judge the road yourself.", fontSize = 12.sp, color = LocalWx.current.dim)
+        }
+    }
+}
+
 // ---------- v3.19 cards ----------
 @Composable
-fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: JSONObject?,
-              imperial: Boolean, speedUnit: String, todayIdx: Int, onCameras: () -> Unit) {
+fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, imperial: Boolean, speedUnit: String) {
     if (h == null) return
     val ctx = LocalContext.current
     val prefs = remember { Data.prefs(ctx) }
@@ -201,63 +263,11 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         }
     }
 
-    // Winter driving index + hourly driving score (real forecast values)
-    fun driveScore(i: Int): Int {
-        var s = 100.0
-        val gust = hv(h, "wind_gusts_10m", i); val gustKmh = if (imperial) gust / 0.621371 else gust
-        val precip = hv(h, "precipitation", i); val snow = hv(h, "snowfall", i)
-        val vis = hv(h, "visibility", i) / 1000.0; val code = h.num("weather_code", i)
-        val tempC = hv(h, "temperature_2m", i).let { if (imperial) (it - 32) * 5 / 9 else it }
-        if (!gustKmh.isNaN()) s -= max(0.0, gustKmh - 40) * 0.8
-        if (!precip.isNaN()) s -= precip * 12
-        if (!snow.isNaN()) s -= snow * 25
-        if (!vis.isNaN() && vis < 5) s -= (5 - vis) * 8
-        if (code in listOf(56, 57, 66, 67)) s -= 35
-        if (code in 95..99) s -= 25
-        if (tempC in -3.0..1.0 && !precip.isNaN() && precip > 0) s -= 15
-        return s.roundToInt().coerceIn(0, 100)
-    }
-    val next12 = (idx until min(idx + 12, times?.length() ?: 0)).toList()
-    if (next12.isNotEmpty()) {
-        val scores = next12.map { driveScore(it) }
-        val best = next12[scores.indexOf(scores.max())]
-        val worst = next12[scores.indexOf(scores.min())]
-        val winter = 100 - scores.take(6).average().roundToInt()
-        InfoTile("WINTER DRIVING INDEX · DRIVING SCORE", "Risk "+when{winter>=55->"HIGH";winter>=30->"MODERATE";winter>=12->"LOW";else->"MINIMAL"}+" · score now ${scores.first()}/100", defaultExpanded = false) {
-            val upcoming=next12.take(6)
-            val vis=upcoming.map{hv(h,"visibility",it)}.filter{it.isFinite()}.minOrNull()
-            val gust=upcoming.map{hv(h,"wind_gusts_10m",it)}.filter{it.isFinite()}.maxOrNull()
-            val snowDepth=upcoming.map{hv(h,"snowfall",it)}
-            Text("Next 6 hours",fontWeight=FontWeight.Bold)
-            vis?.let{Text("Lowest visibility "+Units.visKm(it/1000.0,imperial))}
-            gust?.let{Text("Peak gust "+it.roundToInt()+" "+speedUnit)}
-            if(snowDepth.all{it.isFinite()})Text("Snow "+Units.snowCm(snowDepth.sum(),imperial))
-            val freezing=upcoming.filter{h.num("weather_code",it) in listOf(56,57,66,67)}
-            if(freezing.isNotEmpty())Text("Freezing precipitation · "+freezing.joinToString{tLabel(it)},color=LocalWx.current.warn)
-            Text("Winter driving risk (next 6 h): " + when {
-                winter >= 55 -> "HIGH"; winter >= 30 -> "MODERATE"; winter >= 12 -> "LOW"; else -> "MINIMAL"
-            } + "  ·  score now ${scores.first()}/100", fontSize = 17.sp, fontWeight = FontWeight.Medium,
-                color = if (winter >= 30) LocalWx.current.warn else LocalWx.current.fg)
-            Text("Best hour to drive: ${tLabel(best)} (${scores.max()}/100) · Worst: ${tLabel(worst)} (${scores.min()}/100)",
-                fontSize = 15.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                for (k in next12.indices step 2) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tLabel(next12[k]), fontSize = 11.sp, color = LocalWx.current.dim)
-                    Text("${scores[k]}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        color = when { scores[k] >= 80 -> LocalWx.current.good; scores[k] >= 55 -> LocalWx.current.warn; else -> LocalWx.current.bad })
-                }
-            }
-            Text("From forecast wind gusts, precipitation, snow, visibility, freezing rain and temperature.", fontSize = 12.sp, color = LocalWx.current.dim)
-        }
-    }
-
-    // Compare saved cities
-
     // Lightning risk from CAPE
     val capeVals = (idx until min(idx + 24, times?.length() ?: 0)).map { hv(h, "cape", it) }.filter { !it.isNaN() }
     if (capeVals.isNotEmpty()) {
         val capeMax = capeVals.max()
-        InfoTile("LIGHTNING RISK · NEXT 24 H", "CAPE max ${capeMax.roundToInt()} J/kg") {
+        InfoTile("LIGHTNING · 24 HOURS", when { capeMax >= 2500 -> "⚠ High"; capeMax >= 1000 -> "Moderate"; capeMax >= 300 -> "Slight"; else -> "Low" }) {
             Text(when {
                 capeMax >= 2500 -> "⚠ High instability (CAPE ${capeMax.roundToInt()} J/kg) — strong thunderstorms possible."
                 capeMax >= 1000 -> "Moderate instability (CAPE ${capeMax.roundToInt()} J/kg) — thunderstorms possible."
@@ -265,18 +275,6 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
                 else -> "Low instability (CAPE ${capeMax.roundToInt()} J/kg) — thunderstorms unlikely."
             }, fontSize = 15.sp, lineHeight = 22.sp)
         }
-    }
-
-    // Wildfire smoke from PM2.5
-    val pm25 = air?.optJSONObject("current")?.optDouble("pm2_5", Double.NaN)
-    if (pm25 != null && !pm25.isNaN()) InfoTile("WILDFIRE SMOKE · PM2.5", "PM2.5 ${pm25.roundToInt()} µg/m³") {
-        Text("PM2.5 ${pm25.roundToInt()} µg/m³ — " + when {
-            pm25 >= 75 -> "⚠ heavy smoke likely; limit outdoor exertion, keep cab filter on recirculate."
-            pm25 >= 35 -> "smoke/haze possible; sensitive people take care."
-            pm25 >= 12 -> "light haze possible."
-            else -> "air is clean; no significant smoke."
-        }, fontSize = 15.sp, lineHeight = 22.sp)
-        Text("Open-Meteo air quality (CAMS).", fontSize = 12.sp, color = LocalWx.current.dim)
     }
 
     val savedCities = remember {
@@ -296,7 +294,17 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
 
     // Saved stops (rest / fuel) weather
     var stops by remember { mutableStateOf(prefs.getString("saved_stops", "")!!.split("\n").filter { it.isNotBlank() }) }
-    InfoTile("REST / FUEL STOPS", if(stops.isEmpty())"Save your regular stops" else "${stops.size} saved stop(s)") {
+    InfoTile("REST / FUEL STOPS", if(stops.isEmpty())"Save your regular stops" else "Tonight at ${stops.size} saved " + if (stops.size == 1) "stop" else "stops") {
+        if (stops.isNotEmpty()) AsyncLinesBody(stops.joinToString()) {
+            stops.take(6).mapNotNull { entry ->
+                val a = entry.split("|"); if (a.size != 3) return@mapNotNull null
+                runCatching {
+                    val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${a[1]}&longitude=${a[2]}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&current=temperature_2m,weather_code&daily=temperature_2m_min,snowfall_sum,precipitation_sum,wind_gusts_10m_max&forecast_days=2")
+                    val cur = j.optJSONObject("current"); val dy = j.optJSONObject("daily")
+                    "${a[0].substringBefore(",")}: now ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)} · overnight low ${dy?.num("temperature_2m_min", 0)}° · snow ${Units.snowCm(dy?.optJSONArray("snowfall_sum")?.optDouble(0) ?: 0.0, imperial)} · gusts ${dy?.num("wind_gusts_10m_max", 0)} $speedUnit"
+                }.getOrDefault("${a[0].substringBefore(",")}: unavailable")
+            }
+        }
         if (stops.isEmpty()) Text("Save places you stop at to see tonight's weather there.", fontSize = 15.sp)
         for (entry in stops) {
             val a = entry.split("|")
@@ -310,27 +318,8 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             if (entry !in stops) { stops = stops + entry; prefs.edit().putString("saved_stops", stops.joinToString("\n")).apply() }
         }) { Text("☆ Save ${displayCity(place.name)} as a stop") }
     }
-    if (stops.isNotEmpty()) AsyncLines("STOPS · TONIGHT", stops.joinToString(), "Tonight at your saved stops") {
-        stops.take(6).mapNotNull { entry ->
-            val a = entry.split("|"); if (a.size != 3) return@mapNotNull null
-            runCatching {
-                val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${a[1]}&longitude=${a[2]}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&current=temperature_2m,weather_code&daily=temperature_2m_min,snowfall_sum,precipitation_sum,wind_gusts_10m_max&forecast_days=2")
-                val cur = j.optJSONObject("current"); val dy = j.optJSONObject("daily")
-                "${a[0].substringBefore(",")}: now ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)} · overnight low ${dy?.num("temperature_2m_min", 0)}° · snow ${Units.snowCm(dy?.optJSONArray("snowfall_sum")?.optDouble(0) ?: 0.0, imperial)} · gusts ${dy?.num("wind_gusts_10m_max", 0)} $speedUnit"
-            }.getOrDefault("${a[0].substringBefore(",")}: unavailable")
-        }
-    }
-
-    // Historical day (Open-Meteo archive)
-    AsyncLines("ON THIS DAY LAST YEAR", place.lat to place.lon, "Last year on this date") {
-        val date = LocalDate.now().minusYears(1)
-        val j = Data.get("https://archive-api.open-meteo.com/v1/archive?latitude=${place.lat}&longitude=${place.lon}&start_date=$date&end_date=$date&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,weather_code&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}")
-        val dy = j.optJSONObject("daily")
-        listOf("${displayCity(place.name)} on $date: H:${dy?.num("temperature_2m_max", 0)}° L:${dy?.num("temperature_2m_min", 0)}° · precip ${Units.precipMm(dy?.optJSONArray("precipitation_sum")?.optDouble(0) ?: 0.0, imperial)} · snow ${Units.snowCm(dy?.optJSONArray("snowfall_sum")?.optDouble(0) ?: 0.0, imperial)} (Open-Meteo archive/ERA5)")
-    }
-
-    // Aurora (NOAA OVATION) + Kp
-    AsyncLines("AURORA FORECAST · NOAA", place.lat to place.lon, "Northern lights chance + Kp") {
+    // Aurora (NOAA OVATION) + Kp. Nearer the equator it is never in view.
+    if (abs(place.lat) >= 35) AsyncLines("AURORA FORECAST · NOAA", place.lat to place.lon, "Northern lights chance + Kp") {
         val kpArr = Data.getArray("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json")
         var kp = Double.NaN
         for (i in 0 until kpArr.length()) {
@@ -356,11 +345,6 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         )
     }
 
-    // Camera favourites entry
-    val favCount = remember { prefs.getStringSet("cam_favs", emptySet())!!.size }
-    Glass("CAMERA FAVOURITES", onClick = onCameras, modifier = Modifier.fillMaxWidth(.485f)) {
-        Text(if (favCount > 0) "★ $favCount favourite(s) — tap to open" else "☆ Star cameras for one-tap access", fontSize = 15.sp)
-    }
 }
 
 // Official bridge status, shared by the home card and the widget.

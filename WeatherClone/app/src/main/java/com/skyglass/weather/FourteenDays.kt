@@ -48,6 +48,7 @@ import kotlinx.coroutines.*
    } else aqiFailed=true
   }
  }
+ var airOpen by remember{mutableStateOf(false)}
  TabPage(2,go,onClose){
   val idx=(todayIdx until minOf(todayIdx+14,d.optJSONArray("time")?.length()?:todayIdx)).toList()
   val highs=idx.map{d.num("temperature_2m_max",it)}; val lows=idx.map{d.num("temperature_2m_min",it)}
@@ -91,8 +92,8 @@ import kotlinx.coroutines.*
     Row(Modifier.padding(top=6.dp)){Text("● High",color=Color(0xFFFFC46B),fontSize=13.sp,fontFamily=FontFamily.SansSerif);Spacer(Modifier.width(16.dp));Text("● Low",color=Color(0xFF5AC8FA),fontSize=13.sp,fontFamily=FontFamily.SansSerif)}
    }
    Spacer(Modifier.height(14.dp))
-   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.14f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(24.dp)).padding(16.dp)){
-    Text("AIR QUALITY",color=Color.White.copy(alpha=.75f),fontSize=13.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
+   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.14f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(24.dp)).clickable{airOpen=true}.padding(16.dp)){
+    Row{Text("AIR QUALITY",Modifier.weight(1f),color=Color.White.copy(alpha=.75f),fontSize=13.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif);Text("Details ›",color=Color.White.copy(alpha=.85f),fontSize=13.sp,fontFamily=FontFamily.SansSerif)}
     if(aqi==null&&cachedAir!=null)Text("Last saved AQI "+cachedAir.optInt("us_aqi")+" · "+cachedAir.optString("time").replace("T"," "),color=Color.White)
     if(aqi!=null){
      air?.optJSONObject("current")?.optString("time")?.takeIf{it.isNotBlank()}?.let{Text(it.replace("T"," "),color=Color.White)}
@@ -129,6 +130,7 @@ import kotlinx.coroutines.*
    Spacer(Modifier.height(28.dp))
   }
  }
+ if(airOpen)AirQualityPage(Place(city,lat,lon),air){airOpen=false}
 }
-@Composable private fun Stat(label:String,value:String){Column{Text(label,color=Color.White.copy(alpha=.7f),fontSize=13.sp,fontFamily=FontFamily.SansSerif);Text(value,color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)}}
-
+@Composable private fun Stat(label:String,value:String){Column{Text(label,color=Color.White.copy(alpha=.7f),fontSize=13.sp,fontFamily=FontFamily.SansSerif);Text(value,color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)}
+}

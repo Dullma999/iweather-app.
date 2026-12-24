@@ -404,7 +404,8 @@ fun PrecipitationTile(c: JSONObject, h: JSONObject, imperial: Boolean) {
         val rainVals = hours.map { hVal(h, "rain", it).let { v -> if (v.isNaN()) 0.0 else v } }
         val snowVals = hours.map { hVal(h, "snowfall", it).let { v -> if (v.isNaN()) 0.0 else v } }
         val maxV = max(precipVals.maxOrNull() ?: 0.0, snowVals.maxOrNull() ?: 0.0)
-        InfoTile("PRECIPITATION · NEXT 24 HOURS", if(maxV<=0.0)"None forecast" else listOfNotNull(
+        if (maxV <= 0.0) InfoTile("PRECIPITATION · NEXT 24 HOURS", "No rain or snow expected")
+        else InfoTile("PRECIPITATION · NEXT 24 HOURS", listOfNotNull(
             (rainVals.maxOrNull() ?: 0.0).takeIf{it>0.05}?.let{"Rain peak ${Units.precipMm(it,imperial)}/h"},
             (snowVals.maxOrNull() ?: 0.0).takeIf{it>0.05}?.let{"Snow peak ${Units.snowCm(it,imperial)}/h"}
         ).joinToString(" · ").ifBlank{"Peak ${Units.precipMm(maxV,imperial)}/h"}, defaultExpanded = true) {
@@ -415,9 +416,7 @@ fun PrecipitationTile(c: JSONObject, h: JSONObject, imperial: Boolean) {
                 val end=hours.getOrNull(firstWet+wet.size)
                 Text(kind+" · "+(if(firstWet==0)"now" else timeLabel(wet.first()))+(if(end!=null&&hVal(h,"precipitation",end)==0.0)" to about "+timeLabel(end) else ""),fontSize=16.sp)
             }
-            if (maxV <= 0.0) {
-                Text("No precipitation forecast in the next 24 hours.", fontSize = 16.sp)
-            } else {
+            run {
                 Text("Rain mm/h (blue) · Snow cm/h (dark/light)", fontSize = 13.sp, color = LocalWx.current.dim)
                 Spacer(Modifier.height(8.dp))
                 val wx = LocalWx.current
@@ -452,73 +451,48 @@ fun PrecipitationTile(c: JSONObject, h: JSONObject, imperial: Boolean) {
 
 }
 
-@Composable
-fun QueueCards(
-    place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: JSONObject?,
-    imperial: Boolean, speedUnit: String, todayIdx: Int,
-    onCameras: () -> Unit, onDriving: () -> Unit
-) {
-    if (h == null) return
+/** Black ice estimate from forecast temperature, dew point and recent precipitation: 0 low, 1 possible, 2 high. */
+fun iceRisk(c: JSONObject, h: JSONObject, imperial: Boolean): Int {
     val idx = hourIdx(h, c)
-    val temp = c.optDouble("temperature_2m")
-    val tempC = toC(temp, imperial)
+    val tempC = toC(c.optDouble("temperature_2m"), imperial)
     val dew = hVal(h, "dew_point_2m", idx)
-    val dewC = if (dew.isNaN()) Double.NaN else toC(dew, imperial)
-
-    // Black ice / road frost (estimate from real forecast values)
-    var precipRecent = 0.0
+    var recent = 0.0
     for (i in max(0, idx - 6) until min(idx + 4, h.optJSONArray("time")?.length() ?: 0)) {
-        val p = hVal(h, "precipitation", i); if (!p.isNaN()) precipRecent += p
+        val p = hVal(h, "precipitation", i); if (!p.isNaN()) recent += p
     }
-    val spread = if (dewC.isNaN()) 99.0 else tempC - dewC
-    val iceRisk = when {
-        tempC in -4.0..2.0 && spread <= 2.5 && precipRecent > 0.2 -> 2
-        tempC <= 3.0 && spread <= 3.0 && precipRecent > 0.05 -> 1
+    val spread = if (dew.isNaN()) 99.0 else tempC - toC(dew, imperial)
+    return when {
+        tempC in -4.0..2.0 && spread <= 2.5 && recent > 0.2 -> 2
+        tempC <= 3.0 && spread <= 3.0 && recent > 0.05 -> 1
         tempC in -2.0..1.0 && spread <= 1.5 -> 1
         else -> 0
     }
-    InfoTile("BLACK ICE", when(iceRisk){2->"⚠ Risk HIGH";1->"⚠ Risk possible";else->"Risk low"}) {
-        Text(
-            when (iceRisk) {
-                2 -> "⚠ Black ice risk: HIGH — near-freezing, moist air and recent precipitation. Bridges and shaded spots freeze first."
-                1 -> "⚠ Black ice / road frost possible — temperature near freezing with moist air."
-                else -> "Black ice risk: low right now."
-            },
-            fontSize = 16.sp, lineHeight = 22.sp,
-            color = if (iceRisk > 0) LocalWx.current.warn else LocalWx.current.fg
-        )
-        Text("Estimate from forecast temperature, dew point and precipitation — always judge the road yourself.", fontSize = 12.sp, color = LocalWx.current.dim)
-    }
+}
 
-    // Sun + golden hour
-    if (d != null) {
-        val sunrise = d.optJSONArray("sunrise")?.optString(todayIdx)?.takeLast(5) ?: ""
-        val sunset = d.optJSONArray("sunset")?.optString(todayIdx)?.takeLast(5) ?: ""
-        fun mins(s: String): Int? {
-            val p = s.split(":"); if (p.size != 2) return null
-            return (p[0].toIntOrNull() ?: return null) * 60 + (p[1].toIntOrNull() ?: return null)
+@Composable
+fun SunMoonTile(d: JSONObject, todayIdx: Int) {
+    val h24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    val sr = isoMinutes(d.optJSONArray("sunrise")?.optString(todayIdx)); val ss = isoMinutes(d.optJSONArray("sunset")?.optString(todayIdx))
+    val moon = moonToday()
+    fun t(m: Int) = clockLabel((m + 1440) % 1440, h24)
+    InfoTile("SUN AND MOON", if (ss > sr) "Golden hour ${t(ss - 60)} · ${moon.name}" else moon.name) {
+        if (ss > sr) {
+            Text("Sunrise ${t(sr)} · Sunset ${t(ss)}", fontSize = 16.sp)
+            Text("Day length ${(ss - sr) / 60} h ${(ss - sr) % 60} min", fontSize = 15.sp, color = LocalWx.current.dim)
+            Text("Golden hour about ${t(sr)} to ${t(sr + 60)} and ${t(ss - 60)} to ${t(ss)}", fontSize = 15.sp, color = LocalWx.current.warn)
+            Spacer(Modifier.height(10.dp))
         }
-        fun fmt(m: Int) = "%d:%02d".format((m / 60) % 24, m % 60)
-        val sr = mins(sunrise); val ss = mins(sunset)
-        if (sr != null && ss != null) {
-            InfoTile("SUN · GOLDEN HOUR", "Sunrise $sunrise · Sunset $sunset") {
-                Text("Sunrise $sunrise · Sunset $sunset", fontSize = 18.sp)
-                Text("Day length ${(ss - sr) / 60} h ${(ss - sr) % 60} min", fontSize = 15.sp, color = LocalWx.current.dim)
-                Text(
-                    "Golden hour approx. ${fmt(sr)}–${fmt(sr + 60)} and ${fmt(ss - 60)}–${fmt(ss)}",
-                    fontSize = 15.sp, color = LocalWx.current.warn
-                )
-            }
-        }
+        Text("${moon.name} · about ${moon.illumination}% lit", fontSize = 16.sp)
+        Text("Next full moon in about ${moon.daysToFull} days", fontSize = 15.sp, color = LocalWx.current.dim)
     }
+}
 
-    // Entry cards
-    Glass("HIGHWAY CAMERAS", onClick = onCameras, modifier = Modifier.fillMaxWidth(.485f)) {
-        Text("📷 Live cameras near ${displayCity(place.name)}", fontSize = 15.sp)
-    }
-    Glass("DRIVING MODE", onClick = onDriving, modifier = Modifier.fillMaxWidth(.485f)) {
-        Text("🧭 GPS speed + alerts", fontSize = 15.sp)
-    }
+@Composable
+fun TravelTiles(place: Place, onCameras: () -> Unit, onDriving: () -> Unit) {
+    val ctx = LocalContext.current
+    val starred = remember { Data.prefs(ctx).getStringSet("cam_favs", emptySet())!!.size }
+    InfoTile("HIGHWAY CAMERAS", "Live near ${displayCity(place.name)}" + if (starred > 0) " · ★ $starred" else "", onOpen = onCameras)
+    InfoTile("DRIVING MODE", "GPS speed and alerts", onOpen = onDriving)
 }
 
 // ---------- Highway cameras (official public feeds) ----------

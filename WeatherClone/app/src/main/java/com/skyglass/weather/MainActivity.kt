@@ -1,4 +1,10 @@
 package com.skyglass.weather
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.clipRect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import android.Manifest
 import android.os.Bundle
 import android.location.LocationManager
@@ -20,6 +26,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.material3.*
@@ -188,7 +195,8 @@ class MainActivity:ComponentActivity(){
  var outlook by remember(place){mutableStateOf<HourOutlook?>(null)}; var rainSoon by remember{mutableStateOf<Int?>(null)}; var minuteVals by remember{mutableStateOf(emptyList<Double>())}; var observed by remember{mutableStateOf<Observed?>(null)}
  val homeScroll=rememberScrollState(); val navScope=rememberCoroutineScope()
  var dashboardRevision by remember{mutableIntStateOf(0)}
- var showAlertPrompt by remember{mutableStateOf(!Data.prefs(this).getBoolean("alerts_prompted",false)&&!alertsOn)}; var showRoute by remember{mutableStateOf(false)}; var showSettings by remember{mutableStateOf(false)}; var showDriving by remember{mutableStateOf(false)}; var showCameras by remember{mutableStateOf(false)}; var refreshing by remember{mutableStateOf(false)}; var lastUpdated by remember{mutableLongStateOf(Data.prefs(this).getLong("last_updated",0L))}
+ var showAlertPrompt by remember{mutableStateOf(!Data.prefs(this).getBoolean("alerts_prompted",false)&&!alertsOn)}; var showRoute by remember{mutableStateOf(false)}; var showSettings by remember{mutableStateOf(false)}; var showAir by remember{mutableStateOf(false)}
+ var showDriving by remember{mutableStateOf(false)}; var showCameras by remember{mutableStateOf(false)}; var refreshing by remember{mutableStateOf(false)}; var lastUpdated by remember{mutableLongStateOf(Data.prefs(this).getLong("last_updated",0L))}
 LaunchedEffect(Unit){val clean=Data.dedupeSaved(saved);if(clean!=saved)saved=clean;Data.prefs(this@MainActivity).edit().putString("cities_ordered",clean.joinToString("\n")).apply()}
 LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "driving"->showDriving=true; "radar"->showRadar=true }; if(openTarget.isNotEmpty()) openTarget=""};
  val speedUnit=if(imperial)"mph" else "km/h"
@@ -219,17 +227,20 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  }
  val pagerState=rememberPagerState(initialPage=cityList.indexOfFirst { it.lat==place.lat && it.lon==place.lon }.coerceAtLeast(0),pageCount={cityList.size})
  var dotsVisible by remember{mutableStateOf(false)}
- LaunchedEffect(pagerState.currentPage,pagerState.isScrollInProgress){dotsVisible=true;if(!pagerState.isScrollInProgress){delay(1800);dotsVisible=false}}
+ // snapshotFlow: reading the scroll state here would rebuild the whole screen as a swipe starts and ends.
+ LaunchedEffect(pagerState){snapshotFlow{pagerState.currentPage to pagerState.isScrollInProgress}.collectLatest{(_,moving)->dotsVisible=true;if(!moving){delay(1800);dotsVisible=false}}}
  val dotsAlpha by animateFloatAsState(if(dotsVisible)1f else 0f,tween(350),label="dots")
  LaunchedEffect(pagerState.settledPage) {
    cityList.getOrNull(pagerState.settledPage)?.let { target ->
-     if(target.lat!=place.lat || target.lon!=place.lon) switchTo(target)
+     if(target.lat!=place.lat || target.lon!=place.lon){homeScroll.scrollTo(0);switchTo(target)}
    }
  }
  LaunchedEffect(place.lat,place.lon,cityList.size) {
    val target=cityList.indexOfFirst{it.lat==place.lat && it.lon==place.lon}
    if(target>=0 && target!=pagerState.currentPage) pagerState.scrollToPage(target)
  }
+ // Parse the saved forecasts ahead of time so a swipe never waits for one.
+ LaunchedEffect(cityList,data){withContext(Dispatchers.IO){cityList.take(12).forEach{Data.cached(this@MainActivity,it)}}}
  fun choose(p:Place,saveIt:Boolean=true){
    val entry="${p.name}|${p.lat}|${p.lon}"
    if(saveIt&&!isGpsPlace(p.name)){
@@ -398,16 +409,18 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
  Box(Modifier.fillMaxSize()){Sky(code,day,c?.optInt("cloud_cover",50)?:50,c?.optDouble("wind_speed_10m",0.0)?:0.0,cityMins,sunriseMins,sunsetMins,scrollState=homeScroll);
  Box(Modifier.fillMaxWidth().height(topInset+68.dp).align(Alignment.TopCenter)
   .graphicsLayer{alpha=(homeScroll.value/900f).coerceIn(0f,1f)}
-  .background(Brush.verticalGradient(listOf(Color(0xFF0B3547).copy(alpha=.84f),Color(0xFF0B3547).copy(alpha=.78f))))
-  .border(.5.dp,Color.White.copy(alpha=.14f)))
+  .background(Brush.verticalGradient(0f to Color(0xFF0B3547).copy(alpha=.84f),.7f to Color(0xFF0B3547).copy(alpha=.7f),1f to Color.Transparent)))
  Column(Modifier.fillMaxSize()){
  CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) {
   Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,top=topInset+10.dp)){
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
     Row(Modifier.weight(1f).clickable{searchDirect=false;search=true}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
-     if(isGpsPlace(place.name)){PinIcon(24);Spacer(Modifier.width(7.dp))}
-     Text(pinName(Data.displayPlace(this@MainActivity,place).name).ifBlank{"My Location"},Modifier.weight(1f),color=Color.White,fontSize=if(place.name.length>18)16.sp else 20.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,maxLines=3,overflow=TextOverflow.Ellipsis)
-     if(c!=null&&homeScroll.value>200&&displayCity(place.name).length<24) Text("  ${(blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${blendObserved?.condition?:Data.condition(code)}",
+     // Follows the page under the finger, so the name changes halfway through a swipe.
+     val barPlace=cityList.getOrNull(pagerState.currentPage)?:place
+     if(isGpsPlace(barPlace.name)){PinIcon(24);Spacer(Modifier.width(7.dp))}
+     Text(pinName(Data.displayPlace(this@MainActivity,barPlace).name).ifBlank{"My Location"},Modifier.weight(1f),color=Color.White,fontSize=if(barPlace.name.length>18)16.sp else 20.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif,maxLines=3,overflow=TextOverflow.Ellipsis)
+     val scrolledPast by remember{derivedStateOf{homeScroll.value>200}}
+     if(c!=null&&scrolledPast&&displayCity(place.name).length<24) Text("  ${(blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).roundToInt()}° ${blendObserved?.condition?:Data.condition(code)}",
       color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false,fontFamily=FontFamily.SansSerif,
       modifier=Modifier.padding(end=12.dp).graphicsLayer{alpha=((homeScroll.value-200)/260f).coerceIn(0f,1f);translationY=(1f-alpha)*10f})
     }
@@ -418,66 +431,44 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
    }
   }
  }
- Box(Modifier.weight(1f).fillMaxWidth()){
+ // Scrolled content dissolves under the city name instead of being cut in a line.
+ Box(Modifier.weight(1f).fillMaxWidth()
+  .drawWithContent{
+   val k=(homeScroll.value/60f).coerceIn(0f,1f)
+   if(k<=0f){drawContent();return@drawWithContent}
+   val e=48.dp.toPx();val top=Rect(0f,0f,size.width,e)
+   // Only this strip needs its own layer; the rest draws straight to the screen.
+   clipRect(top=e){this@drawWithContent.drawContent()}
+   clipRect(bottom=e){
+    drawContext.canvas.saveLayer(top,Paint());this@drawWithContent.drawContent()
+    drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha=1f-k),.2f to Color.Black.copy(alpha=1f-k*.9f),1f to Color.Black,startY=0f,endY=e),size=androidx.compose.ui.geometry.Size(size.width,e),blendMode=androidx.compose.ui.graphics.BlendMode.DstIn)
+    drawContext.canvas.restore()}}){
  // The loaded city keeps its own page until the swipe settles; following
  // currentPage put the old city's weather on the new page halfway through.
  val placePage=cityList.indexOfFirst{it.lat==place.lat&&it.lon==place.lon}.takeIf{it>=0}?:cityList.indexOfFirst{Data.samePlace(it,place)}.takeIf{it>=0}?:pagerState.currentPage
  HorizontalPager(state=pagerState,beyondViewportPageCount=1,modifier=Modifier.fillMaxSize(),key={ i -> cityList[i].let { "${it.lat},${it.lon}" } }) { page ->
  if(page != placePage) {
-   // Same position as the real header, so the page doesn't jump when it settles.
-   val np=cityList[page]; val nc=remember(np.lat,np.lon,data){Data.cached(this@MainActivity,np)?.optJSONObject("current")}
-   val soft=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF102A3A).copy(alpha=.60f),Offset(0f,2f),7f))
-   Column(Modifier.fillMaxSize().padding(start=16.dp,end=16.dp,top=18.dp)){
-     Text(nc?.optDouble("temperature_2m")?.takeIf{it.isFinite()}?.let{"${it.roundToInt()}\u00B0"}?:"\u2014",fontSize=96.sp,fontWeight=FontWeight.Light,color=Color.White,style=soft,lineHeight=100.sp,letterSpacing=(-3).sp,fontFamily=FontFamily.SansSerif)
-     Text(displayCity(np.name),color=Color.White,fontSize=28.sp,lineHeight=32.sp,fontWeight=FontWeight.SemiBold,style=soft,fontFamily=FontFamily.SansSerif,maxLines=2,overflow=TextOverflow.Ellipsis)
-     if(nc!=null) Text(Data.condition(nc.optInt("weather_code",-1)),color=Color.White.copy(alpha=.94f),fontSize=20.sp,style=soft,fontFamily=FontFamily.SansSerif)
-   }
+   val np=cityList[page];CityPeek(np,remember(np.lat,np.lon,data){Data.cached(this@MainActivity,np)},hourlyMode,imperial,speedUnit)
  } else {
   CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={if(!busy){refresh++}},indicator={if(refreshing)CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(8.dp).size(24.dp),color=Color.White)},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom=114.dp).verticalScroll(homeScroll).padding(start=16.dp,end=16.dp,top=4.dp,bottom=18.dp),horizontalAlignment=Alignment.Start){
 Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={requestGps()}){Text("\u27A4\uFE0E Showing ${pinName(place.name)} \u2014 tap to use your location",color=Color.White,fontSize=13.sp)} }
- val hdrShadow=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF102A3A).copy(alpha=.60f),Offset(0f,2f),7f))
- Column(Modifier.fillMaxWidth().graphicsLayer{
+ CityHeader(c,h,d,todayIdx,cityNow,if(c==null)null else (blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c.optDouble("temperature_2m")).takeIf{it.isFinite()}?.roundToInt(),
+  blendObserved?.condition?:Data.condition(code),speedUnit,shownObserved?.source,Modifier.graphicsLayer{
    val f=(homeScroll.value/780f).coerceIn(0f,1f)
    alpha=(1f-homeScroll.value/460f).coerceIn(0f,1f); scaleX=1f-f*.30f; scaleY=1f-f*.30f
    translationY=-homeScroll.value*.34f
    transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,0f)
-  },horizontalAlignment=Alignment.Start){
-  val shownTemp by key(place.lat,place.lon){animateIntAsState((blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c?.optDouble("temperature_2m"))?.roundToInt()?:0,spring(dampingRatio=.9f,stiffness=120f),label="temp")}
-  Text(if(c!=null)"$shownTemp\u00B0" else "\u2014",fontSize=96.sp,fontWeight=FontWeight.Light,color=Color.White,style=hdrShadow,lineHeight=100.sp,letterSpacing=(-3).sp,fontFamily=FontFamily.SansSerif)
-  if(c!=null&&d!=null){
-   Text("H: ${d.num("temperature_2m_max",todayIdx)}\u00B0   L: ${d.num("temperature_2m_min",todayIdx)}\u00B0",fontSize=17.sp,fontWeight=FontWeight.SemiBold,color=Color.White.copy(alpha=.96f),style=hdrShadow,fontFamily=FontFamily.SansSerif)
-   val yIdx=run{val ht=h?.optJSONArray("time");val yKey=cityNow.minusHours(24).toString().take(13);(0 until (ht?.length()?:0)).firstOrNull{ht!!.optString(it).take(13)==yKey}}
-   if(yIdx!=null&&h!=null){val diff=(c.optDouble("temperature_2m")-(h.optJSONArray("temperature_2m")?.optDouble(yIdx,Double.NaN)?:Double.NaN));if(!diff.isNaN()&&abs(diff)>=0.5)Text((if(diff<0)"\u25BC ${abs(diff).roundToInt()}\u00B0 cooler than yesterday" else "\u25B2 ${diff.roundToInt()}\u00B0 warmer than yesterday"),fontSize=14.sp,color=Color(0xFFBFE3FF),style=hdrShadow,fontFamily=FontFamily.SansSerif)}
-  }
-  Text(blendObserved?.condition?:Data.condition(code),fontSize=28.sp,lineHeight=32.sp,fontWeight=FontWeight.SemiBold,color=Color.White,style=hdrShadow,fontFamily=FontFamily.SansSerif)
-  if(c!=null&&d!=null){
-   val h24=android.text.format.DateFormat.is24HourFormat(LocalContext.current)
-   fun fmtMins(m:Int):String{if(h24)return "%02d:%02d".format(m/60%24,m%60);val hh=(m/60)%24;val mm=m%60;val ap=if(hh<12)"AM" else "PM";val h12=if(hh%12==0)12 else hh%12;return "$h12:${mm.toString().padStart(2,'0')} $ap"}
-   val det=androidx.compose.ui.text.TextStyle(color=Color.White.copy(alpha=.94f),fontSize=15.sp,shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF102A3A).copy(alpha=.60f),Offset(0f,2f),7f),fontFamily=FontFamily.SansSerif)
-   // Tablet landscape: details stay together on the left (capped
-   // width), never split across the wide scene.
-   Column(Modifier.widthIn(max=430.dp).fillMaxWidth()){
-    Row(Modifier.fillMaxWidth().padding(top=2.dp)){Text("\uD83C\uDF21 Feels like ${c.optDouble("apparent_temperature").roundToInt()}\u00B0",Modifier.weight(1f),style=det);Text("\u224B Wind ${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit",Modifier.weight(1f),style=det)}
-    Row(Modifier.fillMaxWidth().padding(top=3.dp)){Text("\uD83D\uDCA7 Humidity ${c.optInt("relative_humidity_2m")}%",Modifier.weight(1f),style=det);Text("\u2191 Sunrise ${fmtMins(sunriseMins)}",Modifier.weight(1f),style=det)}
-    Text("\u2193 Sunset ${fmtMins(sunsetMins)}",Modifier.padding(top=3.dp),style=det)
-   }
-  }
-  if(shownObserved!=null) Text(shownObserved!!.source,fontSize=11.sp,lineHeight=14.sp,color=Color.White.copy(alpha=.78f),style=hdrShadow,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.fillMaxWidth().padding(top=4.dp,end=10.dp))
- }
+  })
  if(error.isNotEmpty()||retryError.isNotEmpty())TextButton(enabled=!busy,onClick={refresh++}){Text(retryError.ifBlank{error}+" · Retry",color=Color.White)}
  if(shownUpdated>0&&System.currentTimeMillis()-shownUpdated>1800000L)Text("Saved forecast · "+android.text.format.DateUtils.getRelativeTimeSpanString(shownUpdated).toString()+" · pull to retry",color=Color.White)
- // Compact alert strips, worst first: title + source only so a long
- // county/area list never covers the home screen. Tap expands the
- // full area list.
+ // Alerts, worst first, one slim row each so they never push the forecast
+ // off the screen. Tap a row for the full text.
  if(alertState==AlertState.FAILED)Text("⚠︎ Weather alerts could not be checked. Will retry.",color=Color(0xFFFFD5A0),fontSize=13.sp,modifier=Modifier.padding(start=4.dp,bottom=2.dp))
- val sortedAlerts=wxAlerts.sortedBy{if(it.nearby)4 else when(it.severity.lowercase()){"extreme","severe","red"->0;"moderate","orange"->1;"minor","yellow"->2;else->3}}
- for(a in sortedAlerts.take(3)){ key(a.id){ var alertExpanded by remember{mutableStateOf(false)}
-  Box(Modifier.fillMaxWidth().padding(vertical=3.dp).background(when(a.severity.lowercase()){"extreme","severe","red"->Color(0xFF872337);"moderate","orange"->Color(0xFF94430D);"minor","yellow"->Color(0xFF77580B);else->Color(0xFF41466E)}.copy(alpha=.94f),RoundedCornerShape(12.dp)).clickable{alertExpanded=!alertExpanded}.padding(horizontal=12.dp,vertical=9.dp)){Column{
-   Row(verticalAlignment=Alignment.CenterVertically){Text("⚠︎ "+a.title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp,modifier=Modifier.weight(1f));Text(if(alertExpanded)"▾" else "▸",color=Color.White.copy(alpha=.85f),fontSize=15.sp)}
-   Text((if(a.nearby)a.area+" · " else "")+a.source+(if(alertExpanded)"" else " · tap for details"),color=Color.White.copy(alpha=.85f),fontSize=12.sp)
-   if(alertExpanded)Text(listOf(if(a.nearby)"" else a.area,a.detail).filter{it.isNotBlank()}.joinToString("\n\n"),color=Color.White.copy(alpha=.92f),fontSize=13.sp,lineHeight=18.sp,modifier=Modifier.padding(top=6.dp))
-  }} } }
- if(sortedAlerts.size>3)Text("+"+(sortedAlerts.size-3)+" more alert"+(if(sortedAlerts.size-3==1)"" else "s"),color=Color.White.copy(alpha=.85f),fontSize=12.sp,modifier=Modifier.padding(start=4.dp,top=2.dp))
+ val strips=wxAlerts.map{a->
+  val rank=if(a.nearby)4 else when(a.severity.lowercase()){"extreme","severe","red"->0;"moderate","orange"->1;"minor","yellow"->2;else->3}
+  val tint=when(a.severity.lowercase()){"extreme","severe","red"->Color(0xFF872337);"moderate","orange"->Color(0xFF94430D);"minor","yellow"->Color(0xFF77580B);else->Color(0xFF41466E)}
+  AlertStrip(a.id,rank,a.title,(if(a.nearby)a.area+" · " else "")+a.source,listOf(if(a.nearby)"" else a.area,a.detail).filter{it.isNotBlank()}.joinToString("\n\n"),tint)
+ }.toMutableList()
  // Snow squall/whiteout + empty-trailer gust warnings from real hourly
  // forecast (next 12 h): heavy snow rate, snow + low visibility + gusts,
  // and strong gusts that push a high/empty trailer.
@@ -494,20 +485,19 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
    if(squallAt<0&&(snow>=1.0||(snowing&&!vis.isNaN()&&vis<1.0&&gustKmh>=40))){squallAt=i;whiteout=!vis.isNaN()&&vis<0.4}
   }
   fun wTime(i:Int)=wTimes?.optString(i)?.takeLast(5)?:""
-  if(squallAt>=0) Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF7A4A1F).copy(alpha=.82f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text(if(whiteout)"⚠︎ Whiteout / snow squall warning" else "⚠︎ Snow squall warning",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text("Heavy snow and near-zero visibility possible around "+wTime(squallAt)+" near "+displayCity(place.name)+". Slow down, increase following distance, consider waiting it out.",color=Color.White.copy(alpha=.9f),fontSize=13.sp)}}
-  if(maxGustKmh>=60) Box(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Color(0xFF7A4A1F).copy(alpha=.82f),RoundedCornerShape(12.dp)).padding(12.dp)){Column{Text("⚠︎ Wind gust warning — empty trailer",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp);Text("Gusts to "+Units.speedKmh(maxGustKmh,imperial)+" around "+wTime(gustAt)+" near "+displayCity(place.name)+". Strong push on an empty/high trailer — slow down, both hands on the wheel"+(if(maxGustKmh>=80)", consider parking until gusts drop." else "."),color=Color.White.copy(alpha=.9f),fontSize=13.sp)}}
+  val near=displayCity(place.name);val own=Color(0xFF7A4A1F)
+  if(squallAt>=0)strips+=AlertStrip("own-squall",if(whiteout)1 else 2,if(whiteout)"Whiteout / snow squall warning" else "Snow squall warning","Heavy snow, near-zero visibility around "+wTime(squallAt),"Heavy snow and near-zero visibility possible around "+wTime(squallAt)+" near "+near+". Slow down, increase following distance, consider waiting it out.",own)
+  if(maxGustKmh>=60)strips+=AlertStrip("own-gust",if(maxGustKmh>=80)1 else 2,"Wind gust warning — empty trailer","Gusts to "+Units.speedKmh(maxGustKmh,imperial)+" around "+wTime(gustAt),"Gusts to "+Units.speedKmh(maxGustKmh,imperial)+" around "+wTime(gustAt)+" near "+near+". Strong push on an empty/high trailer — slow down, both hands on the wheel"+(if(maxGustKmh>=80)", consider parking until gusts drop." else "."),own)
  }
+ AlertStrips(strips.sortedBy{it.rank},"${place.lat},${place.lon}")
  if(rainSoon!=null) Text("${outlook?.kind?:"Precipitation"} starting in ~$rainSoon min",color=LocalWx.current.accent,fontSize=16.sp,fontWeight=FontWeight.Medium); if(shownData==null&&error.isEmpty()) CircularProgressIndicator(Modifier.padding(24.dp)); if(gpsMessage.isNotEmpty()) Text(gpsMessage)
  // Cards start below the dedicated scene band (365dp phone, 470dp+
  // tablet) so lake/greenery are fully visible under the header.
- val cfg=LocalConfiguration.current
- val sceneDp=when{cfg.screenHeightDp<480->330;cfg.screenWidthDp>=840->520;cfg.screenWidthDp>=600->470;else->365}
- val sceneCap=(cfg.screenHeightDp*.58f).toInt().coerceAtLeast(330)
- Spacer(Modifier.height((minOf(sceneDp,sceneCap)-330).coerceAtLeast(22).dp))
+ SceneGap()
  val dashPrefs=Data.prefs(this@MainActivity)
  fun dash(id:String)=dashPrefs.getBoolean("dash_"+id,true)
  val mapFirst=remember(dashboardRevision){dashPrefs.getBoolean("dash_map_first",false)}
- if(c!=null&&dash("radar")&&mapFirst)key(dashboardRevision){  Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast near ${displayCity(cityLabel)}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,radarTemp,Data.symbol(code,day),shownData?.optInt("utc_offset_seconds",Int.MIN_VALUE)?.takeIf{it!=Int.MIN_VALUE}){showRadar=true} }}
+ if(c!=null&&dash("radar")&&mapFirst)key(dashboardRevision){  Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast near ${displayCity(cityLabel)}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,radarTemp,Data.symbol(code,day),shownData?.optInt("utc_offset_seconds",Int.MIN_VALUE)?.takeIf{it!=Int.MIN_VALUE},{homeScroll.isScrollInProgress||pagerState.isScrollInProgress}){showRadar=true} }}
  if(h!=null&&c!=null){val times=h.optJSONArray("time"); val nowHour=cityNow.toString().take(13); val start=(0 until (times?.length()?:0)).firstOrNull{times!!.optString(it).take(13)>=nowHour}?:((times?.length()?:24)-24).coerceAtLeast(0)
   outlook?.let{MinutePrecipCard(it,minuteVals,imperial)}
   HourlyCard(h,start,times,hourlyMode,{hourlyMode=it},imperial,speedUnit){
@@ -518,23 +508,22 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  if(d!=null){val dayEnd=minOf(todayIdx+14,d.optJSONArray("time")?.length()?:0).coerceAtLeast(todayIdx+1);Glass(when(hourlyMode){1->"14-DAY PRECIPITATION";2->"14-DAY WIND";else->"14-DAY FORECAST"},trailing=if(shownUpdated>0)"Updated "+android.text.format.DateFormat.getTimeFormat(this@MainActivity).format(java.util.Date(shownUpdated)) else ""){val lows=(todayIdx until dayEnd).map{d.num("temperature_2m_min",it)};val highs=(todayIdx until dayEnd).map{d.num("temperature_2m_max",it)};val low=lows.min();val range=(highs.max()-low).coerceAtLeast(1);val precipVals=(todayIdx until dayEnd).map{d.optJSONArray("precipitation_sum")?.optDouble(it)?:0.0};val rainVals=(todayIdx until dayEnd).map{d.optJSONArray("rain_sum")?.optDouble(it)?:0.0};val snowVals=(todayIdx until dayEnd).map{d.optJSONArray("snowfall_sum")?.optDouble(it)?:0.0};val precipMax=(precipVals.maxOrNull()?:0.0).coerceAtLeast(1.0);val gustVals=(todayIdx until dayEnd).map{d.num("wind_gusts_10m_max",it)};val gustMax=(gustVals.maxOrNull()?:0).coerceAtLeast(1);for(i in todayIdx until dayEnd){val date=d.optJSONArray("time")?.optString(i);val k=i-todayIdx;Row(Modifier.fillMaxWidth().clickable{selectedDay=i}.padding(vertical=9.dp),verticalAlignment=Alignment.CenterVertically){Text(if(i==todayIdx)"Today" else runCatching{LocalDate.parse(date ?: "").dayOfWeek.getDisplayName(TextStyle.SHORT,Locale.ENGLISH)}.getOrDefault("—"),Modifier.width(54.dp));Row(Modifier.width(86.dp),verticalAlignment=Alignment.CenterVertically){WxIcon(Data.symbol(d.num("weather_code",i)),23);Spacer(Modifier.width(7.dp));Text("${d.num("precipitation_probability_max",i)}%",color=Color(0xFF7FC4FF),fontSize=14.sp,fontFamily=FontFamily.SansSerif)};when(hourlyMode){1->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=(precipVals[k]/precipMax).toFloat().coerceIn(0f,1f);if(frac>0f)drawLine(Color(0xFF4DA3FF),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text(when{snowVals[k]>0.05&&rainVals[k]>0.05->Units.precipMm(rainVals[k],imperial)+" · "+Units.snowCm(snowVals[k],imperial);snowVals[k]>0.05->Units.snowCm(snowVals[k],imperial);else->Units.precipMm(rainVals[k],imperial)},Modifier.padding(start=10.dp).width(112.dp),fontSize=13.sp,maxLines=1,softWrap=false)};2->{Canvas(Modifier.weight(1f).height(10.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),6.dp.toPx(),StrokeCap.Round);val frac=gustVals[k].toFloat()/gustMax;drawLine(Color(0xFF7ED6A5),Offset(0f,mid),Offset(size.width*frac,mid),6.dp.toPx(),StrokeCap.Round)};Text("Wind ${d.num("wind_speed_10m_max",i)}\nGust ${gustVals[k]} $speedUnit",Modifier.padding(start=10.dp).width(104.dp),fontSize=13.sp)};else->{Text("${lows[k]}°",Modifier.width(40.dp),color=LocalWx.current.dim);Canvas(Modifier.weight(1f).height(8.dp)){val mid=size.height/2;drawLine(Color.Black.copy(alpha=.28f),Offset(0f,mid),Offset(size.width,mid),5.dp.toPx(),StrokeCap.Round);drawLine(Brush.horizontalGradient(listOf(Color(0xFF1E6FE8),Color(0xFF5AC8FA),Color(0xFFBFE6D8),Color(0xFFF2D8A0))),Offset(size.width*(lows[k]-low)/range,mid),Offset(size.width*(highs[k]-low)/range,mid),5.dp.toPx(),StrokeCap.Round);if(i==todayIdx&&c!=null){val cur=c.optDouble("temperature_2m").roundToInt();val fx=size.width*(cur-low).toFloat()/range;drawCircle(Color.White,4.5.dp.toPx(),Offset(fx.coerceIn(5f,size.width-5f),mid))}};Text("${highs[k]}°",Modifier.padding(start=10.dp).width(40.dp))}}};if(i<dayEnd-1) HorizontalDivider(color=LocalWx.current.border)}}}
  if(d!=null) HistoryCompareCard(place,d,todayIdx,imperial)
  if(c!=null){
-  if(dash("radar")&&!mapFirst)key(dashboardRevision){  Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast near ${displayCity(cityLabel)}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,radarTemp,Data.symbol(code,day),shownData?.optInt("utc_offset_seconds",Int.MIN_VALUE)?.takeIf{it!=Int.MIN_VALUE}){showRadar=true} }}
+  if(dash("radar")&&!mapFirst)key(dashboardRevision){  Glass("PRECIPITATION MAP",onClick={showRadar=true}) { Text("Forecast near ${displayCity(cityLabel)}",fontSize=14.sp,color=LocalWx.current.dim); Spacer(Modifier.height(8.dp)); PrecipitationMap(place.lat,place.lon,radarTemp,Data.symbol(code,day),shownData?.optInt("utc_offset_seconds",Int.MIN_VALUE)?.takeIf{it!=Int.MIN_VALUE},{homeScroll.isScrollInProgress||pagerState.isScrollInProgress}){showRadar=true} }}
   if(h!=null&&dash("precip")) PrecipitationTile(c,h,imperial)
   val aqi=shownAir?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.takeIf{!it.isNaN()} ?: shownAir?.optJSONObject("hourly")?.let{hh->val tt=hh.optJSONArray("time");val nowH=cityNow.toString().take(13);val ai=(0 until (tt?.length()?:0)).firstOrNull{tt!!.optString(it).take(13)==nowH};if(ai!=null)hh.optJSONArray("us_aqi")?.optDouble(ai,Double.NaN)?.takeIf{!it.isNaN()} else null}
   TileGrid{
-  if(h!=null&&dash("winter")) WinterCard(h,c)
-  if(dash("tools")) QueueCards(place,c,h,d,shownAir,imperial,speedUnit,todayIdx,{showCameras=true},{showDriving=true})
-  if(dash("extras")) V319Cards(place,c,h,d,shownAir,imperial,speedUnit,todayIdx){showCameras=true}
-  if(dash("air")&&aqi!=null&&!aqi.isNaN()) InfoTile("AIR QUALITY","AQI ${aqi.roundToInt()}") {if(true){Text("${aqi.roundToInt()}",fontSize=36.sp);Text(Data.aqiLabel(aqi),fontSize=19.sp,fontWeight=FontWeight.SemiBold);Spacer(Modifier.height(8.dp));Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF75DCA3),Color(0xFFF4D96B),Color(0xFFFF7D8E),Color(0xFFB76BDE)))) )}}
-  if(dash("wind")) InfoTile("WIND","${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit · gusts ${c.optDouble("wind_gusts_10m").roundToInt()}") {Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Wind      ${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit",fontSize=17.sp);HorizontalDivider(color=LocalWx.current.border);Text("Gusts     ${c.optDouble("wind_gusts_10m").roundToInt()} $speedUnit",fontSize=17.sp);HorizontalDivider(color=LocalWx.current.border);Text("Direction   ${c.optDouble("wind_direction_10m").roundToInt()}°",fontSize=17.sp)};WindCompass(c.optDouble("wind_direction_10m").toFloat())}}
-  if(dash("moon")) InfoTile("MOON PHASE","Tap for phase and illumination") { MoonCard() }
+  if(h!=null&&dash("winter")) RoadTile(c,h,imperial,speedUnit)
+  if(dash("air")&&aqi!=null) InfoTile("AIR QUALITY","AQI ${aqi.roundToInt()} · ${Data.aqiLabel(aqi)}",onOpen={showAir=true})
+  if(dash("tools")) TravelTiles(place,{showCameras=true},{showDriving=true})
+  if(dash("moon")&&d!=null) SunMoonTile(d,todayIdx)
+  if(dash("extras")) V319Cards(place,c,h,d,imperial,speedUnit)
   }
  }
  if(c!=null&&d!=null){val idx=(0 until (h?.optJSONArray("time")?.length()?:0)).firstOrNull{h!!.optJSONArray("time").optString(it).take(13)>=cityNow.toString().take(13)}?:0
   val metricRows=listOf(
    listOf(
     listOf("≋︎","Wind","${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit","Gusts ${c.optDouble("wind_gusts_10m").roundToInt()} $speedUnit","wind"),
-    listOf("💧︎","Humidity","${c.optInt("relative_humidity_2m")}%","Dew point ${h?.num("dew_point_2m",idx)?:0}°","humidity"),
+    listOf("💧︎","Humidity","${c.optInt("relative_humidity_2m")}%",c.optInt("relative_humidity_2m").let{if(it<30)"Dry air" else if(it<=65)"Comfortable" else "Humid air"},"humidity"),
     listOf("◉︎","Visibility",Units.visKm((h?.num("visibility",idx)?:0)/1000.0,imperial),"Horizontal range","visibility"),
     listOf("◔︎","Pressure",Units.pressureHpa(c.optDouble("surface_pressure"),imperial),"Surface pressure","pressure")),
    listOf(
@@ -641,6 +630,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
  if(show14&&d==null)TabPage(2,goTab,{show14=false}){Text("Forecast unavailable · refresh Dashboard",Modifier.systemBarsPadding().padding(20.dp),color=Color.White)}
  if(show14&&d!=null) FourteenDaysDialog(cityLabel,d,shownAir,todayIdx,imperial,place.lat,place.lon,daysScroll,goTab,{show14=false;selectedDay=it}){show14=false}
  if(showRadar) TabPage(1,goTab,{showRadar=false}){ Column(Modifier.fillMaxSize().background(Color(0xFF11162E)).systemBarsPadding()){Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){if(isGpsPlace(cityLabel)){PinIcon(20);Spacer(Modifier.width(6.dp))};Text(displayCity(cityLabel),Modifier.weight(1f),color=Color.White,fontSize=17.sp,maxLines=2);TextButton(onClick={widgetCity=false;radarLocate=true;gps?.let{choose(it,false)};requestGps()}){Text("GPS",color=Color.White)}};RadarWebView(place.lat,place.lon,Modifier.weight(1f).fillMaxWidth(),temp=radarTemp,symbol=Data.symbol(code,day),tzOffsetSec=shownData?.optInt("utc_offset_seconds",Int.MIN_VALUE)?.takeIf{it!=Int.MIN_VALUE})} }
+ if(showAir) AirQualityPage(place,shownAir){showAir=false}
  if(showRoute) RouteDialog{showRoute=false}
   if(showCameras) CamerasDialog(place){showCameras=false}
   if(showDriving) DrivingModeDialog(place,c?.optDouble("temperature_2m")?.roundToInt(),Data.condition(code),c?.optDouble("wind_speed_10m")?.roundToInt(),c?.optDouble("wind_gusts_10m")?.roundToInt(),speedUnit,imperial,wxAlerts,alertState,{showDriving=false;showCameras=true}){showDriving=false}
@@ -666,7 +656,8 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=when(Data.selectedTheme){"liquid"->.48f;"frosted"->.92f;else->.72f}),Color(0xFF0B3245).copy(alpha=when(Data.selectedTheme){"liquid"->.58f;"frosted"->.95f;else->.80f}))),RoundedCornerShape(24.dp))
   .border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).clickable{onTap()}.padding(horizontal=18.dp,vertical=16.dp)){
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){
-   key(mode){val titleIn=remember{Animatable(0f)};LaunchedEffect(mode){titleIn.snapTo(0f);titleIn.animateTo(1f,tween(340,easing=FastOutSlowInEasing))}
+   val titled=remember{booleanArrayOf(false)}
+   key(mode){val titleIn=remember{Animatable(if(titled[0])0f else 1f)};LaunchedEffect(mode){titled[0]=true;titleIn.animateTo(1f,tween(340,easing=FastOutSlowInEasing))}
     Column(Modifier.weight(1f).graphicsLayer{alpha=titleIn.value;translationX=(1f-titleIn.value)*36f}){
      Text(if(mode==0)"HOURLY FORECAST" else titles[mode].first.uppercase(),fontSize=13.sp,letterSpacing=1.1.sp,fontWeight=FontWeight.Medium,color=Color(0xFFB9DDE8),fontFamily=FontFamily.SansSerif)
      Text(if(mode==0)"Next 24 hours" else titles[mode].second,fontSize=13.sp,color=wx.dim,fontFamily=FontFamily.SansSerif)}}
@@ -684,14 +675,17 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    }
   }
   Spacer(Modifier.height(12.dp));HorizontalDivider(color=Color.White.copy(alpha=.14f));Spacer(Modifier.height(12.dp))
+  val opened=remember{booleanArrayOf(false)}
   key(mode){val m=mode
    // Grow-in progress so bars / gust line animate on every switch.
-   val growAnim=remember{Animatable(0f)}; val grow=growAnim.value
-   LaunchedEffect(m){growAnim.snapTo(0f);growAnim.animateTo(1f,tween(650,easing=FastOutSlowInEasing))}
+   // Only on a switch, never when a city page first appears, and read only
+   // while drawing so the 24 columns are not rebuilt on every frame.
+   val growAnim=remember{Animatable(if(opened[0])0f else 1f)}
+   LaunchedEffect(m){opened[0]=true;growAnim.animateTo(1f,tween(450,easing=FastOutSlowInEasing))}
    val use24=android.text.format.DateFormat.is24HourFormat(LocalContext.current)
    val available=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.coerceAtMost(760)-68
    val colW=(available.toFloat()/(available/(if(mode==2)86 else 58)).coerceAtLeast(1)).dp
-   Column(Modifier.horizontalScroll(rememberScrollState()).graphicsLayer{alpha=.25f+.75f*grow;translationX=(1f-grow)*48f}){
+   Column(Modifier.horizontalScroll(rememberScrollState()).graphicsLayer{val g=growAnim.value;alpha=.25f+.75f*g;translationX=(1f-g)*48f}){
     Row{for(k in 0 until count){val i=start+k
      Box(Modifier.width(colW).clip(RoundedCornerShape(10.dp)).background(if(k==0)Color.White.copy(alpha=.18f) else Color.Transparent).padding(vertical=4.dp),contentAlignment=Alignment.Center){
       val hr=times!!.optString(i).takeLast(5).substringBefore(":").toIntOrNull()?:0
@@ -707,7 +701,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
       Row(verticalAlignment=Alignment.Bottom){for(k in 0 until count){
        Box(Modifier.width(colW).height(62.dp),contentAlignment=Alignment.BottomCenter){
         val frac=(amounts[k]/maxA).toFloat().coerceIn(0f,1f)
-        Box(Modifier.width(20.dp).height((4f+58f*frac*grow).dp)
+        Box(Modifier.width(20.dp).height((4f+58f*frac).dp).graphicsLayer{scaleY=growAnim.value;transformOrigin=androidx.compose.ui.graphics.TransformOrigin(.5f,1f)}
          .clip(RoundedCornerShape(topStart=5.dp,topEnd=5.dp))
          .background(Brush.verticalGradient(listOf(Color(0xFF6EC6FF),Color(0xFF2E7CF6)))))}}}
       Spacer(Modifier.height(6.dp))
@@ -726,7 +720,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
        if(count>1){
         val pts=(0 until count).map{k->
          Offset((colW*(k+.5f)).toPx(),
-          size.height-(6f+(size.height-16f)*(gusts[k]/maxG).toFloat()*grow))}
+          size.height-(6f+(size.height-16f)*(gusts[k]/maxG).toFloat()*growAnim.value))}
         val path=androidx.compose.ui.graphics.Path().apply{
          moveTo(pts[0].x,pts[0].y);pts.drop(1).forEach{lineTo(it.x,it.y)}}
         val fill=androidx.compose.ui.graphics.Path().apply{
@@ -804,9 +798,10 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  val scale by animateFloatAsState(if(pressed&&onClick!=null).975f else 1f,spring(dampingRatio=.75f,stiffness=380f),label="press")
  val wx=LocalWx.current
  Column(modifier.padding(bottom=10.dp).graphicsLayer{scaleX=scale;scaleY=scale;alpha=if(pressed&&onClick!=null).92f else 1f}.then(if(onClick!=null)Modifier.clickable(interactionSource=interaction,indication=null){onClick()} else Modifier).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=when(Data.selectedTheme){"liquid"->.48f;"frosted"->.92f;else->.72f}),Color(0xFF0B3245).copy(alpha=when(Data.selectedTheme){"liquid"->.58f;"frosted"->.95f;else->.80f}))),RoundedCornerShape(24.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.28f),RoundedCornerShape(24.dp)).padding(horizontal=18.dp,vertical=16.dp)){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,Modifier.weight(1f),fontSize=13.sp,letterSpacing=1.1.sp,fontWeight=FontWeight.Medium,color=Color(0xFFB9DDE8),fontFamily=FontFamily.SansSerif);if(trailing.isNotEmpty())Text(trailing,fontSize=13.sp,color=Color.White.copy(alpha=.82f),fontFamily=FontFamily.SansSerif)};Spacer(Modifier.height(10.dp));content()}}
-@Composable fun InfoTile(title:String,summary:String,defaultExpanded:Boolean=false,content:@Composable ColumnScope.()->Unit){
+/** A small dashboard card. With [content] it opens in place, with [onOpen] it opens a page, with neither it only informs. */
+@Composable fun InfoTile(title:String,summary:String,defaultExpanded:Boolean=false,onOpen:(()->Unit)?=null,content:(@Composable ColumnScope.()->Unit)?=null){
  val ctx=LocalContext.current; val key="tile_"+title.lowercase().replace(Regex("[^a-z0-9]+"),"_")
- var expanded by remember(key){val pr=Data.prefs(ctx)
+ var opened by remember(key){val pr=Data.prefs(ctx)
   // One-time reset (v3.20.6): only Precipitation, Winter and Winter
   // Winter Driving small tap-expand tile, closed by default (Prem).
   // (Prem's choice), so collapse it and everything else once, then
@@ -817,31 +812,44 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    keep.forEach{e.putBoolean(it,true)}; e.putBoolean("tile_defaults_v5",true).apply()
   }
   mutableStateOf(pr.getBoolean(key,defaultExpanded))}
+ val expanded=opened&&content!=null
  val wx=LocalWx.current; val inGrid=LocalInGrid.current
- Column(Modifier.fillMaxWidth(if(expanded||!inGrid)1f else .485f).padding(bottom=8.dp).heightIn(min=if(expanded)0.dp else 76.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=when(Data.selectedTheme){"liquid"->.48f;"frosted"->.92f;else->.72f}),Color(0xFF0B3245).copy(alpha=when(Data.selectedTheme){"liquid"->.58f;"frosted"->.95f;else->.80f}))),RoundedCornerShape(20.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.25f),RoundedCornerShape(20.dp)).clickable{expanded=!expanded;Data.prefs(ctx).edit().putBoolean(key,expanded).apply()}.padding(horizontal=14.dp,vertical=11.dp)){
-  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,fontSize=11.sp,lineHeight=14.sp,letterSpacing=.7.sp,fontWeight=FontWeight.Medium,color=wx.faint,fontFamily=FontFamily.SansSerif);Text(summary,fontSize=13.5.sp,lineHeight=17.sp,color=wx.fg.copy(alpha=.94f),fontFamily=FontFamily.SansSerif,maxLines=3,overflow=TextOverflow.Ellipsis)};Text(if(expanded)"▾" else "▸",color=wx.dim,fontSize=18.sp,modifier=Modifier.padding(start=6.dp))}
-  if(expanded){Spacer(Modifier.height(10.dp));content()}
+ val turn=animateFloatAsState(if(expanded)90f else 0f,spring(dampingRatio=.85f,stiffness=420f),label="chevron")
+ Column(Modifier.fillMaxWidth(if(expanded||!inGrid)1f else .485f).padding(bottom=8.dp).heightIn(min=if(expanded)0.dp else 76.dp).background(Brush.verticalGradient(listOf(Color(0xFF174A5B).copy(alpha=when(Data.selectedTheme){"liquid"->.48f;"frosted"->.92f;else->.72f}),Color(0xFF0B3245).copy(alpha=when(Data.selectedTheme){"liquid"->.58f;"frosted"->.95f;else->.80f}))),RoundedCornerShape(20.dp)).border(.7.dp,Color(0xFF9FD8E8).copy(alpha=.25f),RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
+  .then(if(onOpen!=null)Modifier.clickable(onClick=onOpen) else if(content!=null)Modifier.clickable{opened=!opened;Data.prefs(ctx).edit().putBoolean(key,opened).apply()} else Modifier)
+  .animateContentSize(spring(dampingRatio=.9f,stiffness=420f)).padding(horizontal=14.dp,vertical=11.dp)){
+  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(title,fontSize=11.sp,lineHeight=14.sp,letterSpacing=.7.sp,fontWeight=FontWeight.Medium,color=wx.faint,fontFamily=FontFamily.SansSerif);Text(summary,fontSize=13.5.sp,lineHeight=17.sp,color=wx.fg.copy(alpha=.94f),fontFamily=FontFamily.SansSerif,maxLines=3,overflow=TextOverflow.Ellipsis)};if(content!=null||onOpen!=null)Text("▸",color=wx.dim,fontSize=18.sp,modifier=Modifier.padding(start=6.dp).graphicsLayer{rotationZ=turn.value})}
+  if(expanded){Spacer(Modifier.height(10.dp));content?.invoke(this)}
  }
 }
-@Composable fun PrecipitationMap(lat:Double,lon:Double,temp:Int?=null,symbol:String="",tzOffsetSec:Int?=null,onOpen:()->Unit){
+@Composable fun PrecipitationMap(lat:Double,lon:Double,temp:Int?=null,symbol:String="",tzOffsetSec:Int?=null,moving:()->Boolean={false},onOpen:()->Unit){
+ // Starting the map stalls the screen briefly, so wait until nothing is moving.
+ var ready by remember(lat,lon){mutableStateOf(false)}
+ LaunchedEffect(lat,lon){while(!ready){delay(700);snapshotFlow(moving).first{!it};delay(120);if(!moving())ready=true}}
  Box(Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(14.dp))){
-   RadarWebView(lat,lon,Modifier.fillMaxSize(),preview=true,temp=temp,symbol=symbol,tzOffsetSec=tzOffsetSec)
+   if(ready)RadarWebView(lat,lon,Modifier.fillMaxSize(),preview=true,temp=temp,symbol=symbol,tzOffsetSec=tzOffsetSec)
    // Tap anywhere on the preview opens full-screen (Prem: expand was a hassle).
    Box(Modifier.fillMaxSize().clickable{onOpen()})
    Text("Tap to open ↗",color=Color.White,fontSize=12.sp,modifier=Modifier.align(Alignment.TopEnd).padding(6.dp).background(Color(0xDD183A66),RoundedCornerShape(9.dp)).padding(horizontal=8.dp,vertical=4.dp))
  }
 }
-@Composable fun MoonCard(){
- val date=java.time.LocalDate.now(); val knownNew=java.time.LocalDate.of(2000,1,6); val days=java.time.temporal.ChronoUnit.DAYS.between(knownNew,date).toDouble();val age=((days%29.530588853)+29.530588853)%29.530588853; val illumination=((1-kotlin.math.cos(2*Math.PI*age/29.530588853))/2*100).roundToInt(); val name=when{age<1.85->"New Moon";age<5.54->"Waxing Crescent";age<9.23->"First Quarter";age<12.92->"Waxing Gibbous";age<16.61->"Full Moon";age<20.30->"Waning Gibbous";age<23.99->"Last Quarter";else->"Waning Crescent"}
- Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(name,fontSize=23.sp);Text("Approx. $illumination% illuminated",fontSize=15.sp);Text("Next full moon in ~${((14.765-age+29.530588853)%29.530588853).roundToInt()} days",fontSize=13.sp,color=LocalWx.current.dim)};Text(if(age<14.76)"◐" else "◑",fontSize=60.sp,color=LocalWx.current.fg)}
- Text("Astronomical estimate; moonrise requires a separate data source.",fontSize=11.sp,color=LocalWx.current.dim)
+class Moon(val name:String,val illumination:Int,val daysToFull:Int,val waxing:Boolean)
+fun moonToday():Moon{
+ val days=java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.of(2000,1,6),java.time.LocalDate.now()).toDouble();val age=((days%29.530588853)+29.530588853)%29.530588853
+ return Moon(when{age<1.85->"New moon";age<5.54->"Waxing crescent";age<9.23->"First quarter";age<12.92->"Waxing gibbous";age<16.61->"Full moon";age<20.30->"Waning gibbous";age<23.99->"Last quarter";else->"Waning crescent"},
+  ((1-kotlin.math.cos(2*Math.PI*age/29.530588853))/2*100).roundToInt(),((14.765-age+29.530588853)%29.530588853).roundToInt(),age<14.76)
 }
-@Composable fun WindCompass(direction:Float){val fg=LocalWx.current.fg;Canvas(Modifier.size(112.dp)){val center=Offset(size.width/2,size.height/2);drawCircle(fg.copy(alpha=.09f),size.minDimension*.47f);drawCircle(fg.copy(alpha=.45f),size.minDimension*.44f,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()));for(i in 0..35){val a=i*Math.PI/18;val r=size.minDimension*.41f;val outer=size.minDimension*.46f;drawLine(fg.copy(alpha=.35f),Offset(center.x+(r*cos(a)).toFloat(),center.y+(r*sin(a)).toFloat()),Offset(center.x+(outer*cos(a)).toFloat(),center.y+(outer*sin(a)).toFloat()),1f)};val rad=(direction-90)*Math.PI/180;drawLine(fg,center,Offset(center.x+(size.minDimension*.35*cos(rad)).toFloat(),center.y+(size.minDimension*.35*sin(rad)).toFloat()),5.dp.toPx(),StrokeCap.Round)} }
 @Composable fun Sky(code:Int,day:Boolean,cloudCover:Int=50,windKmh:Double=0.0,nowMin:Int=720,sunriseMin:Int=420,sunsetMin:Int=1140,scrollState:ScrollState?=null){
  val sceneCtx=LocalContext.current; val sceneImgs=remember{SceneImages.load(sceneCtx)}
- val phase by rememberInfiniteTransition(label="sky").animateFloat(0f,1f,infiniteRepeatable(tween(45000,easing=LinearEasing)),label="motion")
- val fast by rememberInfiniteTransition(label="fx").animateFloat(0f,1f,infiniteRepeatable(tween(24000,easing=LinearEasing)),label="particles")
+ // One clock for everything that moves. It never restarts, so clouds don't jump
+ // every 45 seconds, and it stops while another page covers the sky.
+ val clock=remember{mutableFloatStateOf(0f)}
+ val still=remember{android.provider.Settings.Global.getFloat(sceneCtx.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f}
+ val covered=openPages>0
+ LaunchedEffect(covered,still){if(!covered&&!still){var last=withFrameNanos{it};while(true)withFrameNanos{now->clock.floatValue=(clock.floatValue+((now-last)/1e9f).coerceIn(0f,.1f))%1440f;last=now}}}
  val rain=code in 51..67||code in 80..82;val thunder=code in 95..99;val snow=code in 71..77||code in 85..86;val fog=code==45||code==48
+ @Composable fun ease(on:Boolean,label:String)=animateFloatAsState(if(on)1f else 0f,tween(600),label=label)
+ val rainA by ease(rain,"rain");val thunderA by ease(thunder,"thunder");val snowA by ease(snow,"snow");val fogA by ease(fog,"fog")
  // Same lake/hills/greenery place at every hour; light follows the
  // city's real sunrise/sunset. dayF 0=night 1=full day, warmF peaks
  // at sunrise/sunset. Animated so changing city crossfades smoothly.
@@ -850,10 +858,17 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
  val elev=if(sunProg in 0f..1f)sin(sunProg*3.14159f) else -0.25f
  val dayTarget=((elev+0.12f)/0.55f).coerceIn(0f,1f)
  val warmTarget=maxOf(0f,1f-abs(nowMin-sunriseMin)/95f,1f-abs(nowMin-sunsetMin)/95f)
- val dayF by animateFloatAsState(dayTarget,tween(2200),label="dayF")
- val warmF by animateFloatAsState(warmTarget,tween(2200),label="warmF")
- val sunProgA by animateFloatAsState(sunProg.coerceIn(-0.25f,1.25f),tween(2200),label="sunProg")
+ val dayF by animateFloatAsState(dayTarget,tween(900),label="dayF")
+ val warmF by animateFloatAsState(warmTarget,tween(900),label="warmF")
+ val sunProgA by animateFloatAsState(sunProg.coerceIn(-0.25f,1.25f),tween(900),label="sunProg")
+ val dayA by ease(nowMin in sunriseMin..sunsetMin,"day")
+ val sunriseA by animateFloatAsState(maxOf(0f,1f-abs(nowMin-sunriseMin)/80f),tween(600),label="sunrise")
+ val sunsetA by animateFloatAsState(maxOf(0f,1f-abs(nowMin-sunsetMin)/80f),tween(600),label="sunset")
+ val sunTarget=if(sunProg in 0f..1f)(when{rain||thunder||snow||fog->.05f;code==0->1f;code==1->.8f;code==2->.5f;else->.14f}*(1f-cloudCover.coerceIn(0,100)/130f).coerceIn(.08f,1f)).coerceIn(0f,1f) else 0f
+ val sunA by animateFloatAsState(sunTarget,tween(600),label="sun")
+ val fx=remember{SkyFx()}
  Canvas(Modifier.fillMaxSize()){
+  val phase=clock.floatValue/45f;val fast=clock.floatValue/24f
   fun mix(night:Color,dayC:Color,warm:Color?=null):Color{
    var c=lerp(night,dayC,dayF)
    if(warm!=null)c=lerp(c,warm,warmF*.65f)
@@ -878,11 +893,6 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   drawContext.canvas.translate(0f,parallaxY.coerceAtLeast(-sceneBottom*.55f))
   // Original painterly scene images crossfaded by real sunrise/sunset:
   // sunrise/sunset weights peak at those times, day between, night else.
-  val wSunrise=maxOf(0f,1f-abs(nowMin-sunriseMin)/80f)
-  val wSunset=maxOf(0f,1f-abs(nowMin-sunsetMin)/80f)
-  val isDayTime=nowMin in sunriseMin..sunsetMin
-  val wDay=if(isDayTime)(1f-maxOf(wSunrise,wSunset)).coerceAtLeast(0f) else 0f
-  val wNight=if(isDayTime)0f else (1f-maxOf(wSunrise,wSunset)).coerceAtLeast(0f)
   fun DrawScope.drawScene(name:String,alpha:Float){
    if(alpha<=.01f)return
    val img=sceneImgs[name]?:return
@@ -896,30 +906,27 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
      dstOffset=androidx.compose.ui.unit.IntOffset(0,0),dstSize=androidx.compose.ui.unit.IntSize(W.toInt(),sceneBottom.toInt()),alpha=alpha.coerceIn(0f,1f))
   }
   // Base phase opaque, warm phase blended over it
-  if(isDayTime){drawScene("day",1f)}else{drawScene("night",1f)}
-  drawScene("sunrise",wSunrise);drawScene("sunset",wSunset)
+  if(dayA<1f)drawScene("night",1f)
+  drawScene("day",dayA);drawScene("sunrise",sunriseA);drawScene("sunset",sunsetA)
   if(sceneImgs.isEmpty())drawRect(Brush.verticalGradient(listOf(Color(0xFF33507F),Color(0xFF1E6FA8),Color(0xFF14573F)),0f,sceneBottom),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
   // Condition grade over the painted scene (Prem: weather must read
   // in the scene itself): snow whitens ground, rain/thunder wet-dark,
   // fog pales, heavy cloud greys the sky.
   val coverF=cloudCover.coerceIn(0,100)/100f
-  if(snow){
-   drawRect(Color(0xFFDCEBF5).copy(alpha=.20f),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
-   drawRect(Brush.verticalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.62f)),sceneBottom*.62f,sceneBottom),topLeft=Offset(0f,sceneBottom*.62f),size=androidx.compose.ui.geometry.Size(W,sceneBottom*.38f))
+  if(snowA>.01f){
+   drawRect(Color(0xFFDCEBF5).copy(alpha=.20f*snowA),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
+   drawRect(Brush.verticalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.62f*snowA)),sceneBottom*.62f,sceneBottom),topLeft=Offset(0f,sceneBottom*.62f),size=androidx.compose.ui.geometry.Size(W,sceneBottom*.38f))
   }
-  if(rain)drawRect(Color(0xFF1C2E3E).copy(alpha=.30f),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
-  if(thunder)drawRect(Color(0xFF101A28).copy(alpha=.44f),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
-  if(fog)drawRect(Color(0xFFE8EEF2).copy(alpha=.34f),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
+  if(rainA>.01f)drawRect(Color(0xFF1C2E3E).copy(alpha=.30f*rainA),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
+  if(thunderA>.01f)drawRect(Color(0xFF101A28).copy(alpha=.44f*thunderA),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
+  if(fogA>.01f)drawRect(Color(0xFFE8EEF2).copy(alpha=.34f*fogA),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
   if(!snow&&!rain&&!thunder&&!fog&&(code>=3||coverF>.55f))
    drawRect(Brush.verticalGradient(listOf(Color(0xFF5E7488).copy(alpha=.22f+.34f*coverF),Color.Transparent),0f,sceneBottom*.62f),size=androidx.compose.ui.geometry.Size(W,sceneBottom*.62f))
   // Visible sun disc by real time of day (Prem: no sun even daytime).
   // Drawn before clouds so cloud cover covers it when cloudy.
-  if(isDayTime&&sunProg in 0f..1f){
+  run{
    val sunX=W*(.14f+.72f*sunProgA.coerceIn(0f,1f))
-   val sunY=sceneBottom*(.44f-.30f*elev.coerceIn(0f,1f))
-   val clearF=when{rain||thunder||snow||fog->.05f;code==0->1f;code==1->.8f;code==2->.5f;else->.14f}
-   val cloudF=(1f-cloudCover.coerceIn(0,100)/130f).coerceIn(.08f,1f)
-   val sunA=(clearF*cloudF).coerceIn(0f,1f)
+   val sunY=sceneBottom*(.44f-.30f*sin(sunProgA.coerceIn(0f,1f)*3.14159f))
    if(sunA>.03f){
     // Proper glare: wide halo, rotating rays, bright core, and a
     // shimmering reflection column on the lake below the sun.
@@ -957,11 +964,7 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
    val y=(.05f+(i%7)*.070f)*sceneBottom
    val r=W*(.24f+(i%3)*.07f)
    val base=if(greyCloud)mix(Color(0xFF3E5064),Color(0xFF66798C),Color(0xFF6E5E6E)) else if(i%2==0)cloudCol else cloudDark
-   // layered puffs so clouds read as clouds, not one soft oval
-   for(k in 0..3){
-    val px=x+(k-1.5f)*r*.42f;val py=y+((k%2)*2-1)*r*.07f;val pr=r*(.62f-(k%2)*.14f)
-    drawOval(Brush.radialGradient(listOf(base.copy(alpha=cloudAlpha),Color.Transparent),Offset(px,py),pr),topLeft=Offset(px-pr,py-pr*.30f),size=androidx.compose.ui.geometry.Size(pr*2,pr*.60f))
-   }
+   fx.cloud(this,x,y,r,base,cloudAlpha)
   }
   // Water shimmer sparkle over the painted lake
   for(i in 0..34){
@@ -973,87 +976,20 @@ fun JSONObject.num(key:String,i:Int)=optJSONArray(key)?.optDouble(i,0.0)?.roundT
   }
   // Grass/bush sway overlay along the shore, driven by real wind
   val windF=(windKmh/55.0).toFloat().coerceIn(0f,1.4f)
-  fun hash2(i:Int,salt:Int):Float{var h=(i+1)*374761393+salt*668265263;h=(h xor (h ushr 13))*1274126177;h=h xor (h ushr 16);return (h and 0xFFFFFF)/16777216f}
-  val bladeCols=listOf(Color(0xFF57C49A),Color(0xFF2A9A72),Color(0xFFA8D97E),Color(0xFF1E7A5E))
-  for(i in 0..899){
-   val xf=hash2(i,71);val depth=hash2(i,72)
-   val gy=sceneBottom*(.86f+depth*.135f);val gx=xf*W
-   val bh=(3f+depth*depth*13f)*(.55f+hash2(i,73)*.9f)
-   val gust=sin(phase*6.283f*(2f+windF*3f)-xf*9f+depth*3f)
-   val lean=(windF*9f+gust*(1.5f+windF*5.5f))*(.35f+depth)
-   val sway=sin(phase*6.283f*2f+i*.37f)*(.6f+windF*2f)
-   drawLine(bladeCols[i%4].copy(alpha=.35f+depth*.45f),Offset(gx,gy),Offset(gx+lean+sway,gy-bh.dp.toPx()),.8f+depth*1.2f,StrokeCap.Round)
-  }
-  val bushDark=mix(Color(0xFF0E4D3A),Color(0xFF3E7A44),Color(0xFF4E6E3E))
-  val bushLite=mix(Color(0xFF2A8A6E),Color(0xFF74B45E),Color(0xFF93A257))
-  fun DrawScope.swayBush(cx:Float,baseY:Float,r:Float,seed:Int){
-   val sway=sin(phase*6.283f*(1.5f+windF*2.5f)+seed*1.7f)*(1.5f+windF*7f)
-   for(k in 0..8){
-    val ang=hash2(seed*10+k,91)*6.283f;val dist=hash2(seed*10+k,92)*r*.62f
-    val bx=cx+cos(ang)*dist+sway*(.4f+hash2(seed*10+k,93)*.6f)
-    val by=baseY-r*.55f+sin(ang)*dist*.55f
-    val br=r*(.34f+hash2(seed*10+k,94)*.34f)
-    drawCircle(Brush.radialGradient(listOf(bushLite.copy(alpha=.55f),bushDark.copy(alpha=.55f)),Offset(bx-br*.3f,by-br*.35f),br*1.4f),br,Offset(bx,by))
-   }
-  }
+  fx.grass(this,W,sceneBottom,phase,windF)
   // Fade scene into deep blue cards area + header readability scrim
   drawRect(Brush.verticalGradient(listOf(Color.Transparent,deepBlue),sceneBottom-40.dp.toPx(),sceneBottom),topLeft=Offset(0f,sceneBottom-40.dp.toPx()),size=androidx.compose.ui.geometry.Size(W,40.dp.toPx()))
   drawRect(Brush.horizontalGradient(listOf(Color(0xFF10263A).copy(alpha=.34f),Color.Transparent),0f,W*.62f),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
   drawRect(Brush.verticalGradient(listOf(Color(0xFF10263A).copy(alpha=.16f+.14f*dayF),Color.Transparent)),size=androidx.compose.ui.geometry.Size(W,sceneBottom))
   drawContext.canvas.restore()
-  if(fog)for(i in 0..7){val y=size.height*(.18f+i*.1f)+sin(phase*6.283f+i)*8f;drawRect(Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.20f),Color.Transparent)),topLeft=Offset(0f,y),size=androidx.compose.ui.geometry.Size(size.width,size.height*.045f))}
-  if(thunder&&(fast in .48f.. .52f||fast in .86f.. .89f))drawRect(Color.White.copy(alpha=.18f))
- // Layered soft particles like the reference: many blurred flakes of
- // varying size/depth drifting slowly (snow), or fine slanted streaks
- // (rain). Depth drives size, alpha, blur halo and fall speed.
+  if(fogA>.01f)for(i in 0..7){val y=size.height*(.18f+i*.1f)+sin(phase*6.283f+i)*8f;drawRect(Brush.horizontalGradient(listOf(Color.Transparent,Color.White.copy(alpha=.20f*fogA),Color.Transparent)),topLeft=Offset(0f,y),size=androidx.compose.ui.geometry.Size(size.width,size.height*.045f))}
+  if(thunder&&(fast%1f in .48f.. .52f||fast%1f in .86f.. .89f))drawRect(Color.White.copy(alpha=.18f))
  val drift=(windKmh/60.0).toFloat().coerceIn(0f,1.2f)
- // Per-particle hash randomization: x, y phase, depth, speed, sway and
- // size each come from an independent integer hash of the index, so no
- // rows, columns, diagonals or lines form (the old i*irrational seeds
- // were correlated and drew a visible lattice). Fall cycles and sway
- // frequencies are whole numbers so the 24s loop is seamless.
- fun rnd(i:Int,salt:Int):Float{
-   var h=(i+1)*374761393+salt*668265263
-   h=(h xor (h ushr 13))*1274126177
-   h=h xor (h ushr 16)
-   return (h and 0xFFFFFF)/16777216f
- }
- if(snow)for(i in 0 until when(code){71,85->85;75,86->265;else->160}){
-   val seedX=rnd(i,11); val seedY=rnd(i,23); val depth=rnd(i,37)
-   val tier=rnd(i,41); val sizeJ=rnd(i,53); val alphaJ=rnd(i,67)
-   val swayPhase=rnd(i,71)*6.283f; val swayAmp=(2f+rnd(i,83)*(4f+depth*11f))
-   val swayCycles=1+(rnd(i,97)*3f).toInt()          // 1..3 whole cycles
-   val cycles=if(rnd(i,101)<.45f+depth*.35f)2f else 1f  // whole falls/loop
-   val y=(((seedY+fast*cycles)%1f)*1.06f-.03f)*size.height
-   val sway=sin(fast*swayCycles*6.283f+swayPhase)*swayAmp
-   val x=seedX*size.width+sway+drift*(3f+depth*9f)
-   // Premium subtle: mostly tiny flakes, few medium soft, very few
-   // large faint (tier is random, not index bands).
-   val r=when{ tier<.72f -> (.5f+depth*.75f); tier<.92f -> (1.25f+depth*.75f); else -> (2.4f+depth*1.1f) }*(0.8f+sizeJ*.45f)
-   val a=(when{ tier<.72f -> .15f+depth*.28f; tier<.92f -> .18f+depth*.20f; else -> .07f+depth*.08f })*(0.75f+alphaJ*.5f)
-   val rPx=r.dp.toPx()
-   if(tier>=.72f)drawCircle(Brush.radialGradient(
-     listOf(Color(0xFFEDF4FA).copy(alpha=a*.5f),Color.Transparent),
-     Offset(x,y),rPx*2.6f),rPx*2.6f,Offset(x,y))
-   drawCircle(Color(0xFFEDF4FA).copy(alpha=a.coerceAtMost(.5f)),rPx,Offset(x,y))
- }
- // Realistic rain: many short, thin, faint drops, hash-randomized like
- // the snow so no lines/columns form. Whole fall cycles = seamless.
- if(rain||thunder)for(i in 0 until when(code){51,53,61,80->110;65,82,95,96,99->450;else->240}){
-   val seedX=rnd(i,211); val seedY=rnd(i,223); val depth=rnd(i,227)
-   val jitter=rnd(i,229); val alphaJ=rnd(i,233)
-   val cycles=(15f+depth*13f+jitter*4f).toInt().toFloat()  // whole falls/loop
-   val y=(((seedY+fast*cycles)%1f)*1.06f-.03f)*size.height
-   val x=seedX*size.width+drift*(2f+depth*6f)
-   val len=(8f+depth*10f)*(0.75f+jitter*.5f)
-   val lenPx=len.dp.toPx()
-   val slant=lenPx*(.06f+drift*.16f)
-   drawLine(Color(0xFFBFD4EA).copy(alpha=((.08f+depth*.17f)*(0.7f+alphaJ*.6f)).coerceAtMost(.3f)),
-     Offset(x,y),Offset(x-slant,y+lenPx),(0.55f+depth*.5f).dp.toPx(),StrokeCap.Round)
- }
+ if(snowA>.01f)fx.snow(this,when(code){71,85->85;75,86->265;else->160},fast,drift,snowA)
+ val wet=maxOf(rainA,thunderA)
+ if(wet>.01f)fx.rain(this,when(code){51,53,61,80->110;65,82,95,96,99->450;else->240},fast,drift,wet)
  }
 }
-
 
 @Composable fun BottomTabs(current:Int,go:(Int)->Unit){
   Row(Modifier.widthIn(max=760.dp).fillMaxWidth().navigationBarsPadding().padding(horizontal=12.dp).padding(bottom=8.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF0B3547).copy(alpha=.82f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(28.dp)).padding(horizontal=6.dp,vertical=6.dp),horizontalArrangement=Arrangement.SpaceBetween){
@@ -1079,9 +1015,9 @@ var openPages by mutableIntStateOf(0)
 @Composable fun TabPage(tab:Int,go:(Int)->Unit,close:()->Unit,content:@Composable ()->Unit){
  FullScreen(close){
   Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF164E6E),Color(0xFF0B3547)))).windowInsetsPadding(WindowInsets.safeDrawing),horizontalAlignment=Alignment.CenterHorizontally){
-   val fade=remember{Animatable(0.65f)}
-   LaunchedEffect(Unit){fade.animateTo(1f,tween(145))}
-   Box(Modifier.fillMaxWidth().weight(1f).graphicsLayer{alpha=fade.value}){content()}
+   val fade=remember{Animatable(0f)}
+   LaunchedEffect(Unit){fade.animateTo(1f,tween(220,easing=FastOutSlowInEasing))}
+   Box(Modifier.fillMaxWidth().weight(1f).graphicsLayer{alpha=fade.value;translationY=(1f-fade.value)*18.dp.toPx()}){content()}
    BottomTabs(tab,go)
   }
  }

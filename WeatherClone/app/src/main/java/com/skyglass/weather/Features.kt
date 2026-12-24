@@ -235,8 +235,9 @@ internal fun precipEvents(p:Place,h24:Boolean,now:Long,j:JSONObject):List<Precip
 }
 
 // ---------- Winter extras ----------
-@Composable fun WinterCard(h:JSONObject,c:JSONObject){
- val imp=Units.imperial(androidx.compose.ui.platform.LocalContext.current)
+/** Snow and freezing rain over the next 24 hours, part of the road conditions card. */
+class Winter(val snow24:Double,val freezeHours:Int,val snowHours:Int,val start:Int)
+fun winterAhead(h:JSONObject,c:JSONObject):Winter{
  val times=h.optJSONArray("time"); val now=c.optString("time").take(13)
  val start=(0 until (times?.length()?:0)).firstOrNull{times!!.optString(it).take(13)==now}?:0
  var snow24=0.0; var freezeHours=0; var snowHours=0
@@ -246,7 +247,10 @@ internal fun precipEvents(p:Place,h24:Boolean,now:Long,j:JSONObject):List<Precip
   if(code in listOf(56,57,66,67)) freezeHours++
   if(code in 71..77||code in 85..86) snowHours++
  }
- InfoTile("WINTER · NEXT 24 HOURS","Snow ${Units.snowCm(snow24,imp)}"+if(freezeHours>0)" · ⚠ freezing rain" else "",defaultExpanded=snow24>0||freezeHours>0){
+ return Winter(snow24,freezeHours,snowHours,start)
+}
+@Composable fun WinterLines(h:JSONObject,w:Winter,imp:Boolean){
+ val snow24=w.snow24;val freezeHours=w.freezeHours;val snowHours=w.snowHours;val start=w.start
   if(snow24>0)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
    for(span in listOf(3,6,12,24)){
     val amounts=(start until start+span).mapNotNull{h.optJSONArray("snowfall")?.optDouble(it)?.takeIf{v->v.isFinite()}}
@@ -258,7 +262,6 @@ internal fun precipEvents(p:Place,h24:Boolean,now:Long,j:JSONObject):List<Precip
             freezeHours>0->"⚠ Freezing-rain risk: possible ($freezeHours h forecast)"
             else->"Freezing-rain risk: none forecast"},fontSize=16.sp,
        color=if(freezeHours>0)LocalWx.current.warn else LocalWx.current.fg)
- }
 }
 
 // ---------- Share a weather card image ----------
