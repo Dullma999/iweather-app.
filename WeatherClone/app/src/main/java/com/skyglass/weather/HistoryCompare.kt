@@ -116,7 +116,7 @@ fun HistoryCompareCard(place: Place, daily: JSONObject, todayIdx: Int, imperial:
                 } + if (!wind.isNaN()) " · wind to ${wind.roundToInt()} ${if (imperial) "mph" else "km/h"}" else "",
                 color = Color(0xFFBFE3FF), fontSize = 14.sp
             )
-            Text("Real archive data (Open-Meteo ERA5) for ${place.name.substringBefore(",")}.", color = LocalWx.current.dim, fontSize = 12.sp)
+            Text("Archive data (Open-Meteo ERA5) for ${displayCity(place.name)}.", color = LocalWx.current.dim, fontSize = 12.sp)
         }
     }
 }

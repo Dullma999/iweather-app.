@@ -21,8 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
@@ -32,39 +30,82 @@ import java.io.FileOutputStream
 import kotlin.math.*
 
 // ---------- Severe weather alerts (Environment Canada + NWS, real feeds) ----------
-data class WxAlert(val id:String,val title:String,val area:String,val source:String,val severity:String="")
+data class WxAlert(val id:String,val title:String,val area:String,val source:String,val severity:String="",val detail:String="",val nearby:Boolean=false,val until:Long=0L)
+/** OK = every place was really checked. FAILED = a service could not be reached, so
+ *  "no alerts" must not be claimed. NOT_COVERED = no official feed for the area. */
+enum class AlertState{LOADING,OK,FAILED,NOT_COVERED}
+data class AlertCheck(val alerts:List<WxAlert>,val state:AlertState)
 object Alerts {
- fun fetchFor(places:List<Place>):List<WxAlert>{
-  val out=mutableListOf<WxAlert>()
-  for(p in places.distinctBy{"${it.lat},${it.lon}"}.take(8)){
-   // Environment Canada (MSC GeoMet OGC API, weather-alerts collection).
-   runCatching{
-    val bbox="${p.lon-0.4},${p.lat-0.4},${p.lon+0.4},${p.lat+0.4}"
-    val j=Data.get("https://api.weather.gc.ca/collections/weather-alerts/items?bbox=$bbox&f=json&limit=20")
-    val feats=j.optJSONArray("features")
-    for(i in 0 until (feats?.length()?:0)){
-     val f=feats!!.optJSONObject(i)?:continue
-     val pr=f.optJSONObject("properties")?:continue
-     val status=pr.optString("status_en",pr.optString("status",""))
-     if(status.contains("ended",true)||status.contains("cancel",true)) continue
-     val title=listOf("alert_name_en","name_en","event_en","title_en","alert_type_en","type_en").firstNotNullOfOrNull{pr.optString(it).ifBlank{null}} ?: "Weather alert"
-     val area=listOf("area_name_en","area_en","region_en","location_en").firstNotNullOfOrNull{pr.optString(it).ifBlank{null}} ?: p.name.substringBefore(",")
-     val id=f.optString("id").ifBlank{pr.optString("alert_id").ifBlank{"$title|$area"}}
-     out+=WxAlert("ec:$id","$title — ${p.name.substringBefore(",")}",area,"Environment Canada",pr.optString("severity_en",pr.optString("severity")))
-    }
-   }
-   // US National Weather Service (point must be in the US; errors ignored).
-   runCatching{
-    val j=Data.get("https://api.weather.gov/alerts/active?point=${p.lat},${p.lon}")
-    val feats=j.optJSONArray("features")
-    for(i in 0 until (feats?.length()?:0)){
-     val pr=feats!!.optJSONObject(i)?.optJSONObject("properties")?:continue
-     val event=pr.optString("event").ifBlank{"Weather alert"}
-     out+=WxAlert("nws:"+pr.optString("id").ifBlank{"$event|${p.name}"},"$event — ${p.name.substringBefore(",")}",pr.optString("areaDesc"),"National Weather Service",pr.optString("severity"))
-    }
-   }
+ private fun time(s:String)=runCatching{java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli()}.getOrDefault(0L)
+ private fun cap(s:String)=s.trim().replaceFirstChar{it.uppercase()}
+ private fun inRing(ring:org.json.JSONArray,lat:Double,lon:Double):Boolean{
+  var inside=false; var k=ring.length()-1
+  for(i in 0 until ring.length()){
+   val a=ring.getJSONArray(i); val b=ring.getJSONArray(k); k=i
+   if((a.getDouble(1)>lat)!=(b.getDouble(1)>lat)&&
+     lon<(b.getDouble(0)-a.getDouble(0))*(lat-a.getDouble(1))/(b.getDouble(1)-a.getDouble(1))+a.getDouble(0)) inside=!inside
   }
-  return out.distinctBy{(it.title.substringBefore(" —").trim()+"|"+it.area.trim()).lowercase()}
+  return inside
+ }
+ private fun covers(geometry:JSONObject?,p:Place):Boolean{
+  val co=geometry?.optJSONArray("coordinates")?:return false
+  fun poly(rings:org.json.JSONArray)=rings.length()>0&&inRing(rings.getJSONArray(0),p.lat,p.lon)&&
+   (1 until rings.length()).none{inRing(rings.getJSONArray(it),p.lat,p.lon)}
+  return runCatching{ when(geometry.optString("type")){
+   "Polygon"->poly(co); "MultiPolygon"->(0 until co.length()).any{poly(co.getJSONArray(it))}; else->false } }.getOrDefault(false)
+ }
+ // Environment Canada: the feed is searched ~40 km around the place, so each
+ // alert is matched to its own polygon. Alerts for a neighbouring region are
+ // kept, but always labelled with that region, never with your city.
+ internal fun parseEc(j:JSONObject,p:Place,city:String):List<WxAlert>{
+  val here=mutableListOf<WxAlert>(); val near=linkedMapOf<String,MutableList<WxAlert>>()
+  val feats=j.optJSONArray("features")
+  for(i in 0 until (feats?.length()?:0)){
+   val f=feats!!.optJSONObject(i)?:continue; val pr=f.optJSONObject("properties")?:continue
+   val status=pr.optString("status_en")
+   if(status.contains("ended",true)||status.contains("cancel",true)) continue
+   val name=cap(pr.optString("alert_name_en").ifBlank{"Weather alert"})
+   val area=pr.optString("feature_name_en")
+   val id=f.optString("id").ifBlank{"$name|$area"}
+   val sev=pr.optString("risk_colour_en"); val text=pr.optString("alert_text_en")
+   if(covers(f.optJSONObject("geometry"),p)) here+=WxAlert("ec:$id","$name — $city",area,"Environment Canada",sev,text,until=time(pr.optString("event_end_datetime")))
+   else near.getOrPut(name){mutableListOf()}+=WxAlert("ec:$id",name,area,"Environment Canada",sev,text,true)
+  }
+  // One line per nearby alert type, and only when it is not already active here.
+  return here+near.filterKeys{n->here.none{it.title.startsWith("$n —")}}.map{(n,l)->
+   l.first().copy(title="$n — nearby",area=l.map{it.area}.distinct().joinToString(", ")) }
+ }
+ private fun check(p:Place):AlertCheck{
+  val city=displayCity(p.name); val out=mutableListOf<WxAlert>(); var failed=false; var covered=false
+  if(p.lat in 41.0..84.0&&p.lon in -142.0..-52.0){
+   covered=true
+   runCatching{ parseEc(Data.get("https://api.weather.gc.ca/collections/weather-alerts/items?bbox=${p.lon-0.4},${p.lat-0.4},${p.lon+0.4},${p.lat+0.4}&f=json&limit=100"),p,city) }
+    .onSuccess{out+=it}.onFailure{failed=true}
+  }
+  if(p.lat in 13.0..72.0&&(p.lon in -180.0..-64.0||p.lon>144.0)) runCatching{
+   val feats=Data.get("https://api.weather.gov/alerts/active?point=${"%.4f,%.4f".format(java.util.Locale.US,p.lat,p.lon)}").optJSONArray("features")
+   covered=true
+   for(i in 0 until (feats?.length()?:0)){
+    val pr=feats!!.optJSONObject(i)?.optJSONObject("properties")?:continue
+    val event=cap(pr.optString("event").ifBlank{"Weather alert"})
+    // NWS reissues an alert under a new id at every update: identify it by event, place and start.
+    out+=WxAlert("nws:$event|$city|"+pr.optString("onset").ifBlank{pr.optString("effective")},"$event — $city",pr.optString("areaDesc"),"National Weather Service",pr.optString("severity"),pr.optString("description"),until=time(pr.optString("ends").ifBlank{pr.optString("expires")}))
+   }
+  }.onFailure{
+   // 400/404 means the point is outside the US, not that the check failed.
+   if(it.message!="HTTP 400"&&it.message!="HTTP 404"){covered=true;failed=true}
+  }
+  return AlertCheck(out,if(failed)AlertState.FAILED else if(covered)AlertState.OK else AlertState.NOT_COVERED)
+ }
+ fun fetchFor(places:List<Place>):AlertCheck{
+  val unique=places.distinctBy{"${it.lat},${it.lon}"}
+  if(unique.isEmpty()) return AlertCheck(emptyList(),AlertState.OK)
+  val pool=java.util.concurrent.Executors.newFixedThreadPool(minOf(4,unique.size))
+  val results=try{ pool.invokeAll(unique.map{p->java.util.concurrent.Callable{check(p)}}).map{it.get()} } finally{ pool.shutdown() }
+  return AlertCheck(results.flatMap{it.alerts}.distinctBy{(it.title.substringBefore(" —").trim()+"|"+it.area.trim()).lowercase()},
+   when{ results.any{it.state==AlertState.FAILED}->AlertState.FAILED
+    results.any{it.state==AlertState.NOT_COVERED}->AlertState.NOT_COVERED
+    else->AlertState.OK })
  }
  // True only if a notification was actually posted. Dedupe is recorded
  // AFTER posting, so an alert seen as an in-app banner (or while permission
@@ -74,9 +115,12 @@ object Alerts {
   val nm=ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
   return nm.areNotificationsEnabled()
  }
+ /** A channel the user switched off in Android settings drops notifications silently. */
+ fun channelOff(ctx:Context,precip:Boolean):Boolean=(ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+  .getNotificationChannel(if(precip)"precip_alerts" else "weather_alerts")?.importance==NotificationManager.IMPORTANCE_NONE
  @android.annotation.SuppressLint("MissingPermission")
- private fun notifyNow(ctx:Context,key:String,title:String,text:String,precip:Boolean=false):Boolean{
-  if(!canPost(ctx)) return false
+ private fun notifyNow(ctx:Context,key:String,title:String,text:String,precip:Boolean=false,until:Long=0L):Boolean{
+  if(!canPost(ctx)||channelOff(ctx,precip)) return false
   val nm=ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
   nm.createNotificationChannel(NotificationChannel("weather_alerts","Weather alerts",NotificationManager.IMPORTANCE_HIGH).apply{description="Severe weather alerts"})
   // Rain/snow start+end: own channel so the small ding applies even
@@ -94,21 +138,35 @@ object Alerts {
    .setSmallIcon(R.drawable.ic_stat_cloud).setColor(0xFF4DA3FF.toInt())
    .setContentTitle(title).setContentText(text)
    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-   .setContentIntent(intent).setAutoCancel(true).build()
+   .setContentIntent(intent).setAutoCancel(true)
+   .setCategory(NotificationCompat.CATEGORY_EVENT)
+   // Remove it by itself once the weather is over.
+   .apply{val left=until-System.currentTimeMillis();if(left>0)setTimeoutAfter(left)}.build()
   return runCatching{ nm.notify(key.hashCode(),n); true }.getOrDefault(false)
  }
- @Synchronized fun post(ctx:Context,key:String,title:String,text:String,precip:Boolean=false):Boolean{
+ @Synchronized fun post(ctx:Context,key:String,title:String,text:String,precip:Boolean=false,until:Long=0L):Boolean{
   val prefs=Data.prefs(ctx)
   // v2 namespace: ids recorded by older builds (possibly never posted) get a fresh chance.
   val seen=prefs.getStringSet("notified_ids_v2",emptySet())!!.toMutableSet()
   if(key in seen) return false
-  if(!notifyNow(ctx,key,title,text,precip)) return false
+  if(!notifyNow(ctx,key,title,text,precip,until)) return false
   val order=org.json.JSONArray(prefs.getString("notice_order","[]")?:"[]")
   if(order.length()==0)seen.forEach{order.put(it)}
   order.put(key);seen.add(key)
   while(order.length()>300)seen.remove(order.remove(0).toString())
   prefs.edit().putString("notice_order",order.toString()).apply()
   prefs.edit().putStringSet("notified_ids_v2",seen).apply()
+  return true
+ }
+ fun postAlert(ctx:Context,a:WxAlert)=post(ctx,a.id,"⚠ "+a.title,
+  listOf(a.area+" · "+a.source,a.detail.trim().take(600)).filter{it.isNotBlank()}.joinToString("\n\n"),until=a.until)
+ /** Rain/snow start or end. The predicted minute moves a little at every check,
+  *  so the same kind of event within 90 minutes is one event, not a new one. */
+ @Synchronized fun postPrecip(ctx:Context,e:PrecipEvent):Boolean{
+  val pr=Data.prefs(ctx); val slot="precipSent:"+e.kind
+  if(kotlin.math.abs(e.at-pr.getLong(slot,0L))<90*60000L) return false
+  if(!notifyNow(ctx,slot,e.title,e.text,precip=true,until=maxOf(e.at,System.currentTimeMillis())+60*60000L)) return false
+  pr.edit().putLong(slot,e.at).apply()
   return true
  }
  fun postTest(ctx:Context):Boolean=notifyNow(ctx,"test:"+System.currentTimeMillis(),
@@ -136,54 +194,44 @@ fun precipNextHour(p:Place):HourOutlook{
 fun rainStartingInMinutes(p:Place):Int?=precipNextHour(p).first
 
 // Rain AND snow, starting AND ending, with clock times (Open-Meteo
-// minutely_15). Returns (dedupe key, title, text) events worth posting
-// now: a start or end within the next ~45 minutes. Worker runs every
-// ~30 min, so the window overlaps checks; dedupe keys stop repeats.
-fun precipEvents(p:Place):List<Triple<String,String,String>>{
- val j=Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&current=precipitation,rain,snowfall,weather_code&minutely_15=precipitation,rain,snowfall,weather_code&forecast_days=2")
- val cur=j.optJSONObject("current")?:return emptyList()
+// minutely_15): events within the next ~45 minutes. The worker runs every
+// ~30 min, so the window overlaps checks.
+class PrecipEvent(val kind:String,val at:Long,val title:String,val text:String)
+fun precipEvents(p:Place,h24:Boolean):List<PrecipEvent> = precipEvents(p,h24,System.currentTimeMillis(),
+ Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&timeformat=unixtime&minutely_15=precipitation,rain,snowfall,weather_code&forecast_days=2"))
+internal fun precipEvents(p:Place,h24:Boolean,now:Long,j:JSONObject):List<PrecipEvent>{
  val m=j.optJSONObject("minutely_15")?:return emptyList()
  val times=m.optJSONArray("time")?:return emptyList()
  val precip=m.optJSONArray("precipitation")?:return emptyList()
- val rain=m.optJSONArray("rain"); val snow=m.optJSONArray("snowfall"); val codes=m.optJSONArray("weather_code")
- val now=cur.optString("time")
- val start=(0 until times.length()).firstOrNull{times.optString(it)>=now}?:return emptyList()
+ val snow=m.optJSONArray("snowfall"); val codes=m.optJSONArray("weather_code")
+ val offset=j.optInt("utc_offset_seconds"); val quarter=15*60000L
+ // Each total covers the 15 minutes ENDING at its timestamp.
+ fun from(i:Int)=times.optLong(i)*1000-quarter
+ val start=(0 until times.length()).firstOrNull{times.optLong(it)*1000>now}?:return emptyList()
+ val last=times.length()-1
  fun wet(i:Int)=precip.optDouble(i,0.0)>0.05||(snow?.optDouble(i,0.0)?:0.0)>0.05
  fun kind(i:Int):String{
   val code=codes?.optInt(i,-1)?:-1
-  return if((snow?.optDouble(i,0.0)?:0.0)>0.05||code in 71..77||code in 85..86) "Snow" else "Rain"
+  return when{ code in listOf(56,57,66,67)->"Freezing rain"
+   (snow?.optDouble(i,0.0)?:0.0)>0.05||code in 71..77||code in 85..86->"Snow"; else->"Rain" }
  }
- fun clock(i:Int):String{
-  val hhmm=times.optString(i).takeLast(5)
-  val h=hhmm.substringBefore(":").toIntOrNull()?:return hhmm
-  val min=hhmm.substringAfter(":")
-  return "${if(h%12==0)12 else h%12}:$min ${if(h<12)"AM" else "PM"}"
- }
- val city=p.name.substringBefore(",")
- val out=mutableListOf<Triple<String,String,String>>()
- val horizon=min(start+3,times.length()-1) // starts/ends within ~45 min
+ fun icon(k:String)=if(k=="Rain")"🌧" else "❄"
+ fun clock(at:Long)=java.time.LocalDateTime.ofEpochSecond(at/1000+offset,0,java.time.ZoneOffset.UTC)
+  .format(java.time.format.DateTimeFormatter.ofPattern(if(h24)"HH:mm" else "h:mm a",java.util.Locale.ENGLISH))
+ val city=displayCity(p.name); val soon=now+45*60000L
+ // A single dry quarter hour inside a wet spell is not the end of it.
+ fun dryFrom(i:Int)=(i..min(i+16,last)).firstOrNull{!wet(it)&&(it==last||!wet(it+1))}
  if(wet(start)){
-  // Currently precipitating: warn when it is expected to end.
-  val end=(start+1..min(start+16,times.length()-1)).firstOrNull{!wet(it)}
-  if(end!=null&&end<=horizon+1){
-   val k=kind(start)
-   out+=Triple("precip-end:${p.name}:${times.optString(end)}",
-    "${if(k=="Snow")"❄" else "🌧"} $k ending around ${clock(end)}",
-    "$k in $city is expected to end around ${clock(end)} (Open-Meteo).")
-  }
- } else {
-  val begin=(start..horizon).firstOrNull{wet(it)}
-  if(begin!=null){
-   val k=kind(begin)
-   val end=(begin+1..min(begin+16,times.length()-1)).firstOrNull{!wet(it)}
-   val mins=(begin-start)*15
-   out+=Triple("precip-start:${p.name}:${times.optString(begin)}",
-    "${if(k=="Snow")"❄" else "🌧"} $k starting ${if(mins<=0)"now" else "in ~$mins min"} (${clock(begin)})",
-    "$k expected in $city from about ${clock(begin)}"+
-     (if(end!=null)" until about ${clock(end)}" else "")+" (Open-Meteo).")
-  }
+  val end=dryFrom(start+1)?.let{from(it)}?.takeIf{it<=soon}?:return emptyList()
+  val k=kind(start)
+  return listOf(PrecipEvent("end:$k:$city",end,"${icon(k)} $k ending around ${clock(end)}","$k in $city is expected to end around ${clock(end)} (Open-Meteo)."))
  }
- return out
+ val i=(start..min(start+4,last)).firstOrNull{wet(it)}?:return emptyList()
+ val begin=from(i).takeIf{it<=soon}?:return emptyList()
+ val k=kind(i); val end=dryFrom(i+1)?.let{from(it)}
+ val mins=((begin-now)/60000).toInt()
+ return listOf(PrecipEvent("start:$k:$city",begin,"${icon(k)} $k starting ${if(mins<=2)"now" else "in ~$mins min"} (${clock(begin)})",
+  "$k expected in $city from about ${clock(begin)}"+(if(end!=null)" until about ${clock(end)}" else "")+" (Open-Meteo)."))
 }
 
 // ---------- Winter extras ----------
@@ -276,7 +324,7 @@ private fun reverseCity(lat:Double,lon:Double):String=runCatching{
  }
  LaunchedEffect(startQ){ if(startQ.length>=2&&start==null){delay(400);startRes=runCatching{withContext(Dispatchers.IO){Data.search(startQ)}}.getOrDefault(emptyList())} }
  LaunchedEffect(destQ){ if(destQ.length>=2&&dest==null){delay(400);destRes=runCatching{withContext(Dispatchers.IO){Data.search(destQ)}}.getOrDefault(emptyList())} }
- Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){
+ FullScreen(onDismiss){
   Column(Modifier.fillMaxSize().background(Color(0xFF141B33)).systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)){
    Row(Modifier.fillMaxWidth()){Text("🚛 Route & sleep-stop planner",Modifier.weight(1f),color=Color.White,fontSize=20.sp);TextButton(onClick=onDismiss){Text("Done")}}
    Text("Weather along your highway route and where you'll likely reach to sleep. Pick your start time and average speed — estimates use those.",color=Color.White.copy(alpha=.75f),fontSize=13.sp)
@@ -431,9 +479,11 @@ fun planRoute(start:Place,dest:Place,driveHours:Int,speedKmh:Double,startSec:Lon
  // Severe alerts along the route (sampled points, EC + NWS).
  runCatching{
   val alertPts=sampleKms.filterIndexed{i,_->i%2==0}.take(6).map{km->val pt=pointAt(km);Place(Units.distKm(km,imperial),pt.first,pt.second)}
-  val routeAlerts=Alerts.fetchFor(alertPts)
+  val check=Alerts.fetchFor(alertPts); val routeAlerts=check.alerts
   sb.appendLine()
-  if(routeAlerts.isEmpty()) sb.appendLine("Alerts along route: none active at sampled points (Environment Canada / NWS).")
+  if(check.state==AlertState.FAILED) sb.appendLine("⚠ Alerts along route: could not be fully checked. Look at the official alerts before you leave.")
+  if(check.state==AlertState.NOT_COVERED) sb.appendLine("Alerts along route: part of the route has no Environment Canada / NWS coverage.")
+  if(routeAlerts.isEmpty()){ if(check.state==AlertState.OK) sb.appendLine("Alerts along route: none active at sampled points (Environment Canada / NWS).") }
   else{
    sb.appendLine("⚠ Alerts along route:")
    for(a in routeAlerts.take(6)) sb.appendLine("  • ${a.title} — ${a.area} (${a.source})")

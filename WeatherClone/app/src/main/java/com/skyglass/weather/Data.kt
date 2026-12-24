@@ -51,10 +51,16 @@ object Data {
    val h=j.optJSONObject("hourly")
    var c=j.optJSONObject("current")
    if(c==null){ c=JSONObject(); j.put("current",c) }
-   fun hourlyFirst(key:String):Double{
+   val times=h?.optJSONArray("time"); val n=times?.length()?:0
+   if(c.optString("time").isBlank()&&n>0)
+     c.put("time",java.time.LocalDateTime.ofEpochSecond(System.currentTimeMillis()/1000+j.optLong("utc_offset_seconds",0L),0,java.time.ZoneOffset.UTC).toString().take(16))
+   // Hourly data starts yesterday (past_days=1): fill from the hour of the
+   // current reading, or the closest hour to it that has a value.
+   val hour=c.optString("time").take(13)
+   val nowIdx=(0 until n).firstOrNull{times!!.optString(it).take(13)>=hour}?:0
+   fun hourlyNow(key:String):Double{
      val a=h?.optJSONArray(key)?:return Double.NaN
-     for(i in 0 until a.length()){ val v=a.optDouble(i,Double.NaN); if(!v.isNaN()) return v }
-     return Double.NaN
+     return (0 until a.length()).filter{!a.optDouble(it,Double.NaN).isNaN()}.minByOrNull{kotlin.math.abs(it-nowIdx)}?.let{a.optDouble(it)}?:Double.NaN
    }
    val defaults=mapOf("temperature_2m" to 0.0,"relative_humidity_2m" to 50.0,
      "apparent_temperature" to Double.NaN,"is_day" to 1.0,"precipitation" to 0.0,
@@ -62,12 +68,11 @@ object Data {
      "wind_speed_10m" to 0.0,"wind_direction_10m" to 0.0,"wind_gusts_10m" to 0.0)
    for((k,def) in defaults){
      if(c.optDouble(k,Double.NaN).isNaN()){
-       var v=hourlyFirst(k)
+       var v=hourlyNow(k)
        if(v.isNaN()&&k=="apparent_temperature") v=c.optDouble("temperature_2m",0.0)
        c.put(k,if(v.isNaN())def else v)
      }
    }
-   if(c.optString("time").isBlank()) c.put("time",h?.optJSONArray("time")?.optString(0)?:"")
   }
   return j
  }
@@ -92,85 +97,89 @@ object Data {
    kotlin.math.sin(dLon/2)*kotlin.math.sin(dLon/2)
   return 2*r*kotlin.math.asin(kotlin.math.sqrt(x).coerceAtMost(1.0))
  }
- // Cache lookup: exact key first, then legacy keys, then the NEAREST
- // cached city within 25 km. GPS coords move slightly every fix and
- // dedupe removed the saved copy of the GPS city, so exact-key lookup
- // missed the Brantford cache and home showed Unknown + spinner.
- fun cached(c:Context,p:Place):JSONObject?{
-  val pr=prefs(c); val u=unit(c)
-  val exact=runCatching{JSONObject(pr.getString("cache_${key(p)}_$u","")!!)}.getOrNull()
-    ?: if(u=="met") runCatching{JSONObject(pr.getString("cache_${key(p)}","")!!)}.getOrNull() else null
-  exact?.takeIf{it.has("current")}?.let{return sanitize(it)}
-  var best:JSONObject?=null; var bestDist=25.0
-  for((k,v) in pr.all){
-   if(v !is String||v.isBlank()) continue
-   when{
-    k=="cache"->runCatching{JSONObject(v)}.getOrNull()?.also{
-      val la=it.optDouble("latitude",Double.NaN); val lo=it.optDouble("longitude",Double.NaN)
-      if(la.isNaN()||lo.isNaN()||distKm(p.lat,p.lon,la,lo)>bestDist) return@also
-      best=it; bestDist=distKm(p.lat,p.lon,la,lo) }
-    k.startsWith("cache_")->{
-      val rest0=k.removePrefix("cache_")
-      val coords:String?=when{
-       rest0.endsWith("_$u")->rest0.removeSuffix("_$u")
-       rest0.endsWith("_met")||rest0.endsWith("_imp")->null
-       u!="met"->null
-       else->rest0
-      }
-      coords?.let{coords->
-       val a=coords.split(",")
-       val la=a.getOrNull(0)?.toDoubleOrNull(); val lo=a.getOrNull(1)?.toDoubleOrNull()
-       if(la!=null&&lo!=null){
-        val dist=distKm(p.lat,p.lon,la,lo)
-        if(dist<=bestDist) runCatching{JSONObject(v)}.getOrNull()?.takeIf{it.has("current")}
-         ?.let{best=it;bestDist=dist}
-       }
-       null }
-    }
-    else->null
+ /** Converts a saved forecast between metric and imperial in place (temperatures
+  *  and wind only: everything else is always stored metric). */
+ private fun convertUnits(j:JSONObject,toImp:Boolean):JSONObject{
+  fun conv(key:String,v:Double)=when{
+   "temperature" in key||"dew_point" in key->if(toImp)v*9/5+32 else (v-32)*5/9
+   "wind_speed" in key||"wind_gusts" in key->if(toImp)v*0.621371 else v/0.621371
+   else->v }
+  fun r(v:Double)=kotlin.math.round(v*10)/10
+  for(block in listOf("current","hourly","daily")){
+   val o=j.optJSONObject(block)?:continue
+   for(k in o.keys().asSequence().toList()){
+    if("temperature" !in k&&"dew_point" !in k&&"wind_speed" !in k&&"wind_gusts" !in k) continue
+    val arr=o.optJSONArray(k)
+    if(arr!=null) for(i in 0 until arr.length()){ val v=arr.optDouble(i,Double.NaN); if(!v.isNaN()) arr.put(i,r(conv(k,v))) }
+    else { val v=o.optDouble(k,Double.NaN); if(!v.isNaN()) o.put(k,r(conv(k,v))) }
    }
   }
-  return best?.takeIf{it.has("current")}?.let{sanitize(it)}
+  return j
  }
- fun cacheTime(c:Context,p:Place):Long{
-  val pr=prefs(c); val u=unit(c)
-  val exact=pr.getLong("cache_time_${key(p)}_$u",0L)
-    .takeIf{it>0} ?: pr.getLong("cache_time_${key(p)}",0L)
-  if(exact>0) return exact
-  var best=0L; var bestDist=25.0
-  for((k,v) in pr.all){
-   if(v !is Long||v<=0||!k.startsWith("cache_time_")) continue
-   var rest=k.removePrefix("cache_time_")
-   when{
-    rest.endsWith("_$u")->rest=rest.removeSuffix("_$u")
-    rest.endsWith("_met")||rest.endsWith("_imp")->continue
-    u!="met"->continue
-   }
-   val a=rest.split(",")
-   val la=a.getOrNull(0)?.toDoubleOrNull()?:continue
-   val lo=a.getOrNull(1)?.toDoubleOrNull()?:continue
+ private class Hit(val key:String,val unit:String,val time:Long)
+ // Cache lookup: this place in either unit (newest wins), otherwise the
+ // NEAREST saved place within 25 km, because GPS coordinates move slightly
+ // on every fix. Keys: cache_<lat>,<lon>_<met|imp>; older builds also wrote
+ // an unsuffixed metric copy, which is still readable.
+ private fun find(c:Context,p:Place):Hit?{
+  val pr=prefs(c)
+  fun at(coords:String):Hit?=listOf("_met" to "met","_imp" to "imp","" to "met").mapNotNull{(suffix,unit)->
+    if(pr.getString("cache_$coords$suffix","").isNullOrBlank()) null
+    else Hit("cache_$coords$suffix",unit,pr.getLong("cache_time_$coords$suffix",0L)) }.maxByOrNull{it.time}
+  at(key(p))?.let{return it}
+  var best:String?=null; var bestDist=25.0
+  for(k in pr.all.keys){
+   if(!k.startsWith("cache_")||k.startsWith("cache_time_")) continue
+   val coords=k.removePrefix("cache_").removeSuffix("_met").removeSuffix("_imp"); val a=coords.split(",")
+   val la=a.getOrNull(0)?.toDoubleOrNull()?:continue; val lo=a.getOrNull(1)?.toDoubleOrNull()?:continue
    val dist=distKm(p.lat,p.lon,la,lo)
-   if(dist<=bestDist){best=v;bestDist=dist}
+   if(dist<=bestDist){best=coords;bestDist=dist}
   }
-  if(best>0) return best
-  // Plain legacy "cache" (widget) has no own timestamp.
-  return if(cached(c,p)!=null) pr.getLong("last_updated",0L) else 0L
+  return best?.let{at(it)}
  }
+ fun cached(c:Context,p:Place):JSONObject?{
+  val hit=find(c,p)?:return null
+  val j=runCatching{JSONObject(prefs(c).getString(hit.key,"")!!)}.getOrNull()?.takeIf{it.has("current")}?:return null
+  val want=unit(c)
+  return sanitize(if(hit.unit==want) j else convertUnits(j,want=="imp"))
+ }
+ fun cacheTime(c:Context,p:Place):Long=find(c,p)?.time?:0L
  fun cacheAgeMs(c:Context,p:Place):Long{
   val t=cacheTime(c,p)
   return if(t>0) System.currentTimeMillis()-t else Long.MAX_VALUE
  }
  fun storeCache(c:Context,p:Place,j:JSONObject,imp:Boolean){
-  val u=unit(c,imp); val now=System.currentTimeMillis()
-  val e=prefs(c).edit().putString("cache_${key(p)}_$u",j.toString())
-    .putLong("cache_time_${key(p)}_$u",now).putLong("last_updated",now)
-  if(u=="met") e.putString("cache_${key(p)}",j.toString())
-    .putLong("cache_time_${key(p)}",now)
-  if(isGpsName(p.name)) e.putString("cache",j.toString())
-  e.apply()
+  val u=unit(c,imp); val other=if(u=="imp")"met" else "imp"; val now=System.currentTimeMillis(); val k=key(p)
+  prefs(c).edit().putString("cache_${k}_$u",j.toString()).putLong("cache_time_${k}_$u",now).putLong("last_updated",now)
+   .remove("cache_${k}_$other").remove("cache_time_${k}_$other")
+   .remove("cache_$k").remove("cache_time_$k").remove("cache").apply()
+  prune(c,k)
+ }
+ // Every GPS move creates a new place. Keep saved cities, widget cities and
+ // the current place; of the rest keep only the few newest.
+ private const val KEEP_OTHER=6
+ @Synchronized fun prune(c:Context,justStored:String=""){
+  val pr=prefs(c); val all=pr.all
+  fun coords(entry:Any?)=(entry as? String)?.split("|")?.takeIf{it.size==3}?.let{a->a[1].toDoubleOrNull()?.let{la->a[2].toDoubleOrNull()?.let{lo->"$la,$lo"}}}
+  val keep=mutableSetOf(justStored,key(place(c)))
+  (all["cities_ordered"] as? String)?.lines()?.forEach{coords(it)?.let(keep::add)}
+  for((k,v) in all) if(k=="gps_city"||k.startsWith("widget_city_")) coords(v)?.let(keep::add)
+  val newest=mutableMapOf<String,Long>(); val owned=mutableMapOf<String,MutableList<String>>()
+  val prefixes=listOf("cache_time_","cache_","air_cache_time_","air_cache_","wxWarningTime:","wxWarning:","aqLast:","aqTime:","obs:")
+  for((k,v) in all){
+   val pre=prefixes.firstOrNull{k.startsWith(it)}?:continue
+   var at=k.removePrefix(pre).removeSuffix("_met").removeSuffix("_imp")
+   if(pre.startsWith("aq")) at=at.replace(':',',')
+   if(at.split(",").let{it.size!=2||it.any{n->n.toDoubleOrNull()==null}}) continue
+   owned.getOrPut(at){mutableListOf()}+=k
+   if(v is Long) newest[at]=maxOf(newest[at]?:0L,v)
+  }
+  val drop=owned.keys.filter{it !in keep}.sortedByDescending{newest[it]?:0L}.drop(KEEP_OTHER)
+  if(drop.isEmpty()) return
+  val e=pr.edit(); for(d in drop) owned.getValue(d).forEach{e.remove(it)}; e.apply()
  }
  fun airQualityLight(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi&forecast_days=2&timezone=auto")
- fun airQuality(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi,uv_index,grass_pollen,birch_pollen,ragweed_pollen&past_days=1&forecast_days=14&timezone=auto")
+ fun airQuality(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi,uv_index,grass_pollen,birch_pollen,ragweed_pollen&past_days=1&forecast_days=7&timezone=auto")
  fun search(q:String):List<Place> {
   val query=q.trim(); if(query.length<2) return emptyList()
   val enc=URLEncoder.encode(query,"UTF-8")
@@ -209,22 +218,51 @@ object Data {
  fun isGpsName(name:String):Boolean{val n=name.substringBefore(",").trim();return n=="My Location"||n.startsWith("My Location (")}
  fun placeKey(lat:Double,lon:Double)="%.2f,%.2f".format(java.util.Locale.US,lat,lon)
  fun nameKey(name:String)=name.substringBefore(",").lowercase().replace(Regex("[^a-z0-9]"),"")
- // Dedupe saved cities by rounded coords (~1 km) OR city name, drop GPS
- // entries (My Location is pinned separately, never saved), keep the
- // first occurrence so order is stable.
+ // Latest station reading, shared so the home screen, city list and widgets agree.
+ fun saveObserved(c:Context,p:Place,o:Observed?){
+  val e=prefs(c).edit(); val k="obs:"+key(p)
+  if(o==null||o.distKm>75.0) e.remove(k)
+  else e.putString(k,JSONObject().put("t",o.tempC?:JSONObject.NULL).put("code",o.code).put("text",o.condition).put("at",System.currentTimeMillis()).toString())
+  e.apply()
+ }
+ class Reading(val temp:Int?,val code:Int,val text:String)
+ fun observed(c:Context,p:Place):Reading?{
+  val j=runCatching{JSONObject(prefs(c).getString("obs:"+key(p),"")!!)}.getOrNull()?:return null
+  if(System.currentTimeMillis()-j.optLong("at") !in 0L..3600000L) return null
+  val t=j.optDouble("t",Double.NaN).takeIf{it.isFinite()}?.let{if(Units.imperial(c))it*9/5+32 else it}
+  return Reading(t?.let{kotlin.math.round(it).toInt()},j.optInt("code"),j.optString("text"))
+ }
+ // Only a completed check may say "nothing active".
+ fun saveWarning(c:Context,p:Place,check:AlertCheck){
+  val top=check.alerts.firstOrNull{!it.nearby}?.title?.substringBefore(" —")
+  if(top==null&&check.state!=AlertState.OK) return
+  prefs(c).edit().putString("wxWarning:"+key(p),top?:"").putLong("wxWarningTime:"+key(p),System.currentTimeMillis()).apply()
+ }
+ /** Null = not checked recently, empty = checked and clear. */
+ fun warning(c:Context,p:Place):String?=prefs(c).let{pr->
+  if(System.currentTimeMillis()-pr.getLong("wxWarningTime:"+key(p),0L)<5400000L)pr.getString("wxWarning:"+key(p),"") else null}
+ /** Same saved city: same ~1 km spot, or same name within 25 km. London, Ontario
+  *  and London, England are different places. */
+ fun samePlace(a:Place,b:Place)=placeKey(a.lat,a.lon)==placeKey(b.lat,b.lon)||
+  (nameKey(a.name).isNotBlank()&&nameKey(a.name)==nameKey(b.name)&&distKm(a.lat,a.lon,b.lat,b.lon)<=25.0)
+ fun parseEntry(e:String):Place?{ val a=e.split("|"); if(a.size!=3) return null
+  return Place(a[0],a[1].toDoubleOrNull()?:return null,a[2].toDoubleOrNull()?:return null) }
+ // Drops duplicates and GPS entries (My Location is pinned separately, never
+ // saved); keeps the first occurrence so the order is stable.
  fun dedupeSaved(entries:List<String>):List<String>{
-  val seenCoords=mutableSetOf<String>(); val seenNames=mutableSetOf<String>(); val out=mutableListOf<String>()
+  val seen=mutableListOf<Place>(); val out=mutableListOf<String>()
   for(e in entries){
-   val a=e.split("|"); if(a.size!=3) continue
-   val lat=a[1].toDoubleOrNull()?:continue; val lon=a[2].toDoubleOrNull()?:continue
-   if(isGpsName(a[0])) continue
-   val ck=placeKey(lat,lon); val nk=nameKey(a[0])
-   if(ck in seenCoords||(nk.isNotBlank()&&nk in seenNames)) continue
-   seenCoords+=ck; if(nk.isNotBlank())seenNames+=nk; out+=e
+   val p=parseEntry(e)?:continue
+   if(isGpsName(p.name)||seen.any{samePlace(it,p)}) continue
+   seen+=p; out+=e
   }
   return out
  }
- fun save(c:Context,p:Place){ prefs(c).edit().putString("name",p.name).putString("lat",p.lat.toString()).putString("lon",p.lon.toString()).remove("cache").apply() }
+ fun save(c:Context,p:Place){ prefs(c).edit().putString("name",p.name).putString("lat",p.lat.toString()).putString("lon",p.lon.toString()).apply() }
+ fun aqiLabel(aqi:Double)=when{aqi<=50->"Good";aqi<=100->"Moderate";aqi<=150->"Unhealthy for sensitive groups";aqi<=200->"Unhealthy";aqi<=300->"Very unhealthy";else->"Hazardous"}
+ /** Rounded value, or null when the provider sent none (NaN cannot be rounded). */
+ fun whole(a:org.json.JSONArray?,i:Int):Int?=a?.optDouble(i,Double.NaN)?.takeIf{it.isFinite()}?.let{kotlin.math.round(it).toInt()}
+ fun loadModel(c:Context){ val m=prefs(c).getString("wx_model","best_match"); if(MODELS.any{it.first==m}) selectedModel=m!! }
  fun condition(code:Int)=when(code){0->"Clear";1->"Mostly clear";2->"Partly cloudy";3->"Overcast";45,48->"Fog";in 51..57->"Drizzle";in 61..67,in 80..82->"Rain";in 71..77,85,86->"Snow";in 95..99->"Thunderstorms";else->"Unknown"}
  fun symbol(code:Int,day:Boolean=true)=when(code){0,1->if(day) "☀︎" else "☾︎";2->if(day) "⛅︎" else "☾︎";3,45,48->"☁︎";in 71..77,85,86->"❄︎";in 95..99->"ϟ︎";else->"☂︎"}
 }

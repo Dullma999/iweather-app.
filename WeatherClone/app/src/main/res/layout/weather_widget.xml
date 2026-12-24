@@ -1,31 +1,8 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
-<ImageView android:id="@+id/widget_back" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY"/>
-<LinearLayout android:id="@+id/widget_body" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical">
-<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-<TextView android:id="@+id/widget_city" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:text="⌖ GlassSky"/>
-<TextView android:id="@+id/widget_region" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#C9DDF2" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:text=""/>
+<ImageView android:id="@+id/widget_back" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" android:src="@drawable/widget_bg_glass"/>
+<!-- Moving rain or snow, and the radar loop. Runs only while the widget is visible. -->
+<ViewFlipper android:id="@+id/widget_motion" android:layout_width="match_parent" android:layout_height="match_parent" android:autoStart="true" android:flipInterval="200" android:importantForAccessibility="no"/>
+<LinearLayout android:id="@+id/widget_body" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center">
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="14sp" android:text="@string/widget_loading"/>
 </LinearLayout>
-<TextView android:id="@+id/widget_updated" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#C9DDF2" android:textSize="11sp" android:text=""/>
-</LinearLayout>
-<LinearLayout android:id="@+id/widget_main" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="2dp">
-<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.15" android:orientation="vertical">
-<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-<TextView android:id="@+id/widget_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="54sp" android:includeFontPadding="false" android:text="—"/>
-<TextView android:id="@+id/widget_icon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:textColor="#FFFFFF" android:textSize="34sp" android:text="☁︎"/>
-</LinearLayout>
-<TextView android:id="@+id/widget_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="16sp" android:maxLines="3" android:text="Open app to refresh"/>
-</LinearLayout>
-<LinearLayout android:id="@+id/widget_metrics" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-<TextView android:id="@+id/widget_wind" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#E8F0FF" android:textSize="13sp" android:text=""/>
-<TextView android:id="@+id/widget_humidity" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:textColor="#E8F0FF" android:textSize="13sp" android:text=""/>
-<TextView android:id="@+id/widget_visibility" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:textColor="#E8F0FF" android:textSize="13sp" android:text=""/>
-<TextView android:id="@+id/widget_precip" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:textColor="#E8F0FF" android:textSize="13sp" android:text=""/>
-</LinearLayout>
-</LinearLayout>
-<TextClock android:id="@+id/widget_clock" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="#FFFFFF" android:textSize="40sp" android:textStyle="bold" android:format12Hour="h:mm" android:format24Hour="HH:mm" android:visibility="gone"/>
-<TextView android:id="@+id/widget_extra" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:padding="1dp" android:background="@drawable/widget_chip" android:textColor="#FFFFFF" android:textSize="13sp" android:lineSpacingMultiplier="1.35"/>
-<ImageView android:id="@+id/widget_image" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="3dp" android:scaleType="centerCrop" android:visibility="gone"/>
-</LinearLayout>
-
 </FrameLayout>

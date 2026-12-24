@@ -27,8 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -96,7 +94,7 @@ fun MetricDetailDialog(
     val times = hourly.optJSONArray("time")
     val hours = (0 until (times?.length() ?: 0)).filter { times!!.optString(it).startsWith(dateStr) }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullScreen(onClose) {
         var shown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { shown = true }
         val enter by animateFloatAsState(
@@ -377,10 +375,7 @@ private fun AirSection(air: JSONObject?, dateStr: String, dayLabel: String) {
     }
     Text("${aqi.roundToInt()}", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Light)
     Text(
-        when {
-            aqi <= 50 -> "Good"; aqi <= 100 -> "Moderate"
-            aqi <= 150 -> "Unhealthy for sensitive groups"; else -> "Unhealthy"
-        },
+        Data.aqiLabel(aqi),
         color = Color.White.copy(alpha = .85f), fontSize = 16.sp
     )
     Spacer(Modifier.height(10.dp))

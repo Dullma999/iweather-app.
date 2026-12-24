@@ -68,15 +68,14 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
             val myLoc = gps ?: Data.displayPlace(ctx, Data.place(ctx))
             val places = if (allSaved) (listOf(myLoc) + saved).map { Data.displayPlace(ctx, it) }.distinctBy { "${it.lat},${it.lon}" }
                 else listOf(myLoc)
-            Alerts.fetchFor(places).forEach {
-                if (Alerts.post(ctx, it.id, "⚠ " + it.title, it.area + " · " + it.source)) posted++
+            val check = Alerts.fetchFor(places)
+            check.alerts.filter { !it.nearby }.forEach {
+                if (Alerts.postAlert(ctx, it)) posted++
             }
             val place = myLoc
             // Rain + snow, starting + ending, with times and a small ding.
-            val events = runCatching { precipEvents(place) }.getOrDefault(emptyList())
-            for ((key, title, text) in events) {
-                if (Alerts.post(ctx, key, title, text, precip = true)) posted++
-            }
+            val events = runCatching { precipEvents(place, android.text.format.DateFormat.is24HourFormat(ctx)) }
+            events.getOrDefault(emptyList()).forEach { if (Alerts.postPrecip(ctx, it)) posted++ }
             // Saved-route weather: alerts at both ends of each saved route.
             val routes = prefs.getString("saved_routes", "")!!.split("\n").filter { it.isNotBlank() }
             for (entry in if (allSaved || prefs.getBoolean("dash_route_risks", false)) routes.take(4) else emptyList()) {
@@ -92,14 +91,17 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
                     planRoute(pts[0],pts[1],9,prefs.getFloat("route_speed_kmh",90f).toDouble(),now/1000,Units.imperial(ctx)){if(risk==null)risk=it}
                     risk?.let{if(Alerts.post(ctx,"risk:${entry.hashCode()}:${now/10800000}","Route estimate · departing now",f[0].substringBefore(",")+" → "+f[3].substringBefore(",")+" · "+it))posted++}
                 }
-                Alerts.fetchFor(pts).forEach {
+                Alerts.fetchFor(pts).alerts.filter { !it.nearby }.forEach {
                     if (Alerts.post(ctx, it.id, "🚛 Route alert: " + it.title,
                         "${f[0].substringBefore(",")} → ${f[3].substringBefore(",")} · " + it.area)) posted++
                 }
             }
             prefs.edit().putString("last_bg_result",
                 if (!Alerts.canPost(ctx)) "Notification permission not granted"
-                else if (posted > 0) "$posted notification(s) posted" else "Checked — nothing new").apply()
+                else if (Alerts.channelOff(ctx, false) || Alerts.channelOff(ctx, true)) "A GlassSky notification category is turned off in Android settings"
+                else if (posted > 0) "$posted notification(s) posted"
+                else if (check.state == AlertState.FAILED) "Alert service unreachable — will retry"
+                else if (events.isFailure) "Rain/snow timing unavailable — will retry" else "Checked — nothing new").apply()
             Result.success()
         } catch (e: Exception) {
             prefs.edit().putString("last_bg_result", "Check failed — will retry").apply()
@@ -108,7 +110,7 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
     }
     companion object {
         fun schedule(c: Context) {
-            // 30 min is WorkManager's minimum periodic interval. UPDATE (not
+            // Every 30 min: rain/snow events are announced up to 45 min ahead. UPDATE (not
             // KEEP) so interval changes actually replace the old schedule.
             val req = PeriodicWorkRequestBuilder<AlertWorker>(30, TimeUnit.MINUTES, 10, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -172,19 +174,15 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         AsyncLines("CONFEDERATION BRIDGE · PEI", place.lat to place.lon, bridgeSummary, defaultExpanded = true) {
             val out = mutableListOf<String>()
             try {
-                val html = Data.getText("https://www.confederationbridge.com/")
-                val text = html.replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ")
-                    .replace(Regex("\\s+"), " ")
-                val status = Regex("Confederation Bridge is currently ([^.]+)\\.").find(text)?.groupValues?.get(1)?.trim()
+                val text = bridgePage()
+                val status = bridgeOpen(text)
                 val traffic = Regex("(Traffic is running smoothly|Traffic[^.]{0,60}(?:slow|delay|stopped)[^.]*\\.)", RegexOption.IGNORE_CASE)
                     .find(text)?.groupValues?.get(1)?.trim()
                 val advisory = Regex("Advisory to travellers (.+?) (?:Current Wind Speed|Notice:)").find(text)?.groupValues?.get(1)?.trim()
-                val wind = Regex("(\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2} [AP]M) (-?\\d+)°C (\\d+) km/h (\\d+) km/h ([A-Z]{1,3})").find(text)
+                val wind = bridgeWind(text)
                 if (status != null) {
                     out.add("🌉 Bridge " + status.replaceFirstChar { it.uppercase() })
-                    bridgeSummary = "🌉 " + status.replaceFirstChar { it.uppercase() } +
-                        (wind?.let { " · wind ${it.groupValues[3]} km/h, gusts ${it.groupValues[4]}" } ?: "")
-                    prefs.edit().putString("bridge_summary", bridgeSummary).apply()
+                    bridgeSummary = saveBridge(ctx, status, wind)
                 }
                 if (traffic != null) out.add(traffic)
                 if (!advisory.isNullOrBlank() && advisory.length < 220) out.add("Advisory: $advisory")
@@ -310,7 +308,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         TextButton(onClick = {
             val entry = "${place.name}|${place.lat}|${place.lon}"
             if (entry !in stops) { stops = stops + entry; prefs.edit().putString("saved_stops", stops.joinToString("\n")).apply() }
-        }) { Text("☆ Save ${place.name.substringBefore(",")} as a stop") }
+        }) { Text("☆ Save ${displayCity(place.name)} as a stop") }
     }
     if (stops.isNotEmpty()) AsyncLines("STOPS · TONIGHT", stops.joinToString(), "Tonight at your saved stops") {
         stops.take(6).mapNotNull { entry ->
@@ -328,7 +326,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
         val date = LocalDate.now().minusYears(1)
         val j = Data.get("https://archive-api.open-meteo.com/v1/archive?latitude=${place.lat}&longitude=${place.lon}&start_date=$date&end_date=$date&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,weather_code&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}")
         val dy = j.optJSONObject("daily")
-        listOf("${place.name.substringBefore(",")} on $date: H:${dy?.num("temperature_2m_max", 0)}° L:${dy?.num("temperature_2m_min", 0)}° · precip ${Units.precipMm(dy?.optJSONArray("precipitation_sum")?.optDouble(0) ?: 0.0, imperial)} · snow ${Units.snowCm(dy?.optJSONArray("snowfall_sum")?.optDouble(0) ?: 0.0, imperial)} (Open-Meteo archive/ERA5)")
+        listOf("${displayCity(place.name)} on $date: H:${dy?.num("temperature_2m_max", 0)}° L:${dy?.num("temperature_2m_min", 0)}° · precip ${Units.precipMm(dy?.optJSONArray("precipitation_sum")?.optDouble(0) ?: 0.0, imperial)} · snow ${Units.snowCm(dy?.optJSONArray("snowfall_sum")?.optDouble(0) ?: 0.0, imperial)} (Open-Meteo archive/ERA5)")
     }
 
     // Aurora (NOAA OVATION) + Kp
@@ -349,7 +347,7 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
             if (abs(lat - place.lat) < 3 && abs(lon - place.lon) < 5 && v > best) best = v
         }
         listOf(
-            "Aurora probability near ${place.name.substringBefore(",")}: ${best.roundToInt()}% (NOAA OVATION, next ~30 min)",
+            "Aurora probability near ${displayCity(place.name)}: ${best.roundToInt()}% (NOAA OVATION, next ~30 min)",
             "Planetary Kp index: ${if (kp.isNaN()) "—" else "%.1f".format(kp)}" + when {
                 kp >= 6 -> " — geomagnetic storm; aurora possible well south, dark sky needed."
                 kp >= 4 -> " — active; aurora possible in northern areas."
@@ -365,3 +363,15 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, air: 
     }
 }
 
+// Official bridge status, shared by the home card and the widget.
+private val bridgeWindRow = Regex("(\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2} [AP]M) (-?\\d+)°C (\\d+) km/h (\\d+) km/h ([A-Z]{1,3})")
+internal fun bridgePage() = Data.getText("https://www.confederationbridge.com/").replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ").replace(Regex("\\s+"), " ")
+internal fun bridgeOpen(text: String) = Regex("Confederation Bridge is currently ([^.]+)\\.").find(text)?.groupValues?.get(1)?.trim()
+internal fun bridgeWind(text: String) = bridgeWindRow.find(text)
+internal fun saveBridge(ctx: Context, status: String, wind: MatchResult?): String {
+    val summary = "🌉 " + status.replaceFirstChar { it.uppercase() } +
+        (wind?.let { " · wind ${it.groupValues[3]} km/h, gusts ${it.groupValues[4]}" } ?: "")
+    Data.prefs(ctx).edit().putString("bridge_summary", summary).putLong("bridge_time", System.currentTimeMillis()).apply()
+    return summary
+}
+fun refreshBridge(ctx: Context) { val text = bridgePage(); bridgeOpen(text)?.let { saveBridge(ctx, it, bridgeWind(text)) } }

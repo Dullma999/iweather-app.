@@ -98,7 +98,7 @@ import kotlinx.coroutines.*
     if(aqi!=null){
      air?.optJSONObject("current")?.optString("time")?.takeIf{it.isNotBlank()}?.let{Text(it.replace("T"," "),color=Color.White)}
      Row(verticalAlignment=Alignment.CenterVertically){Text("${aqi.roundToInt()}",color=Color.White,fontSize=42.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
-      Spacer(Modifier.width(12.dp));Text("AQI · "+when{aqi<=50->"Good";aqi<=100->"Moderate";aqi<=150->"Unhealthy for sensitive groups";aqi<=200->"Unhealthy";else->"Very unhealthy"},color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold,fontFamily=FontFamily.SansSerif)}
+      Spacer(Modifier.width(12.dp));Text("AQI · "+Data.aqiLabel(aqi),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.SemiBold,fontFamily=FontFamily.SansSerif)}
      Spacer(Modifier.height(8.dp))
      Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(Color(0xFF75DCA3),Color(0xFFF4D96B),Color(0xFFFF7D8E),Color(0xFFB76BDE))))){
       val f=(aqi/300.0).coerceIn(0.0,1.0).toFloat()

@@ -33,8 +33,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -74,7 +72,7 @@ fun DayDetailDialog(
     val temps = hours.map { hourly.dbl(if (feelsLike) "apparent_temperature" else "temperature_2m", it) }
     val chances = hours.map { hourly.dbl("precipitation_probability", it) }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullScreen(onClose) {
         var shown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { shown = true }
         val enter by animateFloatAsState(
@@ -220,8 +218,6 @@ fun DayDetailDialog(
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
                 )
                 DetailCard {
-                    DetailRow("Rain", Units.precipMm(daily.dbl("rain_sum", dayIdx), Units.imperial(androidx.compose.ui.platform.LocalContext.current)))
-                    HorizontalDivider(color = Color.White.copy(alpha = .15f))
                     DetailRow("Rain", Units.precipMm(daily.dbl("rain_sum", dayIdx), Units.imperial(androidx.compose.ui.platform.LocalContext.current)))
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
                     DetailRow("Snowfall", Units.snowCm(daily.dbl("snowfall_sum", dayIdx), Units.imperial(androidx.compose.ui.platform.LocalContext.current)))

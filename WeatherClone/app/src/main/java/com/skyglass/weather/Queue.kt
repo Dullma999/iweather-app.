@@ -19,6 +19,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,7 +55,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import java.net.URL
 import kotlin.math.*
 
-fun prefsWidgetStyle(ctx: Context): String = Data.prefs(ctx).getString("widget_style", "glass") ?: "glass"
+fun prefsWidgetStyle(ctx: Context): String = Data.prefs(ctx).getString("widget_style", "scene") ?: "scene"
 
 // Dropdown selector like competitor: closed shows current choice, tap
 // expands the options inline (no Popup inside the Settings Dialog -
@@ -96,6 +97,7 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
     savedCities: List<String> = emptyList(),
     onImportCities: (List<String>) -> Unit = {},
     onLocate: () -> Unit = {},
+    onGpsSync: (Boolean) -> Unit = {},
     onDataChanged: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -158,6 +160,7 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
                     Switch(colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF147BCA),uncheckedTrackColor=Color(0x553D6179),uncheckedThumbColor=Color(0xFFBAD7E9)),checked = gpsSync, onCheckedChange = {
                         gpsSync = it
                         Data.prefs(ctx).edit().putBoolean("gps_sync", it).apply()
+                        onGpsSync(it)
                     })
                 }
                 Text("Automatically switches the app to your current town or village when you travel. Turn off to stay on a chosen place.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
@@ -212,7 +215,7 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
                     Text("Notifications for all saved locations", Modifier.weight(1f).padding(end=14.dp), fontSize = 16.sp, color = Color.White)
                     Switch(colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF147BCA),uncheckedTrackColor=Color(0x553D6179),uncheckedThumbColor=Color(0xFFBAD7E9)),checked = allSaved, onCheckedChange = { allSaved = it; Data.prefs(ctx).edit().putBoolean("notif_all_saved", it).apply(); if (alertsOn) AlertWorker.runNow(ctx) })
                 }
-                Text(if (allSaved) "On: alerts for My Location + every saved location." else "Off (default): alerts for My Location only — no notifications for far saved cities.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                Text(if (allSaved) "On: alerts for My Location + every saved location." else "Off (default): alerts for My Location only. Your location is updated when you open the app, so open it after a long drive.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
                 var risks by remember{mutableStateOf(Data.prefs(ctx).getBoolean("dash_route_risks",false))}
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text("Route risk alerts",Modifier.weight(1f),color=Color.White)
@@ -223,18 +226,18 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
                 val prefs = Data.prefs(ctx)
                 val lastCheck = prefs.getLong("last_bg_check", 0L)
                 Text("Last background check: " + if (lastCheck > 0)
-                    java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(lastCheck)) +
+                    java.text.SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(ctx)) "MMM d, HH:mm" else "MMM d, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(lastCheck)) +
                     " — " + (prefs.getString("last_bg_result", "") ?: "")
                     else "not yet (turn alerts on, then wait or reopen the app)",
                     fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
                 var testMsg by remember { mutableStateOf("") }
                 TextButton(onClick = {
                     testMsg = if (Alerts.postTest(ctx)) "Test notification sent with a small ding — check your notification shade."
-                    else "Could not post: notification permission is denied. Allow notifications for GlassSky in Android Settings."
+                    else "Could not post: notifications (or the rain and snow category) are turned off for GlassSky in Android Settings."
                 }) { Text("Send test notification (small ding)", fontSize = 16.sp) }
                 if (testMsg.isNotEmpty()) {
                     Text(testMsg, fontSize = 13.sp, color = Color(0xFFFFD5A0))
-                    if (!Alerts.canPost(ctx)) TextButton(onClick = {
+                    if (!Alerts.canPost(ctx) || Alerts.channelOff(ctx, true) || Alerts.channelOff(ctx, false)) TextButton(onClick = {
                         runCatching {
                             ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                 .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
@@ -264,16 +267,16 @@ fun SettingsDialog(scroll:androidx.compose.foundation.ScrollState,go:(Int)->Unit
             Glass("WIDGETS") {
                 TextButton(onClick={ctx.startActivity(android.content.Intent(ctx,WidgetConfigActivity::class.java))}){Text("Widget Manager",fontSize=18.sp,color=Color(0xFFA1DAFF))}
                 var widgetStyle by remember { mutableStateOf(prefsWidgetStyle(ctx)) }
-                Text("Style: " + widgetStyle, fontSize = 16.sp, color = Color.White)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((key, label) in listOf("glass" to "Glass", "transparent" to "Transparent", "solid" to "Solid")) {
+                Text("Style", fontSize = 16.sp, color = Color.White)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((key, label) in listOf("scene" to "Live scene", "glass" to "Glass", "transparent" to "Clear", "solid" to "Solid")) {
                         FilterChip(selected = widgetStyle == key, onClick = { widgetStyle = key;
                             Data.prefs(ctx).edit().putString("widget_style", key).apply()
-                            WeatherWidget.renderAll(ctx)
+                            WeatherWidget.renderSoon(ctx)
                         }, label = { Text(label, color = Color.White) })
                     }
                 }
-                Text("Widgets: conditions, hourly, 10-day, radar, favourite camera, driving and compact. Long-press a widget to resize; each widget can pick its own city when added.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
+                Text("19 widgets, from a 1×1 square to a full dashboard. Live scene shows the real sky with moving rain and snow. Long-press a widget to resize it; tap ⟳ on it to refresh.", fontSize = 13.sp, color = Color.White.copy(alpha = .7f))
             }
 
             Glass("BACKUP SAVED CITIES") {
@@ -405,7 +408,7 @@ fun shareForecastText(ctx: Context, place: String, temp: Int, cond: String, hi: 
 @Composable
 fun DrivingModeDialog(
     place: Place, temp: Int?, cond: String, wind: Int?, gust: Int?,
-    speedUnit: String, imperial: Boolean, alerts: List<WxAlert>, onCameras: () -> Unit = {}, onDismiss: () -> Unit
+    speedUnit: String, imperial: Boolean, alerts: List<WxAlert>, alertState: AlertState, onCameras: () -> Unit = {}, onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
     var speedKmh by remember { mutableStateOf<Double?>(null) }
@@ -439,7 +442,7 @@ fun DrivingModeDialog(
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullScreen(onDismiss) {
         Column(
             Modifier.fillMaxSize().background(Color(0xFF040B14)).systemBarsPadding()
                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
@@ -541,14 +544,21 @@ fun DrivingModeDialog(
                 gustKmh != null && gustKmh >= 60 -> "Strong Wind Alert"
                 cond.contains("Snow", true) -> "Snow Alert"
                 cond.contains("Rain", true) || cond.contains("Thunder", true) -> "Rain Alert"
+                alertState == AlertState.FAILED -> "Alerts Not Checked"
+                alertState == AlertState.LOADING -> "Checking Alerts…"
+                alertState == AlertState.NOT_COVERED -> "No Alert Service Here"
                 else -> "No Active Alerts"
             }
             val alertSub = alerts.firstOrNull()?.let { it.area + " · " + it.source } ?: when {
                 gustKmh != null && gustKmh >= 60 -> "High-profile vehicle caution · gusts ${gust} $speedUnit"
                 cond.contains("Snow", true) -> "Snow around ${pinName(place.name)} · drive with care"
                 cond.contains("Rain", true) -> "Wet roads around ${pinName(place.name)}"
-                else -> "No active alerts for your saved places"
+                alertState == AlertState.FAILED -> "Could not reach the alert service. Check official sources before driving."
+                alertState == AlertState.LOADING -> "Contacting Environment Canada / National Weather Service"
+                alertState == AlertState.NOT_COVERED -> "Official alerts are available in Canada and the US only"
+                else -> "None active at ${displayCity(place.name)} (Environment Canada / NWS)"
             }
+            val alertsClear = alertState == AlertState.OK
             val alertHot = alerts.isNotEmpty() || (gustKmh != null && gustKmh >= 60) || cond.contains("Snow", true)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                 .background(Brush.horizontalGradient(if (alertHot)
@@ -556,7 +566,7 @@ fun DrivingModeDialog(
                     else listOf(Color(0xFF123E4D), Color(0xFF0B3245))))
                 .border(.8.dp, if (alertHot) Color(0xFFFF8A5C).copy(alpha = .55f) else Color.White.copy(alpha = .18f), RoundedCornerShape(20.dp))
                 .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (alertHot) "⚠︎" else "✓", color = if (alertHot) Color(0xFFFFB25C) else Color(0xFF7ED6A5), fontSize = 38.sp)
+                Text(if (alertHot || alertState == AlertState.FAILED) "⚠︎" else if (alertsClear) "✓" else "?", color = if (alertHot || !alertsClear) Color(0xFFFFB25C) else Color(0xFF7ED6A5), fontSize = 38.sp)
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text(alertTitle, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -853,7 +863,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
             cams = emptyList()
         }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullScreen(onDismiss) {
       androidx.compose.runtime.CompositionLocalProvider(LocalWx provides wxThemeFor(3,false), androidx.compose.material3.LocalContentColor provides Color.White) {
         Column(
             Modifier.fillMaxSize().background(Color(0xFF141B33)).systemBarsPadding()

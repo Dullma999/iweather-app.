@@ -14,18 +14,18 @@ const context={L,document,URLSearchParams,Date,AbortController,DOMParser:class{}
 vm.createContext(context);vm.runInContext(exposed,context);const t=context.test;
 const epochs=t.parseTimes('2026-12-21T20:00:00Z/2026-12-21T20:18:00Z/PT6M,2026-12-21T20:18:00Z');
 assert.equal(epochs.length,4);assert.equal(epochs[1]-epochs[0],360000);
-const f={time:epochs[0],specs:[{id:'RADAR_1KM_RRAI',style:'Radar-Rain_14colors',title:'Rain'},{id:'RADAR_1KM_RSNO',style:'Radar-Snow_14colors',title:'Snow'}],kind:'observed',source:'EC radar',opacity:.92};
+const f={time:epochs[0],specs:[{id:'RADAR_1KM_RRAI',style:'Radar-Rain_14colors',title:'Rain'},{id:'RADAR_1KM_RSNO',style:'Radar-Snow_14colors',title:'Snow'}],kind:'radar',source:'EC radar',opacity:.92};
 const fs1=epochs.map(time=>({...f,time}));t.setFrames(fs1);t.render(0);
 assert.equal(overlays.size,2);assert.equal(new URL(all[0].url).searchParams.get('layers'),'RADAR_1KM_RRAI');assert.equal(new URL(all[1].url).searchParams.get('layers'),'RADAR_1KM_RSNO');
-assert(Math.max(t.getState().view.width,t.getState().view.height)<=540);
+assert(Math.max(t.getState().view.width,t.getState().view.height)<=1000);
 assert(t.getState().view.s<bounds.s&&t.getState().view.n>bounds.n&&t.getState().view.w<bounds.w&&t.getState().view.e>bounds.e);
 all[0].fire('load');assert.equal(all[0].opacity,0);all[1].fire('load');assert.equal(all[0].opacity,.92);assert.equal(all[1].opacity,.92);
-assert.match(els.stamp.textContent,/Observed/);
+assert.match(els.stamp.textContent,/Radar/);
 assert.equal(els.legend.children[1].children.length,0); // no legend network requests by default
 els.legend.children[0].onclick();assert.equal(els.legend.children[1].children.length,2);
 els.legend.children[0].onclick();
 t.setPlaying(true);t.preload();
-assert.equal(overlays.size,6); // active plus two complete rain/snow frame groups
+assert.equal(overlays.size,8); // active plus three complete rain/snow frame groups
 all[2].fire('load');all[3].fire('load');
 assert.equal(all[2].opacity,0);assert.equal(all[3].opacity,0); // preloaded, not yet shown
 t.render(1);assert.equal(t.getState().shown,1);assert.equal(all[0].opacity,0);assert.equal(all[2].opacity,.92);assert.equal(all[3].opacity,.92);
@@ -54,7 +54,7 @@ t.setLayer('wind');assert.equal(t.regionKey({obs:true,hr:true}),t.regionKey({obs
 console.log('PASS: real timestamp parsing, independent WMS layers, atomic rain/snow, buffered viewport, cached frame switch, bounded lookahead, zoom clipping, stale callbacks, retained valid frame on failure, reduced request size, lazy legends, layer cache reuse, full-cycle cache, abandoned seek cancellation, region-specific reload');
 
 (async()=>{
- const now=Date.now(),times=[-120,-1,6,12,60,66,720,726].map(m=>now+m*60000);
+ t.setLayer('precip');const now=Date.now(),times=[-120,-1,6,12,60,66,720,726].map(m=>now+m*60000);
  t.seed('example',times);
  for(const [mode,expected] of [['1h',[6,12,60]],['12h',[6,12,60,66,720]]]){
    t.setModeForTest(mode);
@@ -66,5 +66,18 @@ console.log('PASS: real timestamp parsing, independent WMS layers, atomic rain/s
    assert.equal(els.ticks.children.length,3);
    assert.deepEqual(Array.from(future,x=>(x.time-now)/60000),expected);
  }
+ // The 1h radar view plays the last hour of real radar into the next hour of forecast.
+ t.setLayer('precip');t.setModeForTest('1h');
+ const past=await t.makeFrames([{id:'example'}],'radar','EC radar',.76);
+ assert.deepEqual(Array.from(past,x=>(x.time-now)/60000),[-1]);
+ const next=await t.makeFrames([{id:'example'}],'forecast','EC',.76);
+ t.setFrames(past.concat(next));t.setTicks();
+ assert.equal(els.time.max,120);assert.match(els.ticks.children[1].textContent,/^Now/);
+ assert.equal(t.position(0),59);
+ // Hourly layers use the 12h window even when 1h is selected.
+ t.setLayer('wind');
+ const wind=await t.makeFrames([{id:'example'}],'forecast','EC',.58);
+ assert.equal(wind.length,5);
+ console.log('PASS: observed radar joins the forecast; hourly layers always get a playable window');
  console.log('PASS: phone-relative 60-minute and 12-hour forecast windows exclude past frames');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -39,7 +39,7 @@ private fun daySummary(
 ): String {
     val deg = if (imperial) "°F" else "°C"
     val sb = StringBuilder()
-    sb.append("Place: ${place.name.substringBefore(",")}. ")
+    sb.append("Place: ${displayCity(place.name)}. ")
     sb.append("Now: ${c.optDouble("temperature_2m").roundToInt()}$deg, ${Data.condition(c.optInt("weather_code", -1))}, ")
     sb.append("feels ${c.optDouble("apparent_temperature").roundToInt()}$deg, ")
     sb.append("wind ${c.optDouble("wind_speed_10m").roundToInt()} $speedUnit gusting ${c.optDouble("wind_gusts_10m").roundToInt()} $speedUnit, ")
@@ -154,7 +154,7 @@ builtInExplanation(summary) to "Generated on your device from your live forecast
 
     if (show) AlertDialog(
         onDismissRequest = { show = false },
-        title = { Text("Your day in ${place.name.substringBefore(",")}") },
+        title = { Text("Your day in ${displayCity(place.name)}") },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
