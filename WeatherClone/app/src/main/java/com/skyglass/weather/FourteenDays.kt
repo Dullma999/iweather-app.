@@ -62,7 +62,6 @@ import kotlinx.coroutines.*
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f)){Text("14 Days",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
      Row(verticalAlignment=Alignment.CenterVertically){if(isGpsPlace(city)){PinIcon(18);Spacer(Modifier.width(6.dp))};Text(displayCity(city),color=Color.White.copy(alpha=.85f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)}}
-    TextButton(onClick=onClose){Text("Done",color=Color.White,fontSize=17.sp)}
    }
    Spacer(Modifier.height(14.dp))
    // Temperature curve card
