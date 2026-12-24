@@ -7,6 +7,8 @@ A free, open-source, iOS-Weather-style Android app with everything real — no f
 ## What changed in the latest release (v3.20.62)
 
 - Removed the unneeded Done button from 14 Days and Radar.
+- Swiping between cities no longer shows the old city's weather on the new page.
+- Driving Mode: wind and gust tiles no longer cut off "km/h".
 
 ## v3.20.61
 

@@ -419,13 +419,19 @@ LaunchedEffect(openTarget){when(openTarget){ "cameras"->showCameras=true; "drivi
   }
  }
  Box(Modifier.weight(1f).fillMaxWidth()){
+ // The loaded city keeps its own page until the swipe settles; following
+ // currentPage put the old city's weather on the new page halfway through.
+ val placePage=cityList.indexOfFirst{it.lat==place.lat&&it.lon==place.lon}.takeIf{it>=0}?:cityList.indexOfFirst{Data.samePlace(it,place)}.takeIf{it>=0}?:pagerState.currentPage
  HorizontalPager(state=pagerState,beyondViewportPageCount=1,modifier=Modifier.fillMaxSize(),key={ i -> cityList[i].let { "${it.lat},${it.lon}" } }) { page ->
- if(page != pagerState.currentPage) {
-   val np=cityList[page]; val nc=Data.cached(this@MainActivity,np)?.optJSONObject("current")
-   Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){ Column(horizontalAlignment=Alignment.CenterHorizontally){
-     Text(displayCity(np.name),color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
-     if(nc!=null) Text("${nc.optDouble("temperature_2m").roundToInt()}\u00B0 ${Data.condition(nc.optInt("weather_code",-1))}",color=Color.White.copy(alpha=.9f),fontSize=20.sp)
-   } }
+ if(page != placePage) {
+   // Same position as the real header, so the page doesn't jump when it settles.
+   val np=cityList[page]; val nc=remember(np.lat,np.lon,data){Data.cached(this@MainActivity,np)?.optJSONObject("current")}
+   val soft=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(Color(0xFF102A3A).copy(alpha=.60f),Offset(0f,2f),7f))
+   Column(Modifier.fillMaxSize().padding(start=16.dp,end=16.dp,top=18.dp)){
+     Text(nc?.optDouble("temperature_2m")?.takeIf{it.isFinite()}?.let{"${it.roundToInt()}\u00B0"}?:"\u2014",fontSize=96.sp,fontWeight=FontWeight.Light,color=Color.White,style=soft,lineHeight=100.sp,letterSpacing=(-3).sp,fontFamily=FontFamily.SansSerif)
+     Text(displayCity(np.name),color=Color.White,fontSize=28.sp,lineHeight=32.sp,fontWeight=FontWeight.SemiBold,style=soft,fontFamily=FontFamily.SansSerif,maxLines=2,overflow=TextOverflow.Ellipsis)
+     if(nc!=null) Text(Data.condition(nc.optInt("weather_code",-1)),color=Color.White.copy(alpha=.94f),fontSize=20.sp,style=soft,fontFamily=FontFamily.SansSerif)
+   }
  } else {
   CompositionLocalProvider(LocalWx provides wxThemeFor(code,day),LocalContentColor provides wxThemeFor(code,day).fg) { androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing=refreshing,onRefresh={if(!busy){refresh++}},indicator={if(refreshing)CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(8.dp).size(24.dp),color=Color.White)},modifier=Modifier.fillMaxSize()){ Column(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom=114.dp).verticalScroll(homeScroll).padding(start=16.dp,end=16.dp,top=4.dp,bottom=18.dp),horizontalAlignment=Alignment.Start){
 Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick={requestGps()}){Text("\u27A4\uFE0E Showing ${pinName(place.name)} \u2014 tap to use your location",color=Color.White,fontSize=13.sp)} }
@@ -436,7 +442,7 @@ Spacer(Modifier.height(14.dp)); if(gpsMessage.isNotEmpty()){ TextButton(onClick=
    translationY=-homeScroll.value*.34f
    transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,0f)
   },horizontalAlignment=Alignment.Start){
-  val shownTemp by animateIntAsState((blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c?.optDouble("temperature_2m"))?.roundToInt()?:0,spring(dampingRatio=.9f,stiffness=120f),label="temp")
+  val shownTemp by key(place.lat,place.lon){animateIntAsState((blendObserved?.tempC?.let{if(imperial)it*9/5+32 else it}?:c?.optDouble("temperature_2m"))?.roundToInt()?:0,spring(dampingRatio=.9f,stiffness=120f),label="temp")}
   Text(if(c!=null)"$shownTemp\u00B0" else "\u2014",fontSize=96.sp,fontWeight=FontWeight.Light,color=Color.White,style=hdrShadow,lineHeight=100.sp,letterSpacing=(-3).sp,fontFamily=FontFamily.SansSerif)
   if(c!=null&&d!=null){
    Text("H: ${d.num("temperature_2m_max",todayIdx)}\u00B0   L: ${d.num("temperature_2m_min",todayIdx)}\u00B0",fontSize=17.sp,fontWeight=FontWeight.SemiBold,color=Color.White.copy(alpha=.96f),style=hdrShadow,fontFamily=FontFamily.SansSerif)

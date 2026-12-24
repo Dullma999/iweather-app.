@@ -275,9 +275,14 @@ fun DrivingModeDialog(
                 ).forEach { (icon, value, label) ->
                     Column(Modifier.weight(1f).heightIn(min = 92.dp).clip(RoundedCornerShape(18.dp))
                         .background(Color(0xFF0D1D2E)).border(.7.dp, Color.White.copy(alpha = .16f), RoundedCornerShape(18.dp))
-                        .padding(11.dp)) {
+                        .padding(horizontal = 9.dp, vertical = 11.dp)) {
                         Text(icon, color = Color(0xFF7FC4FF), fontSize = 20.sp)
-                        Text(value, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        // The unit is drawn small, or "km/h" is cut off in a quarter-width tile.
+                        val number = value.substringBefore(' '); val unit = value.substringAfter(' ', "")
+                        Text(androidx.compose.ui.text.buildAnnotatedString {
+                            append(number)
+                            if (unit.isNotEmpty()) { pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 10.sp, letterSpacing = 0.sp, color = Color.White.copy(alpha = .8f))); append(" $unit"); pop() }
+                        }, color = Color.White, fontSize = if (number.length > 2) 17.sp else 19.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         Text(label, color = Color.White.copy(alpha = .68f), fontSize = 12.sp, maxLines = 1)
                     }
                 }
