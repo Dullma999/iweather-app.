@@ -66,7 +66,7 @@ class WidgetWx(c:Context,val place:Place){
 open class WeatherWidget : AppWidgetProvider() {
     open val mode: String = "conditions"
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        background(context); schedule(context)
+        background(context); schedule(context,true)
         WorkManager.getInstance(context).enqueueUniqueWork("widget-update",ExistingWorkPolicy.KEEP,OneTimeWorkRequestBuilder<WeatherWorker>().build())
     }
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) = background(context,id)
@@ -84,6 +84,7 @@ open class WeatherWidget : AppWidgetProvider() {
         val pending:PendingResult?=goAsync()
         drawing.execute{try{if(only==null)renderAll(c) else installed(c)[only]?.let{renderOne(c,AppWidgetManager.getInstance(c),only,it)}}finally{pending?.finish()}}
     }
+    override fun onDisabled(context:Context)=schedule(context)
     override fun onDeleted(context:Context,ids:IntArray){
         val edit=Data.prefs(context).edit()
         for(id in ids){edit.remove("design$id").remove("widget_city_$id").remove("widgetRun$id").remove("widgetPic$id");clearPictures(context,id)}
@@ -93,7 +94,10 @@ open class WeatherWidget : AppWidgetProvider() {
         const val REFRESH="com.skyglass.weather.WIDGET_REFRESH"
         private val drawing=Executors.newSingleThreadExecutor()
         fun renderSoon(c:Context){val app=c.applicationContext;drawing.execute{runCatching{renderAll(app)}}}
-        fun schedule(c: Context) {
+        /** Wakes the phone every 15 minutes, so only while there is a widget to update. */
+        fun schedule(c: Context,sure:Boolean=false) {val app=c.applicationContext;drawing.execute{runCatching{plan(app,sure)}}}
+        private fun plan(c: Context,sure:Boolean) {
+            if(!sure&&installed(c).isEmpty()){WorkManager.getInstance(c).cancelUniqueWork("weather-widget");return}
             val req = PeriodicWorkRequestBuilder<WeatherWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
             WorkManager.getInstance(c).enqueueUniquePeriodicWork("weather-widget", ExistingPeriodicWorkPolicy.UPDATE, req)
@@ -412,7 +416,7 @@ class WidgetBuilder(private val c:Context,private val id:Int,private val mode:St
  private fun sunAt()=if(wx.sunrise in 0 until wx.sunset)(wx.minute-wx.sunrise).toFloat()/(wx.sunset-wx.sunrise) else -1f
  // An old status could send someone to a closed bridge: show it for an hour at most.
  private fun bridge()=if(!nearBridge(wx.place))"PEI locations only" else Data.prefs(c).getString("bridge_summary",null)?.takeIf{System.currentTimeMillis()-Data.prefs(c).getLong("bridge_time",0L)<3600000L}?.removePrefix("🌉 ")?:"Tap for live bridge status"
- private val airData by lazy{runCatching{JSONObject(Data.prefs(c).getString("air_cache_"+Data.key(wx.place),"")!!)}.getOrNull()?.optJSONObject("current")}
+ private val airData by lazy{runCatching{JSONObject(Data.store(c).getString("air_cache_"+Data.key(wx.place),"")!!)}.getOrNull()?.optJSONObject("current")}
  private fun airValue(key:String)=airData?.optDouble(key,Double.NaN)?.takeIf{it.isFinite()}?.roundToInt()
  private fun air()=airValue("us_aqi")
 }
@@ -454,8 +458,8 @@ class WeatherWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
                 val wx=WidgetWx(c,place)
                 runCatching{Data.saveObserved(c,place,ObservedWx.fetch(place,wx.code,wx.temp?.toDouble()?.let{if(imp)(it-32)*5/9 else it}))}
                 runCatching{Data.saveWarning(c,place,Alerts.fetchFor(listOf(place)))}
-                if(ids.any{WeatherWidget.modeOf(c,it,widgets.getValue(it))=="air"}&&now-prefs.getLong("air_cache_time_"+Data.key(place),0L)>1800000L)
-                    runCatching{prefs.edit().putString("air_cache_"+Data.key(place),Data.airQuality(place).toString()).putLong("air_cache_time_"+Data.key(place),now).apply()}
+                if(ids.any{WeatherWidget.modeOf(c,it,widgets.getValue(it))=="air"}&&now-Data.store(c).getLong("air_cache_time_"+Data.key(place),0L)>1800000L)
+                    runCatching{Data.store(c).edit().putString("air_cache_"+Data.key(place),Data.airQuality(place).toString()).putLong("air_cache_time_"+Data.key(place),now).apply()}
                 if(nearBridge(place)&&ids.any{WeatherWidget.modeOf(c,it,widgets.getValue(it))=="bridge"})runCatching{refreshBridge(c)}
                 if(ok)ids.forEach{prefs.edit().putLong("widgetRun$it",now).apply()}
             }

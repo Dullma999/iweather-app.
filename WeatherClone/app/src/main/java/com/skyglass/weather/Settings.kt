@@ -129,7 +129,7 @@ private val homeCards = listOf("radar" to "Precipitation map", "precip" to "Prec
 
 private fun clearWeatherCache(ctx: Context) {
     val prefs = Data.prefs(ctx); val e = prefs.edit()
-    prefs.all.keys.filter { it.startsWith("cache") }.forEach { e.remove(it) }
+    Data.store(ctx).edit().clear().apply()
     e.remove("last_batch_at").remove("om_backoff_until").remove("last_updated").apply()
 }
 
@@ -171,7 +171,7 @@ fun SettingsDialog(scroll: ScrollState, go: (Int) -> Unit,
                                 var theme by remember { mutableStateOf(prefs.getString("wx_theme", "transparent") ?: "transparent") }
                                 Group("Card style") {
                                     Choices(themes, theme, mapOf("liquid" to "Soft blur, the scene shows through", "frosted" to "Calm and easiest to read", "transparent" to "Everything straight on the scene")) {
-                                        theme = it; Data.selectedTheme = it; prefs.edit().putString("wx_theme", it).apply(); onDataChanged()
+                                        theme = it; Data.selectedTheme = it; prefs.edit().putString("wx_theme", it).apply()
                                     }
                                 }
                             }
@@ -301,7 +301,7 @@ private fun StorageSettings(onDataChanged: () -> Unit) {
     var bg by remember { mutableStateOf(prefs.getBoolean("dash_background", true)) }
     var msg by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
-    fun size() = prefs.all.entries.sumOf { (k, v) -> if (k.startsWith("cache") && v is String) v.length else 0 } / 1024
+    fun size() = Data.store(ctx).all.entries.sumOf { (k, v) -> if (k.startsWith("cache") && v is String) v.length else 0 } / 1024
     var kb by remember { mutableIntStateOf(size()) }
     Group(note = "Keeps the weather ready for all saved cities when you open the app.") {
         SwitchRow("Refresh cities in background", bg) { bg = it; prefs.edit().putBoolean("dash_background", it).apply() }
@@ -313,7 +313,7 @@ private fun StorageSettings(onDataChanged: () -> Unit) {
         text = { Text("Saved cities and settings on this phone will be deleted. Back up your cities first if you want to keep them. This can't be undone.") },
         confirmButton = { TextButton(onClick = {
             confirm = false
-            prefs.edit().clear().commit(); Data.selectedModel = "best_match"; Data.selectedTheme = "transparent"
+            prefs.edit().clear().putBoolean("cache_moved", true).commit(); Data.store(ctx).edit().clear().commit(); Data.selectedModel = "best_match"; Data.selectedTheme = "transparent"
             ctx.filesDir.listFiles()?.filter { it.name.startsWith("wxmap") || it.name.startsWith("cam511") }?.forEach { it.delete() }
             ctx.cacheDir.listFiles()?.filter { it.name == "cams" || it.name == "shared" || it.name.startsWith("map_") }?.forEach { it.deleteRecursively() }
             android.webkit.WebStorage.getInstance().deleteAllData()

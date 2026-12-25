@@ -28,6 +28,7 @@ fun Context.onScreen() = activity()?.lifecycle?.currentState?.isAtLeast(Lifecycl
  */
 object CamFrames {
     private const val KEEP = 60
+    private const val ROOM = 60L * 1024 * 1024 // for all cameras together
     private const val DAY = 24 * 3600000L
 
     private fun root(c: Context) = File(c.cacheDir, "cams")
@@ -60,14 +61,26 @@ object CamFrames {
 
     @Synchronized
     private fun add(c: Context, url: String, bytes: ByteArray) {
-        val d = dir(c, url); d.mkdirs()
+        val d = dir(c, url); if (d.mkdirs()) makeRoom(c, d)
         val now = System.currentTimeMillis(); val old = files(d)
         // Agencies update every few minutes: skip the same picture sent again.
         val last = old.lastOrNull()
         if (last != null && last.length() == bytes.size.toLong() && last.readBytes().contentEquals(bytes)) return
         File(d, "$now.jpg").writeBytes(bytes)
         old.filter { now - time(it) > DAY }.forEach { it.delete() }
-        files(d).dropLast(KEEP).forEach { it.delete() }
+        // Drop the pictures that lie closest together, so the replay still covers the whole day.
+        val left = files(d).toMutableList()
+        while (left.size > KEEP) {
+            val i = (1 until left.size - 1).minByOrNull { time(left[it + 1]) - time(left[it - 1]) } ?: 0
+            left.removeAt(i).delete()
+        }
+    }
+
+    /** Deletes the cameras not looked at for longest once all pictures together take too much space. */
+    private fun makeRoom(c: Context, keep: File) {
+        val dirs = root(c).listFiles()?.filter { it != keep }?.sortedByDescending { it.lastModified() } ?: return
+        var used = 0L
+        for (d in dirs) { used += files(d).sumOf { it.length() }; if (used > ROOM) d.deleteRecursively() }
     }
 
     /** Saved pictures of the last day, oldest first, with the time each was taken in. */

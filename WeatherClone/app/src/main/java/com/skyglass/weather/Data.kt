@@ -1,5 +1,8 @@
 package com.skyglass.weather
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONObject
 import java.net.URL
 import java.net.HttpURLConnection
@@ -26,7 +29,8 @@ object Data {
  // Weather provider model (Open-Meteo models param, real free models).
  // Set from prefs on launch / in Settings; best_match = auto best.
  @Volatile var selectedModel:String="best_match"
- @Volatile var selectedTheme:String="transparent"
+ // Compose state, so a new card style shows at once without loading anything.
+ var selectedTheme by mutableStateOf("transparent")
  val MODELS=listOf(
   "best_match" to "Open-Meteo Best Match (auto)",
   "gem_seamless" to "Environment Canada GEM (Canada)",
@@ -142,7 +146,7 @@ object Data {
  // on every fix. Keys: cache_<lat>,<lon>_<met|imp>; older builds also wrote
  // an unsuffixed metric copy, which is still readable.
  private fun find(c:Context,p:Place,maxKm:Double=25.0):Hit?{
-  val pr=prefs(c)
+  val pr=store(c)
   fun at(coords:String):Hit?=listOf("_met" to "met","_imp" to "imp","" to "met").mapNotNull{(suffix,unit)->
     if(pr.getString("cache_$coords$suffix","").isNullOrBlank()) null
     else Hit("cache_$coords$suffix",unit,pr.getLong("cache_time_$coords$suffix",0L)) }.maxByOrNull{it.time}
@@ -159,7 +163,7 @@ object Data {
  }
  fun cached(c:Context,p:Place):JSONObject?{
   val hit=find(c,p)?:return null
-  val text=prefs(c).getString(hit.key,"")!!; val want=unit(c)
+  val text=store(c).getString(hit.key,"")!!; val want=unit(c)
   // Parsing a forecast takes several milliseconds, which is a dropped frame in
   // the middle of a swipe, so keep each parsed until its saved text changes.
   synchronized(parsed){parsed[hit.key]}?.let{if(it.text===text&&it.unit==want)return it.json}
@@ -170,7 +174,7 @@ object Data {
  }
  private class Parsed(val text:String,val unit:String,val json:JSONObject)
  private val parsed=object:LinkedHashMap<String,Parsed>(16,.75f,true){
-  override fun removeEldestEntry(e:MutableMap.MutableEntry<String,Parsed>)=size>12
+  override fun removeEldestEntry(e:MutableMap.MutableEntry<String,Parsed>)=size>40
  }
  fun cacheTime(c:Context,p:Place):Long=find(c,p)?.time?:0L
  fun cacheAgeMs(c:Context,p:Place):Long{
@@ -179,12 +183,16 @@ object Data {
   val t=find(c,p,3.0)?.time?:0L
   return if(t>0) System.currentTimeMillis()-t else Long.MAX_VALUE
  }
- fun storeCache(c:Context,p:Place,j:JSONObject,imp:Boolean){
+ /** Slow (writes the whole forecast): never call it on the main thread. */
+ fun storeCache(c:Context,p:Place,j:JSONObject,imp:Boolean,tidy:Boolean=true){
   val u=unit(c,imp); val other=if(u=="imp")"met" else "imp"; val now=System.currentTimeMillis(); val k=key(p)
-  prefs(c).edit().putString("cache_${k}_$u",j.toString()).putLong("cache_time_${k}_$u",now).putLong("last_updated",now)
+  val text=j.toString()
+  synchronized(parsed){parsed["cache_${k}_$u"]=Parsed(text,u,j)}
+  prefs(c).edit().putLong("last_updated",now).apply()
+  store(c).edit().putString("cache_${k}_$u",text).putLong("cache_time_${k}_$u",now)
    .remove("cache_${k}_$other").remove("cache_time_${k}_$other")
    .remove("cache_$k").remove("cache_time_$k").remove("cache").apply()
-  prune(c,k)
+  if(tidy)prune(c,k)
  }
  // Every GPS move creates a new place. Keep saved cities, widget cities and
  // the current place; of the rest keep only the few newest.
@@ -197,7 +205,7 @@ object Data {
   for((k,v) in all) if(k=="gps_city"||k.startsWith("widget_city_")) coords(v)?.let(keep::add)
   val newest=mutableMapOf<String,Long>(); val owned=mutableMapOf<String,MutableList<String>>()
   val prefixes=listOf("cache_time_","cache_","air_cache_time_","air_cache_","wxWarningTime:","wxWarning:","aqLast:","aqTime:","obs:")
-  for((k,v) in all){
+  for((k,v) in all+store(c).all){
    val pre=prefixes.firstOrNull{k.startsWith(it)}?:continue
    var at=k.removePrefix(pre).removeSuffix("_met").removeSuffix("_imp")
    if(pre.startsWith("aq")) at=at.replace(':',',')
@@ -207,7 +215,7 @@ object Data {
   }
   val drop=owned.keys.filter{it !in keep}.sortedByDescending{newest[it]?:0L}.drop(KEEP_OTHER)
   if(drop.isEmpty()) return
-  val e=pr.edit(); for(d in drop) owned.getValue(d).forEach{e.remove(it)}; e.apply()
+  val e=pr.edit(); val s=store(c).edit(); for(d in drop) owned.getValue(d).forEach{e.remove(it);s.remove(it)}; e.apply(); s.apply()
  }
  fun airQualityLight(p:Place)=get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi,pm2_5,pm10&hourly=us_aqi&forecast_days=2&timezone=auto")
  /** Everything the air quality page shows: each pollutant, its own AQI and five days ahead. */
@@ -227,9 +235,12 @@ object Data {
    (0 until a.length()).mapNotNull { val x=a.optJSONObject(it)?:return@mapNotNull null
     val addr=x.optJSONObject("address")
     fun f(vararg keys:String):String{ for(k in keys){ val v=addr?.optString(k)?:""; if(v.isNotBlank()) return v }; return "" }
-    val name=f("city","town","village","hamlet","municipality","suburb","neighbourhood","county").ifBlank{x.optString("name")}.ifBlank{x.optString("display_name").substringBefore(",")}
+    // A district keeps its own name: Scarborough, not Toronto.
+    val own=if(x.optString("category") in listOf("place","boundary"))x.optString("name") else ""
+    val town=f("city","town","village","municipality")
+    val name=own.ifBlank{""}.ifBlank{f("city","town","village","hamlet","municipality","suburb","neighbourhood","county")}.ifBlank{x.optString("name")}.ifBlank{x.optString("display_name").substringBefore(",")}
     val region=f("state","province","region","county"); val country=f("country")
-    val label=listOf(name,region,country).filter{it.isNotBlank()}.distinct().joinToString(", ")
+    val label=listOf(name,town,region,country).filter{it.isNotBlank()}.distinct().joinToString(", ")
     val lat=x.optString("lat").toDoubleOrNull(); val lon=x.optString("lon").toDoubleOrNull()
     if(label.isBlank()||lat==null||lon==null) null else Place(label,lat,lon) }
   }.getOrDefault(emptyList())
@@ -244,6 +255,18 @@ object Data {
  }
  fun getText(url:String):String { val c=URL(url).openConnection() as HttpURLConnection; c.connectTimeout=15000; c.readTimeout=15000; c.setRequestProperty("User-Agent","GlassSkyWeather/" + BuildConfig.VERSION_NAME); try { val code=c.responseCode; if(code>=400) throw java.io.IOException("HTTP $code"); return c.inputStream.bufferedReader().use { it.readText() } } finally { c.disconnect() } }
  fun prefs(c:Context)=c.getSharedPreferences("weather",0)
+ /** Saved forecasts and air quality, in their own file: every settings change
+  *  rewrites the settings file, which used to hold all of this too. */
+ fun store(c:Context)=c.getSharedPreferences("weather_cache",0)
+ /** Moves what older versions kept in the settings file. Runs once. */
+ fun moveCache(c:Context){
+  val pr=prefs(c); if(pr.getBoolean("cache_moved",false)) return
+  val e=pr.edit(); val s=store(c).edit()
+  for((k,v) in pr.all) if(k.startsWith("cache_")||k.startsWith("air_cache_")){
+   when(v){is String->s.putString(k,v);is Long->s.putLong(k,v)}; e.remove(k)
+  }
+  s.apply(); e.putBoolean("cache_moved",true).apply()
+ }
  fun place(c:Context):Place { val p=prefs(c); var name=p.getString("name","Brampton")!!; if(name=="My Location"){ val cached=p.getString("gps_city","")?.split("|"); if(cached!=null&&cached.size==3&&cached[0].isNotBlank()) name="My Location (${cached[0]})" }; return Place(name,p.getString("lat","43.7315")!!.toDouble(),p.getString("lon","-79.7624")!!.toDouble()) }
  // "My Location" -> "My Location (City)" using the cached GPS city, so
  // stale saved entries never show without the actual place name.

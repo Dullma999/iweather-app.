@@ -20,6 +20,8 @@ import org.json.JSONObject
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+private val pastDays = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+
 // Today vs history: same calendar day 1/5/10 years ago or any custom
 // year, real Open-Meteo archive (ERA5) data. No fake values: a failed
 // or empty archive day says so.
@@ -43,7 +45,12 @@ fun HistoryCompareCard(place: Place, daily: JSONObject, todayIdx: Int, imperial:
     LaunchedEffect(place.lat, place.lon, histDate, imperial) {
         state = "loading"; hist = null
         val j = runCatching {
-            withContext(Dispatchers.IO) { Data.archiveDay(place, histDate.toString(), imperial) }
+            // A past day never changes: ask for each one only once.
+            val key = "${place.lat},${place.lon},$histDate,$imperial"
+            pastDays[key] ?: withContext(Dispatchers.IO) { Data.archiveDay(place, histDate.toString(), imperial) }.also {
+                if (pastDays.size > 60) pastDays.clear()
+                pastDays[key] = it
+            }
         }.getOrNull()
         val d = j?.optJSONObject("daily")
         if (d != null && (d.optJSONArray("temperature_2m_max")?.length() ?: 0) > 0 &&

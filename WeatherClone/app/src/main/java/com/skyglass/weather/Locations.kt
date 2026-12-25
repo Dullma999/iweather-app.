@@ -70,8 +70,10 @@ fun cityWxFromCache(ctx:android.content.Context,places:List<Place>):Map<String,C
   val j=Data.cached(ctx,pl)?:continue
   val c=j.optJSONObject("current")?:continue
   val d=j.optJSONObject("daily")
-  // daily arrays start yesterday (past_days=1): today is index 1 if present
-  val di=if((d?.optJSONArray("time")?.length()?:0)>1)1 else 0
+  // Today by the city's own date: an older saved forecast starts on an earlier day.
+  val dates=d?.optJSONArray("time")
+  val today=LocalDateTime.ofEpochSecond(System.currentTimeMillis()/1000+j.optLong("utc_offset_seconds"),0,java.time.ZoneOffset.UTC).toLocalDate().toString()
+  val di=(0 until (dates?.length()?:0)).firstOrNull{dates!!.optString(it)==today}?:if((dates?.length()?:0)>1)1 else 0
   out["${pl.lat},${pl.lon}"]=CityWx(
    c.optDouble("temperature_2m").roundToInt(),c.optInt("weather_code",3),
    c.optInt("is_day",1)==1,
@@ -112,7 +114,8 @@ fun fmtCityTime(iso:String):String{
  val cardStepPx=with(density){160.dp.toPx()}
  val listState=rememberLazyListState()
  // Upper bar collapses on scroll like the main screen hero.
- val collapse=if(listState.firstVisibleItemIndex>0)1f
+ // Read only while drawing: reading it here would rebuild the whole list on every scroll step.
+ fun collapse()=if(listState.firstVisibleItemIndex>0)1f
   else (listState.firstVisibleItemScrollOffset/240f).coerceIn(0f,1f)
 
  // The saved copy of the current GPS city is hidden, so rows are always
@@ -132,18 +135,18 @@ fun fmtCityTime(iso:String):String{
   // Instant seed from cache, then one multi-location refresh; also
   // seed the FULL cache (incl. GPS/My Location) from that same batch
   // so home never opens Unknown after dedupe removed the saved copy.
-  val seed=cityWxFromCache(locCtx,displayPlaces)
+  val seed=withContext(Dispatchers.IO){cityWxFromCache(locCtx,displayPlaces)}
   if(seed.isNotEmpty()) wx=seed
   val fresh=runCatching{withContext(Dispatchers.IO){fetchCityWx(displayPlaces,imperial)}}.getOrDefault(emptyMap())
   if(fresh.isNotEmpty()){wx=seed+fresh;fetched=System.currentTimeMillis()}
-  val missing=displayPlaces.filter{Data.cached(locCtx,it)==null}
+  val missing=withContext(Dispatchers.IO){displayPlaces.filter{Data.cached(locCtx,it)==null}}
   if(missing.isNotEmpty()){
    runCatching{
-    val full=withTimeoutOrNull(25_000L){withContext(Dispatchers.IO){Data.forecastAll(missing,imperial)}}
-    if(full!=null) missing.forEachIndexed{i,target->
-     full.getOrNull(i)?.let{j->Data.storeCache(locCtx,target,j,imperial)} }
+    withTimeoutOrNull(25_000L){withContext(Dispatchers.IO){
+     missing.zip(Data.forecastAll(missing,imperial)).forEach{(target,j)->Data.storeCache(locCtx,target,j,imperial,tidy=false)}
+     Data.prune(locCtx)}}
    }
-   val seeded=cityWxFromCache(locCtx,displayPlaces)
+   val seeded=withContext(Dispatchers.IO){cityWxFromCache(locCtx,displayPlaces)}
    if(seeded.isNotEmpty()&&fresh.isEmpty()) wx=seeded
   }
  }
@@ -160,16 +163,16 @@ fun fmtCityTime(iso:String):String{
  FullScreen(onClose){
   Column(Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing)
    .padding(horizontal=16.dp)){
-   Row(Modifier.fillMaxWidth().padding(top=(14-6*collapse).dp,bottom=4.dp),
+   Row(Modifier.fillMaxWidth().padding(top=10.dp,bottom=4.dp),
     verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f).graphicsLayer{
-      scaleX=1f-collapse*.38f; scaleY=1f-collapse*.38f
+      val k=collapse(); scaleX=1f-k*.38f; scaleY=1f-k*.38f
       transformOrigin=androidx.compose.ui.graphics.TransformOrigin(0f,.5f)
     }){
      Text("Weather",color=Color.White,fontSize=44.sp,lineHeight=48.sp,fontWeight=FontWeight.Bold,
       fontFamily=FontFamily.SansSerif,maxLines=1)
-     if(collapse<.85f) Text("${displayPlaces.size} Locations  ·  ${fetched?.let{"Checked "+android.text.format.DateFormat.getTimeFormat(locCtx).format(java.util.Date(it))}?:"Saved forecasts"}",
-      color=Color(0xFFB8C0C4).copy(alpha=1f-collapse),fontSize=15.sp,fontFamily=FontFamily.SansSerif,maxLines=1)
+     Text("${displayPlaces.size} Locations  ·  ${fetched?.let{"Checked "+android.text.format.DateFormat.getTimeFormat(locCtx).format(java.util.Date(it))}?:"Saved forecasts"}",
+      modifier=Modifier.graphicsLayer{alpha=1f-collapse()},color=Color(0xFFB8C0C4),fontSize=15.sp,fontFamily=FontFamily.SansSerif,maxLines=1)
     }
     Box(Modifier.size(52.dp).clip(RoundedCornerShape(50)).background(Color(0xFF1B1D20))
      .clickable{searchMode=!searchMode},contentAlignment=Alignment.Center){
@@ -219,7 +222,7 @@ fun fmtCityTime(iso:String):String{
        if(other==null) false else{
         val m=order.toMutableList();val a=m.indexOf(entry);val b=m.indexOf(other);m[a]=other;m[b]=entry;order=m;true}
       }
-      val w=wx["${p.lat},${p.lon}"]?.let{m->Data.observed(locCtx,p)?.let{o->m.copy(temp=o.temp?:m.temp,code=o.code,text=o.text)}?:m}
+      val w=remember(wx,p,instant){wx["${p.lat},${p.lon}"]?.let{m->Data.observed(locCtx,p)?.let{o->m.copy(temp=o.temp?:m.temp,code=o.code,text=o.text)}?:m}}
       val dismissState=rememberSwipeToDismissBoxState(
        confirmValueChange={v->
         if(v==SwipeToDismissBoxValue.EndToStart&&!pinned){
@@ -253,7 +256,7 @@ fun fmtCityTime(iso:String):String{
         }
         .clickable{if(pinned)onUseLocation() else onChoose(p,true)}){
         val sceneCtx=LocalContext.current
-        val sceneImgs=remember{SceneImages.load(sceneCtx)}
+        val sceneImgs=SceneImages.load(sceneCtx)
         fun mins(iso:String?):Int{val t=iso?.takeLast(5)?:"";val a=t.split(":");return if(a.size==2)(a[0].toIntOrNull()?:12)*60+(a[1].toIntOrNull()?:0) else 720}
         val nowM=mins(instant.atZone(runCatching{java.time.ZoneId.of(w?.zone?:"")}.getOrDefault(java.time.ZoneId.systemDefault())).toLocalDateTime().toString().take(16));val srM=mins(w?.sunrise);val ssM=mins(w?.sunset)
         val sceneKey=when{

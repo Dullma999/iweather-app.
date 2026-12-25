@@ -130,7 +130,7 @@ object ObservedWx {
     }
 
     fun fetch(place: Place, modelCode: Int, modelTempC: Double?): Observed? {
-        val ec = runCatching { ec(place) }.getOrNull()
+        val station = runCatching { ec(place) }; val ec = station.getOrNull()
         // A station farther than 75 km says nothing about the weather here.
         val near = ec?.takeIf { it.distKm <= 75.0 }
         if (near != null && near.precip) return near
@@ -151,6 +151,8 @@ object ObservedWx {
                 )
             }
         }
+        // Not reached is not the same as "no station here": the caller keeps its last reading.
+        station.exceptionOrNull()?.let { throw it }
         return ec
     }
 }

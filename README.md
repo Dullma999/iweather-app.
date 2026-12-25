@@ -1,10 +1,18 @@
 # GlassSky Weather
 
-**Latest: v3.20.64** (versionCode 123) · Android · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
+**Latest: v3.20.65** (versionCode 124) · Android · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
 
 A free, open-source, iOS-Weather-style Android app with everything real — no fake data. Animated painterly lake scene driven by each city's real sunrise/sunset and condition (sun glare + lake reflection, visible cloud layer, snow, rain, fog, thunder), transparent glass cards, and tap-anything detail sheets.
 
-## What changed in the latest release (v3.20.64)
+## What changed in the latest release (v3.20.65)
+
+- **Faster:** the app opens without waiting for its scene pictures, refreshing many cities no longer stutters, the city list scrolls smoothly, and swiping between cities does less work.
+- **Less battery:** the sky is drawn at a sensible rate and rests when cards cover it, and the phone is only woken for widgets if you have one.
+- **Less data:** the radar page is only fetched in advance on connections without a data limit, cameras are checked less often, and nothing is downloaded twice at launch.
+- **Replay** covers the whole day even while you watch a camera, and saved pictures have a size limit. Camera pictures never delay weather alerts.
+- The station temperature no longer jumps when one check fails, "Rain starting in" counts down, and a district such as Scarborough keeps its own name in search.
+
+## v3.20.64
 
 - **Cameras:** Replay plays the pictures saved from a camera as a clip. Video plays more reliably, falls back to the picture, and each camera keeps its own player. The map no longer jumps, only cameras within 250 km are listed, and nothing downloads in the background except one picture per check of cameras you starred.
 - **Rain totals:** showers are now included. Before, a day of heavy showers could show only a few millimetres.

@@ -661,7 +661,7 @@ html,body{margin:0;width:100%;height:100%;padding-bottom:env(safe-area-inset-bot
   document.querySelectorAll('#layertabs button').forEach(function(btn){btn.classList.toggle('on',btn.dataset.layer===layer);});
   if(!preview&&read('mode','1h')==='12h'){mode='12h';}
   setBase(0);start();
-  if(preview&&!savePower)setTimeout(warmLoop,2500);
+  if(preview&&!savePower&&params.get('warm')==='1')setTimeout(warmLoop,2500);
 })();
 </script>
 </body>

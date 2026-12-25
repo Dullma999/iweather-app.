@@ -32,11 +32,17 @@ import kotlin.math.*
 // ---------- Background notifications (alerts + rain + saved routes) ----------
 class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
     override fun doWork(): Result {
+        val result = check()
+        // Camera pictures come last, so a slow camera never delays a warning.
+        if (!inputData.getBoolean("fromApp", false)) runCatching { CamFrames.recordStarred(applicationContext) }
+        return result
+    }
+    private fun check(): Result {
         val ctx = applicationContext
         val prefs = Data.prefs(ctx)
         prefs.edit().putLong("last_bg_check", System.currentTimeMillis()).apply()
-        runCatching { CamFrames.recordStarred(ctx) }
-        if(prefs.getBoolean("dash_background",true)&&System.currentTimeMillis()>prefs.getLong("om_backoff_until",0L)){
+        // With the app open, the app itself loads the forecasts.
+        if(!inputData.getBoolean("fromApp",false)&&prefs.getBoolean("dash_background",true)&&System.currentTimeMillis()>prefs.getLong("om_backoff_until",0L)){
             val cities=prefs.getString("cities_ordered","").orEmpty().lines().mapNotNull{
                 val a=it.split("|")
                 if(a.size==3)runCatching{Place(a[0],a[1].toDouble(),a[2].toDouble())}.getOrNull() else null
@@ -121,7 +127,7 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
                 "weather-alerts-bg", ExistingPeriodicWorkPolicy.UPDATE, req)
         }
         fun runNow(c: Context) {
-            val req = OneTimeWorkRequestBuilder<AlertWorker>()
+            val req = OneTimeWorkRequestBuilder<AlertWorker>().setInputData(workDataOf("fromApp" to true))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(c).enqueueUniqueWork(

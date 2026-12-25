@@ -25,6 +25,17 @@ import androidx.compose.ui.viewinterop.AndroidView
  * base-map sources are switchable, and official MSC GeoMet weather frames
  * are selected using the provider's advertised availability times.
  */
+private val warmed=HashMap<String,Long>()
+/** The dashboard fetches the full radar page's pictures in advance (about 1.5 MB):
+ *  only on a connection without a data limit, and once per place per half hour. */
+private fun mayWarm(c:android.content.Context,lat:Double,lon:Double):Boolean {
+    val cm=c.getSystemService(android.net.ConnectivityManager::class.java)
+    if(cm==null || cm.isActiveNetworkMetered) return false
+    val key=Data.placeKey(lat,lon); val now=System.currentTimeMillis()
+    if(now-(warmed[key]?:0L)<1800000L) return false
+    warmed[key]=now; return true
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boolean=false, temp:Int?=null, symbol:String="", tzOffsetSec:Int?=null) {
@@ -120,7 +131,8 @@ fun RadarWebView(lat:Double, lon:Double, modifier:Modifier=Modifier, preview:Boo
             val last=loadedFor
             if(last==null || kotlin.math.abs(last.first-lat)>0.01 || kotlin.math.abs(last.second-lon)>0.01 || last.third!=imp) {
                 loadedFor=Triple(lat,lon,imp)
-                view.loadUrl("https://appassets.androidplatform.net/radar/radar.html?clock=$clock&save=$save&lat=$lat&lon=$lon&preview=${if(preview) 1 else 0}&imp=${if(imp) 1 else 0}&temp=${temp?:""}&tzoff=${tzOffsetSec?:""}&sym="+android.net.Uri.encode(symbol))
+                val warm=if(preview && mayWarm(view.context,lat,lon)) 1 else 0
+                view.loadUrl("https://appassets.androidplatform.net/radar/radar.html?clock=$clock&save=$save&lat=$lat&lon=$lon&preview=${if(preview) 1 else 0}&warm=$warm&imp=${if(imp) 1 else 0}&temp=${temp?:""}&tzoff=${tzOffsetSec?:""}&sym="+android.net.Uri.encode(symbol))
             }
             latest[0]="window.updateWeather&&window.updateWeather(${temp?:"null"},"+org.json.JSONObject.quote(symbol)+",${tzOffsetSec?:"null"})"+
                 (if(preview) ";window.__covered&&window.__covered($covered)" else "")

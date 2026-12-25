@@ -646,7 +646,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                     Glass("${sel.source} · ${Units.distKm(distKm(target.lat, target.lon, sel.lat, sel.lon), Units.imperial(ctx)).uppercase()} AWAY") {
                         Text(sel.name, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.height(8.dp))
-                        CamLive(sel, refresh, liveSeconds = 4)
+                        CamLive(sel, refresh, liveSeconds = 15)
                     }
                 } else if (list != null && list.isNotEmpty()) {
                     Text("Tap a blue pin on the exact road to see that camera live. Drag the map anywhere — cameras reload around the map centre.",
@@ -688,7 +688,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                             }) { Text(if (isFav) "★" else "☆", fontSize = 22.sp) }
                         }
                         Spacer(Modifier.height(8.dp))
-                        CamLive(cam, refresh, liveSeconds = 15, inList = true)
+                        CamLive(cam, refresh, liveSeconds = 60, inList = true)
                     }
                 }
                 if (sortedList.size > showing) TextButton(onClick = { showing += 8 }, modifier = Modifier.fillMaxWidth()) {
@@ -806,11 +806,11 @@ private fun CamLive(cam: Cam, refresh: Int, liveSeconds: Int, inList: Boolean = 
             }
             Text(
                 if (video) videoLabel(cam) + " \u00b7 " + cam.source
-                else "\u25cf PICTURES \u00b7 ${cam.source} publishes pictures only. The newest one is checked every 5 seconds.",
+                else "\u25cf PICTURES \u00b7 ${cam.source} publishes pictures only. The newest one is checked every 10 seconds.",
                 color = Color(0xFF7ED6A5), fontSize = 13.sp
             )
             Spacer(Modifier.height(10.dp))
-            CamMedia(cam, refresh, 5, 420)
+            CamMedia(cam, refresh, 10, 420)
             if (!video) CamReplay(cam, 420)
         }
     }

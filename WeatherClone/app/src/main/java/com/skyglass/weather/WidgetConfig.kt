@@ -131,7 +131,7 @@ class WidgetConfigActivity:ComponentActivity(){
     if(city!=prefs.getString("widget_city_$id",null))WeatherWidget.clearPictures(ctx,id)
     prefs.edit().putString("design$id",draft.toString()).putString("widget_city_$id",city).remove("widgetRun$id").apply()
     WeatherWidget.renderSoon(ctx)
-    WeatherWidget.schedule(ctx)
+    WeatherWidget.schedule(ctx,true)
     WorkManager.getInstance(ctx).enqueue(OneTimeWorkRequestBuilder<WeatherWorker>().setInputData(workDataOf("force" to true)).build())
     close(true)
    }){Text(if(initial>0)"Add widget" else "Save widget")}

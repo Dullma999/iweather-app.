@@ -21,9 +21,10 @@ import kotlinx.coroutines.*
 
 @Composable fun FourteenDaysDialog(city:String,d:JSONObject,airIn:JSONObject?,todayIdx:Int,imperial:Boolean,lat:Double=0.0,lon:Double=0.0,scroll:ScrollState,go:(Int)->Unit,onDay:(Int)->Unit,onClose:()->Unit){
  val cache=Data.prefs(androidx.compose.ui.platform.LocalContext.current)
+ val saved=Data.store(androidx.compose.ui.platform.LocalContext.current)
  val airKey="aqLast:$lat:$lon"
- val savedAir=remember(lat,lon){runCatching{JSONObject(cache.getString("air_cache_$lat,$lon","")!!)}.getOrNull()}
- val freshSaved=System.currentTimeMillis()-cache.getLong("air_cache_time_$lat,$lon",0L) in 0L..1799999L
+ val savedAir=remember(lat,lon){runCatching{JSONObject(saved.getString("air_cache_$lat,$lon","")!!)}.getOrNull()}
+ val freshSaved=System.currentTimeMillis()-saved.getLong("air_cache_time_$lat,$lon",0L) in 0L..1799999L
  var air by remember(lat,lon){mutableStateOf(airIn?:savedAir?.takeIf{freshSaved})}
  LaunchedEffect(airIn){if(airIn!=null)air=airIn}
  val cachedAir=remember(lat,lon){runCatching{JSONObject(cache.getString(airKey,"")?:"")}.getOrNull()}
