@@ -7,6 +7,7 @@ A free, open-source Android weather app with real data only. A painted lake show
 ## What changed in the latest release (v3.21.4)
 
 - **Notifications:** the app asks again when Android does not allow them, and shows a bar on the Today page while they are blocked.
+- **First start:** the app asks for location, then for notifications. It also asks after a reinstall or on a new phone.
 - **Rain and snow notifications** now also come for light snow, for snow the forecast missed but a station or the radar sees, and up to an hour ahead.
 
 ## v3.21.3

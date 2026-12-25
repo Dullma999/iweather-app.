@@ -74,7 +74,9 @@ class MainActivity : ComponentActivity() {
     private var answered by mutableStateOf(false)
     private var fix = 0
     private var search: CancellationSignal? = null
-    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> answered = true; if (r.values.any { it }) locate() else gpsNote = "Location is not allowed" }
+    /** Which questions this phone was already asked. Kept out of the backup, because a new phone has to be asked again. */
+    private val asked by lazy { getSharedPreferences("asked", 0) }
+    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> answered = true; asked.edit().putBoolean("location", true).apply(); if (r.values.any { it }) locate() else gpsNote = "Location is not allowed" }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { AlertWorker.runNow(this) }
     private fun mayLocate() = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -148,7 +150,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(gps) { if (follow && !picked || seek) gps?.let { show(it); seek = false } }
         LaunchedEffect(Unit) {
             // Someone who just installed the app sees the weather where they are, not a fixed city.
-            if (!prefs.contains("name") && saved.isEmpty()) requestGps() else { answered = true; if (follow && mayLocate()) locate() }
+            if (!prefs.contains("name") && saved.isEmpty() || follow && !mayLocate() && !asked.getBoolean("location", false)) requestGps() else { answered = true; if (follow && mayLocate()) locate() }
         }
         LaunchedEffect(wanted) {
             val i = wanted ?: return@LaunchedEffect; wanted = null; val id = i.getIntExtra("widgetId", -1)

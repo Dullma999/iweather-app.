@@ -4,10 +4,12 @@
         <include domain="sharedpref" path="."/>
         <include domain="file" path="."/>
         <exclude domain="sharedpref" path="weather_cache.xml"/>
+        <exclude domain="sharedpref" path="asked.xml"/>
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="."/>
         <include domain="file" path="."/>
         <exclude domain="sharedpref" path="weather_cache.xml"/>
+        <exclude domain="sharedpref" path="asked.xml"/>
     </device-transfer>
 </data-extraction-rules>
