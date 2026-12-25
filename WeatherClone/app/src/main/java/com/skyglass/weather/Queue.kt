@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -100,11 +102,20 @@ fun shareForecastText(ctx: Context, place: String, temp: Int, cond: String, hi: 
 @Composable
 fun DrivingModeDialog(
     place: Place, temp: Int?, cond: String, wind: Int?, gust: Int?,
-    speedUnit: String, imperial: Boolean, alerts: List<WxAlert>, alertState: AlertState, onCameras: () -> Unit = {}, onDismiss: () -> Unit
+    speedUnit: String, imperial: Boolean, alerts: List<WxAlert>, alertState: AlertState, onCameras: () -> Unit = {}, onMap: () -> Unit = {}, onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
     var speedKmh by remember { mutableStateOf<Double?>(null) }
     var gpsNote by remember { mutableStateOf("Waiting for GPS…") }
+    var speedAt by remember { mutableLongStateOf(0L) }
+    // Without a new reading for 10 seconds the old speed is no longer true.
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(2000)
+            if (speedKmh != null && android.os.SystemClock.elapsedRealtime() - speedAt > 10000L) { speedKmh = null; gpsNote = "Waiting for GPS…" }
+        }
+    }
+    val pageScroll = rememberScrollState(); val pageScope = rememberCoroutineScope(); var roadY by remember { mutableIntStateOf(0) }
     DisposableEffect(Unit) {
         val activity = ctx as? Activity
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -112,11 +123,14 @@ fun DrivingModeDialog(
         val listener = object : LocationListener {
             override fun onLocationChanged(loc: Location) {
                 if (loc.hasSpeed()) {
-                    speedKmh = loc.speed * 3.6
+                    speedKmh = loc.speed * 3.6; speedAt = android.os.SystemClock.elapsedRealtime()
                     gpsNote = "GPS speed"
-                } else gpsNote = "GPS fix, no speed yet — start moving"
+                } else if (speedKmh == null) gpsNote = "GPS fix, no speed yet — start moving"
             }
-            override fun onProviderEnabled(provider: String) {}
+            // Android 8 and 9 call this one and crash the app if it is missing.
+            @Deprecated("Only called before Android 10")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) { gpsNote = "Waiting for GPS…" }
             override fun onProviderDisabled(provider: String) { gpsNote = "Location is off on this phone" }
         }
         val granted = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -124,8 +138,8 @@ fun DrivingModeDialog(
         if (granted) {
             for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
                 runCatching {
-                    if (lm.isProviderEnabled(p)) lm.requestLocationUpdates(p, 1000L, 0f, listener)
-                    lm.getLastKnownLocation(p)?.let { if (it.hasSpeed()) speedKmh = it.speed * 3.6 }
+                    // Also when switched off now, so it starts as soon as it is switched on.
+                    lm.requestLocationUpdates(p, 1000L, 0f, listener)
                 }
             }
         } else gpsNote = "Location permission needed for GPS speed — grant it from the city list (Use my location)"
@@ -137,7 +151,7 @@ fun DrivingModeDialog(
     FullScreen(onDismiss) {
         Column(
             Modifier.fillMaxSize().background(Color(0xFF040B14)).systemBarsPadding()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)
+                .verticalScroll(pageScroll).padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).background(Color(0xFF101E2C))
@@ -153,7 +167,7 @@ fun DrivingModeDialog(
                 Column(Modifier.weight(1f)) {
                     Text("TRUCK NAV", color = Color.White.copy(alpha = .72f), fontSize = 12.sp, letterSpacing = 1.2.sp)
                     Text("Weather Mode", color = Color.White, fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("● Active · GPS", color = Color(0xFF35C4E8), fontSize = 14.sp)
+                    Text(if (speedKmh != null) "● Active · GPS" else "○ No GPS speed yet", color = if (speedKmh != null) Color(0xFF35C4E8) else Color(0xFFFFB25C), fontSize = 14.sp)
                 }
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(50)).background(Color(0xFF101E2C))
                     .border(.7.dp, Color.White.copy(alpha = .22f), RoundedCornerShape(50)),
@@ -271,7 +285,7 @@ fun DrivingModeDialog(
                     Triple("❄︎", "${temp ?: "—"}°", cond),
                     Triple("≋︎", "${wind ?: "—"} $speedUnit", "Wind"),
                     Triple("≋︎", "${gust ?: "—"} $speedUnit", "Gusts"),
-                    Triple("♩︎", "${alerts.size}", "Alerts")
+                    Triple("♩︎", if (alerts.isEmpty() && alertState != AlertState.OK) "—" else "${alerts.size}", "Alerts")
                 ).forEach { (icon, value, label) ->
                     Column(Modifier.weight(1f).heightIn(min = 92.dp).clip(RoundedCornerShape(18.dp))
                         .background(Color(0xFF0D1D2E)).border(.7.dp, Color.White.copy(alpha = .16f), RoundedCornerShape(18.dp))
@@ -288,7 +302,7 @@ fun DrivingModeDialog(
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().onGloballyPositioned { roadY = it.positionInParent().y.toInt() }, verticalAlignment = Alignment.CenterVertically) {
                 Text("ROAD CONDITIONS", Modifier.weight(1f), color = Color.White.copy(alpha = .82f),
                     fontSize = 14.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.SemiBold)
                 Text("Live weather ›", color = Color.White.copy(alpha = .62f), fontSize = 13.sp)
@@ -296,11 +310,15 @@ fun DrivingModeDialog(
             Spacer(Modifier.height(10.dp))
             val roadRows = listOf(
                 Triple("◉︎  Road Surface", cond + " around " + pinName(place.name).ifBlank { "you" },
-                    if (cond.contains("Snow", true) || cond.contains("Rain", true)) "CAUTION" else "NORMAL"),
+                    if (listOf("Snow", "Rain", "Freezing", "Drizzle", "Thunder", "Fog", "Mist", "Ice", "Precipitation").any { cond.contains(it, true) }) "CAUTION" else "NORMAL"),
                 Triple("≋︎  Crosswind", "Wind ${wind ?: "—"} $speedUnit · gusts ${gust ?: "—"} $speedUnit",
-                    if (gustKmh != null && gustKmh >= 60) "STRONG" else "MODERATE"),
-                Triple("♩︎  Alerts", if (alerts.isEmpty()) "No active alerts nearby" else alerts.first().area,
-                    if (alerts.isEmpty()) "CLEAR" else "ACTIVE")
+                    if (gustKmh == null) "UNKNOWN" else if (gustKmh >= 60) "STRONG" else if (gustKmh >= 35) "MODERATE" else "LIGHT"),
+                Triple("♩︎  Alerts", if (alerts.isNotEmpty()) alerts.first().area else when (alertState) {
+                    AlertState.OK -> "No active alerts nearby"
+                    AlertState.LOADING -> "Checking the alert service…"
+                    AlertState.FAILED -> "Could not be checked. Look at official sources."
+                    AlertState.NOT_COVERED -> "No official alert service for this area"
+                }, if (alerts.isNotEmpty()) "ACTIVE" else if (alertState == AlertState.OK) "CLEAR" else if (alertState == AlertState.LOADING) "CHECKING" else "UNKNOWN")
             )
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFF0D1D2E))
                 .border(.7.dp, Color.White.copy(alpha = .16f), RoundedCornerShape(20.dp)).padding(horizontal = 16.dp)) {
@@ -311,9 +329,9 @@ fun DrivingModeDialog(
                             Text(sub, color = Color.White.copy(alpha = .68f), fontSize = 13.sp)
                         }
                         Box(Modifier.clip(RoundedCornerShape(50))
-                            .background(when (pill) { "STRONG", "ACTIVE" -> Color(0xFF5A2A12); "CAUTION" -> Color(0xFF123E5A); else -> Color(0xFF123E33) })
+                            .background(when (pill) { "STRONG", "ACTIVE", "UNKNOWN" -> Color(0xFF5A2A12); "CAUTION" -> Color(0xFF123E5A); else -> Color(0xFF123E33) })
                             .padding(horizontal = 12.dp, vertical = 6.dp)) {
-                            Text("● $pill", color = when (pill) { "STRONG", "ACTIVE" -> Color(0xFFFFB25C); "CAUTION" -> Color(0xFF7FC4FF); else -> Color(0xFF7ED6A5) },
+                            Text("● $pill", color = when (pill) { "STRONG", "ACTIVE", "UNKNOWN" -> Color(0xFFFFB25C); "CAUTION" -> Color(0xFF7FC4FF); else -> Color(0xFF7ED6A5) },
                                 fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -356,9 +374,12 @@ fun DrivingModeDialog(
                 .border(.7.dp, Color.White.copy(alpha = .16f), RoundedCornerShape(20.dp))
                 .padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf(Triple("▦︎", "Map", false), Triple("☁︎", "Weather", true),
-                    Triple("≋︎", "Conditions", false), Triple("📷︎", "Camera", false), Triple("⋯", "More", false)
+                    Triple("≋︎", "Conditions", false), Triple("📷︎", "Camera", false), Triple("✕︎", "Close", false)
                 ).forEach { (icon, label, active) ->
-                    Column(Modifier.width(64.dp).clickable { if (label == "Camera") onCameras() else if (label == "More") onDismiss() },
+                    Column(Modifier.width(64.dp).clickable { when (label) {
+                            "Camera" -> onCameras(); "Close" -> onDismiss(); "Map" -> onMap()
+                            "Conditions" -> pageScope.launch { pageScroll.animateScrollTo(roadY) }
+                            else -> pageScope.launch { pageScroll.animateScrollTo(0) } } },
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.clip(RoundedCornerShape(50))
                             .background(if (active) Color(0xFF123E5A) else Color.Transparent)
@@ -530,7 +551,8 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
         try {
             cams = withContext(Dispatchers.IO) { fetchCameras(ctx, target, effOnKey, effNbKey) }
         } catch (e: Exception) {
-            error = "Could not load cameras: ${e.message}."
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            error = e.message ?: "Could not load cameras."
             cams = emptyList()
         }
     }
@@ -547,8 +569,8 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
             }
             Text(
                 "Nearest official public highway cameras to ${displayCity(target.name)}. " +
-                "Where a feed publishes real video it plays live; Ontario 511 publishes stills only, " +
-                "so those auto-refresh every few seconds (labelled live-refresh, not fake video). Tap an image for full-screen live view.",
+                "Tap a camera to open it full screen. Video plays where the road agency publishes it; other cameras " +
+                "publish pictures only, so those update by themselves and Replay plays the saved pictures as a clip. Star a camera to keep recording it in the background.",
                 color = Color.White.copy(alpha = .75f), fontSize = 13.sp, lineHeight = 19.sp
             )
             Spacer(Modifier.height(12.dp))
@@ -630,7 +652,7 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                     Text("Tap a blue pin on the exact road to see that camera live. Drag the map anywhere — cameras reload around the map centre.",
                         color = Color.White.copy(alpha = .75f), fontSize = 14.sp)
                 } else if (list != null) {
-                    Text("No public cameras around this map centre yet. Drag elsewhere or search a city.",
+                    Text(error.ifEmpty { "No public cameras around this map centre yet. Drag elsewhere or search a city." },
                         color = Color.White, fontSize = 15.sp, lineHeight = 22.sp)
                 }
                 Spacer(Modifier.height(10.dp))
@@ -651,7 +673,8 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
             } else {
                 val favs = prefs.getStringSet("cam_favs", emptySet())!!.toMutableSet()
                 val sortedList = list.sortedByDescending { cam -> favs.any { it.split("|").getOrNull(3) == cam.imageUrl } }
-                for (cam in sortedList.take(30)) {
+                var showing by remember(target) { mutableIntStateOf(8) }
+                for (cam in sortedList.take(showing)) {
                     val favEntry = "${cam.name}|${cam.lat}|${cam.lon}|${cam.imageUrl}|${cam.source}"
                     var isFav by remember(cam.imageUrl) { mutableStateOf(favs.any { it.split("|").getOrNull(3) == cam.imageUrl }) }
                     Glass("${cam.source} · ${Units.distKm(distKm(target.lat, target.lon, cam.lat, cam.lon), Units.imperial(ctx)).uppercase()} AWAY") {
@@ -665,9 +688,11 @@ fun CamerasDialog(place: Place, onDismiss: () -> Unit) {
                             }) { Text(if (isFav) "★" else "☆", fontSize = 22.sp) }
                         }
                         Spacer(Modifier.height(8.dp))
-                        CamLive(cam, refresh, liveSeconds = 15)
+                        CamLive(cam, refresh, liveSeconds = 15, inList = true)
                     }
                 }
+                if (sortedList.size > showing) TextButton(onClick = { showing += 8 }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Show more cameras (${sortedList.size - showing} left)") }
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "Sources: City of Toronto Open Data · DriveBC (BC Ministry of Transportation) · " +
@@ -692,7 +717,10 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
     val camsNow by rememberUpdatedState(cams)
     val selectNow by rememberUpdatedState(onSelect)
     val centreNow by rememberUpdatedState(onCentre)
-    AndroidView(
+    // Bumped when Android stops the map's web process, which rebuilds the map.
+    var renderer by remember { mutableIntStateOf(0) }
+    key(renderer) { AndroidView(
+        onRelease = { v -> v.stopLoading(); v.destroy() },
         factory = { ctx ->
             WebView(ctx).apply {
                 settings.javaScriptEnabled = true
@@ -713,6 +741,7 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
                     }
                 }, "Android")
                 webViewClient = object : WebViewClient() {
+                    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { renderer++; return true }
                     override fun onPageFinished(view: WebView, url: String) {
                         val pending = view.getTag(0x7f0c0001) as? String
                         if (pending != null) view.evaluateJavascript(pending, null)
@@ -740,98 +769,149 @@ private fun CamMap(target: Place, cams: List<Cam>, refresh: Int, fitTick: Int, o
             view.setTag(0x7f0c0003, script)
         },
         modifier = Modifier.fillMaxWidth().height(440.dp).clip(RoundedCornerShape(16.dp))
-    )
+    ) }
 }
 
+// Some agencies publish a short clip that they replace every few minutes, not a live stream.
+private fun videoLabel(cam: Cam) = if (cam.videoUrl.contains(".mp4", true)) "\u25b6 RECENT VIDEO CLIP" else "\u25b6 LIVE VIDEO"
+
 @Composable
-private fun CamLive(cam: Cam, refresh: Int, liveSeconds: Int) {
-    var full by remember(cam.imageUrl) { mutableStateOf(false) }
+private fun CamLive(cam: Cam, refresh: Int, liveSeconds: Int, inList: Boolean = false) {
+    var full by remember(cam.imageUrl, cam.videoUrl) { mutableStateOf(false) }
+    val video = cam.videoUrl.isNotBlank()
     Column {
         Text(
-            if (cam.videoUrl.isNotBlank()) "\u25b6 LIVE VIDEO \u00b7 ${cam.source}"
-            else "\u25cf LIVE-REFRESH \u00b7 still updates every few seconds \u00b7 ${cam.source}",
+            if (video) videoLabel(cam) + " \u00b7 " + cam.source + (if (inList) " \u00b7 tap to play" else "")
+            else "\u25cf PICTURES \u00b7 update by themselves \u00b7 ${cam.source}",
             color = Color(0xFF7ED6A5), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
         )
         Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { full = true }) {
-            CamMedia(cam, refresh, liveSeconds, 190)
+            // Many videos at once would stall the phone: the list shows a picture until one is opened.
+            if (inList && video) {
+                if (cam.imageUrl.isNotBlank()) CamPicture(cam, refresh, 60, 190)
+                else Box(Modifier.fillMaxWidth().height(120.dp).background(Color.Black))
+                Text("\u25b6", color = Color.White, fontSize = 34.sp, modifier = Modifier.align(Alignment.Center)
+                    .background(Color.Black.copy(alpha = .5f), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 6.dp))
+            } else CamMedia(cam, refresh, liveSeconds, 190)
         }
+        if (!video) CamReplay(cam, 190)
     }
     if (full) Dialog(onDismissRequest = { full = false },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding().padding(12.dp)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(cam.name, Modifier.weight(1f), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { full = false }) { Text("Done") }
             }
             Text(
-                if (cam.videoUrl.isNotBlank()) "\u25b6 LIVE VIDEO \u00b7 ${cam.source}"
-                else "\u25cf LIVE-REFRESH \u00b7 ${cam.source} publishes stills; refreshing every 3 seconds",
+                if (video) videoLabel(cam) + " \u00b7 " + cam.source
+                else "\u25cf PICTURES \u00b7 ${cam.source} publishes pictures only. The newest one is checked every 5 seconds.",
                 color = Color(0xFF7ED6A5), fontSize = 13.sp
             )
             Spacer(Modifier.height(10.dp))
-            CamMedia(cam, refresh, 3, 420)
+            CamMedia(cam, refresh, 5, 420)
+            if (!video) CamReplay(cam, 420)
         }
     }
 }
 
 @Composable
 private fun CamMedia(cam: Cam, refresh: Int, liveSeconds: Int, heightDp: Int) {
-    if (cam.videoUrl.isNotBlank()) {
-        // Real published stream (e.g. Caltrans HLS, TfL MP4): play it.
-        AndroidView(
-            factory = { ctx ->
-                android.widget.VideoView(ctx).apply {
-                    setVideoURI(Uri.parse(cam.videoUrl))
-                    setOnPreparedListener { mp -> mp.isLooping = true; mp.setVolume(0f, 0f); start() }
-                    setOnErrorListener { _, _, _ -> true }
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(heightDp.dp).background(Color.Black)
-        )
+    var broken by remember(cam.videoUrl, refresh) { mutableStateOf(false) }
+    if (cam.videoUrl.isBlank()) { CamPicture(cam, refresh, liveSeconds, heightDp); return }
+    if (broken) {
+        Column {
+            Text("The video is not available right now." + if (cam.imageUrl.isNotBlank()) " Showing the picture." else "", color = Color(0xFFFFD5A0), fontSize = 13.sp)
+            if (cam.imageUrl.isNotBlank()) CamPicture(cam, refresh, liveSeconds, heightDp)
+        }
         return
     }
+    var ready by remember(cam.videoUrl, refresh) { mutableStateOf(false) }
+    LaunchedEffect(cam.videoUrl, refresh) { kotlinx.coroutines.delay(25000); if (!ready) broken = true }
+    // Real published stream or clip. The key gives every camera its own player.
+    Box(contentAlignment = Alignment.Center) {
+        key(cam.videoUrl, refresh) {
+            AndroidView(
+                factory = { ctx ->
+                    android.widget.VideoView(ctx).apply {
+                        setOnPreparedListener { mp -> ready = true; mp.isLooping = true; mp.setVolume(0f, 0f); start() }
+                        setOnErrorListener { _, _, _ -> broken = true; true }
+                        setVideoURI(Uri.parse(cam.videoUrl))
+                    }
+                },
+                onRelease = { v -> v.stopPlayback() },
+                modifier = Modifier.fillMaxWidth().height(heightDp.dp).background(Color.Black)
+            )
+        }
+        if (!ready) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White)
+    }
+}
+
+@Composable
+private fun CamPicture(cam: Cam, refresh: Int, liveSeconds: Int, heightDp: Int) {
+    val ctx = LocalContext.current
     var bmp by remember(cam.imageUrl) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var stamp by remember(cam.imageUrl) { mutableStateOf("") }
+    var failed by remember(cam.imageUrl) { mutableStateOf(false) }
     LaunchedEffect(cam.imageUrl, refresh, liveSeconds) {
         while (true) {
-            val fresh = withContext(Dispatchers.IO) {
-                runCatching {
-                    val u = cam.imageUrl + (if (cam.imageUrl.contains("?")) "&" else "?") +
-                        "ts=" + (System.currentTimeMillis() / 1000)
-                    val conn = URL(u).openConnection()
-                    conn.connectTimeout = 12000; conn.readTimeout = 12000
-                    conn.setRequestProperty("User-Agent", "GlassSkyWeather/" + BuildConfig.VERSION_NAME)
-                    conn.getInputStream().use { BitmapFactory.decodeStream(it) }
-                }.getOrNull()
-            }
-            if (fresh != null) {
-                bmp = fresh
-                stamp = java.text.SimpleDateFormat("h:mm:ss a", java.util.Locale.ENGLISH)
-                    .format(java.util.Date())
+            if (ctx.onScreen()) {
+                val fresh = withContext(Dispatchers.IO) { runCatching { CamFrames.fetch(ctx, cam.imageUrl) }.getOrNull() }
+                failed = fresh == null
+                if (fresh != null) {
+                    bmp = fresh
+                    stamp = android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date())
+                }
             }
             kotlinx.coroutines.delay(liveSeconds * 1000L)
         }
     }
     val b = bmp
-    if (b != null) {
-        Box {
-            Image(
-                b.asImageBitmap(), contentDescription = "Highway camera image",
-                Modifier.fillMaxWidth().height(heightDp.dp),
-                contentScale = ContentScale.Crop
-            )
-            if (stamp.isNotEmpty()) Text(
-                stamp, color = Color.White, fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .background(Color.Black.copy(alpha = .55f)).padding(horizontal = 6.dp, vertical = 2.dp)
-            )
+    if (b != null) Box {
+        Image(b.asImageBitmap(), contentDescription = "Highway camera picture",
+            Modifier.fillMaxWidth().height(heightDp.dp), contentScale = if (heightDp > 300) ContentScale.Fit else ContentScale.Crop)
+        Text(if (failed) "$stamp \u00b7 not updating" else stamp, color = Color.White, fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 6.dp, vertical = 2.dp))
+    } else Box(Modifier.fillMaxWidth().height(90.dp).background(Color.White.copy(alpha = .08f)), contentAlignment = Alignment.Center) {
+        Text(if (failed) "Picture unavailable, trying again\u2026" else "Loading picture\u2026", color = Color.White.copy(alpha = .7f), fontSize = 14.sp)
+    }
+}
+
+/** Plays the pictures this phone saved from a camera, one after another. Always labelled as a replay. */
+@Composable
+private fun CamReplay(cam: Cam, heightDp: Int) {
+    val ctx = LocalContext.current
+    var playing by remember(cam.imageUrl) { mutableStateOf(false) }
+    var saved by remember(cam.imageUrl) { mutableIntStateOf(0) }
+    LaunchedEffect(cam.imageUrl) {
+        while (true) {
+            if (ctx.onScreen()) saved = withContext(Dispatchers.IO) { CamFrames.list(ctx, cam.imageUrl).size }
+            kotlinx.coroutines.delay(10000)
         }
-    } else {
-        Box(
-            Modifier.fillMaxWidth().height(90.dp).background(Color.White.copy(alpha = .08f)),
-            contentAlignment = Alignment.Center
-        ) { Text("Loading live image\u2026", color = Color.White.copy(alpha = .7f), fontSize = 14.sp) }
+    }
+    if (saved < 2) Text("Replay is ready once this camera has sent a second picture.", color = Color.White.copy(alpha = .65f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+    else TextButton(onClick = { playing = !playing }) { Text(if (playing) "\u25a0 Stop replay" else "\u25b6 Replay $saved saved pictures") }
+    if (playing) {
+        var frame by remember(cam.imageUrl) { mutableStateOf<android.graphics.Bitmap?>(null) }
+        var at by remember(cam.imageUrl) { mutableLongStateOf(0L) }
+        LaunchedEffect(cam.imageUrl) {
+            while (true) {
+                val frames = withContext(Dispatchers.IO) { CamFrames.list(ctx, cam.imageUrl) }
+                for ((time, file) in frames) {
+                    val b = withContext(Dispatchers.IO) { CamFrames.load(file) } ?: continue
+                    frame = b; at = time
+                    kotlinx.coroutines.delay(350)
+                }
+                kotlinx.coroutines.delay(900) // rest on the newest picture before starting again
+            }
+        }
+        frame?.let { b -> Box {
+            Image(b.asImageBitmap(), contentDescription = "Camera replay", Modifier.fillMaxWidth().height(heightDp.dp),
+                contentScale = if (heightDp > 300) ContentScale.Fit else ContentScale.Crop)
+            Text("REPLAY \u00b7 " + android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(at)), color = Color.White, fontSize = 12.sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart).background(Color(0xFFB26A00)).padding(horizontal = 8.dp, vertical = 3.dp))
+        } }
     }
 }
 
@@ -842,17 +922,20 @@ private fun CamMedia(cam: Cam, refresh: Int, liveSeconds: Int, heightDp: Int) {
 // cached on-device for 30 minutes to respect the shared 10 calls/60s limit.
 fun fetchCameras(ctx: android.content.Context, place: Place, onKey: String, nbKey: String): List<Cam> {
     val out = mutableListOf<Cam>()
+    var failures = 0
+    fun feed(load: () -> Unit) { runCatching(load).onFailure { failures++ } }
     fun load511(cacheName: String, url: String, source: String) {
         val prefs = Data.prefs(ctx)
         val file = java.io.File(ctx.filesDir, cacheName)
         val age = System.currentTimeMillis() - prefs.getLong(cacheName + "_ts", 0L)
-        val text = if (file.exists() && age in 0 until 30 * 60 * 1000L) file.readText()
-        else Data.getText(url).also {
-            runCatching { file.writeText(it) }
-            prefs.edit().putLong(cacheName + "_ts", System.currentTimeMillis()).apply()
+        val saved = if (file.exists() && age in 0 until 30 * 60 * 1000L) runCatching { org.json.JSONArray(file.readText()) }.getOrNull() else null
+        // Anything but a list is an error message: never keep it as the camera list.
+        val arr = saved ?: Data.getText(url).let { text ->
+            org.json.JSONArray(text).also {
+                runCatching { file.writeText(text) }
+                prefs.edit().putLong(cacheName + "_ts", System.currentTimeMillis()).apply()
+            }
         }
-        val arr = if (text.trimStart().startsWith("[")) org.json.JSONArray(text)
-                  else org.json.JSONArray().put(org.json.JSONObject(text))
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val lat = o.optDouble("Latitude", Double.NaN)
@@ -880,12 +963,12 @@ fun fetchCameras(ctx: android.content.Context, place: Place, onKey: String, nbKe
                 out += Cam(name, lat, lon, img, source, video)
         }
     }
-    if (onKey.isNotBlank()) runCatching { load511("cam511_on.json", "https://511on.ca/api/v2/get/cameras?key=$onKey&format=json", "Ontario 511") }
-    if (nbKey.isNotBlank()) runCatching { load511("cam511_nb.json", "https://511.gnb.ca/api/v2/get/cameras?key=$nbKey&format=json", "New Brunswick 511") }
+    if (onKey.isNotBlank()) feed { load511("cam511_on.json", "https://511on.ca/api/v2/get/cameras?key=$onKey&format=json", "Ontario 511") }
+    if (nbKey.isNotBlank()) feed { load511("cam511_nb.json", "https://511.gnb.ca/api/v2/get/cameras?key=$nbKey&format=json", "New Brunswick 511") }
     // Keyless official public feeds, region-gated so we don't download the
     // whole world on every open. Each verified live 2026-12-18.
     // Toronto (City of Toronto Open Data, 336 cameras)
-    if (distKm(place.lat, place.lon, 43.70, -79.40) < 250) runCatching {
+    if (distKm(place.lat, place.lon, 43.70, -79.40) < 250) feed {
         val feats = Data.get("https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/a3309088-5fd4-4d34-8297-77c8301840ac/resource/4a568300-c7f8-496d-b150-dff6f5dc6d4f/download/traffic-camera-list-4326.geojson").optJSONArray("features")
         for (i in 0 until (feats?.length() ?: 0)) {
             val f = feats!!.optJSONObject(i) ?: continue
@@ -897,7 +980,7 @@ fun fetchCameras(ctx: android.content.Context, place: Place, onKey: String, nbKe
         }
     }
     // British Columbia (DriveBC, ~1,073 cameras)
-    if (place.lat in 47.0..61.0 && place.lon in -141.0..-113.0) runCatching {
+    if (place.lat in 47.0..61.0 && place.lon in -141.0..-113.0) feed {
         val arr = Data.getArray("https://www.drivebc.ca/api/webcams/?format=json")
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -911,7 +994,7 @@ fun fetchCameras(ctx: android.content.Context, place: Place, onKey: String, nbKe
     }
     // California (Caltrans CCTV, 12 districts)
     if (place.lat in 31.0..43.0 && place.lon in -126.0..-113.0) {
-        for (d in 1..12) runCatching {
+        for (d in 1..12) feed {
             val data = Data.get("https://cwwp2.dot.ca.gov/data/d$d/cctv/cctvStatusD${d.toString().padStart(2, '0')}.json").optJSONArray("data")
             for (i in 0 until (data?.length() ?: 0)) {
                 val c = data!!.optJSONObject(i)?.optJSONObject("cctv") ?: continue
@@ -927,7 +1010,7 @@ fun fetchCameras(ctx: android.content.Context, place: Place, onKey: String, nbKe
         }
     }
     // London, UK (TfL JamCams, 889 cameras)
-    if (distKm(place.lat, place.lon, 51.51, -0.13) < 250) runCatching {
+    if (distKm(place.lat, place.lon, 51.51, -0.13) < 250) feed {
         val arr = Data.getArray("https://api.tfl.gov.uk/Place/Type/JamCam")
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -943,7 +1026,9 @@ fun fetchCameras(ctx: android.content.Context, place: Place, onKey: String, nbKe
             out += Cam(o.optString("commonName").ifBlank { "TfL JamCam" }, o.optDouble("lat"), o.optDouble("lon"), img, "TfL London", video)
         }
     }
-    return out.filter { it.lat != 0.0 || it.lon != 0.0 }
-        .sortedBy { distKm(place.lat, place.lon, it.lat, it.lon) }
+    // "Near" means near: a camera hundreds of kilometres away is no help.
+    val near = out.filter { (it.lat != 0.0 || it.lon != 0.0) && distKm(place.lat, place.lon, it.lat, it.lon) <= 250.0 }
+    if (near.isEmpty() && failures > 0) throw java.io.IOException("Could not reach the camera service. Check your connection, then tap Refresh.")
+    return near.sortedBy { distKm(place.lat, place.lon, it.lat, it.lon) }
 }
 

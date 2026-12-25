@@ -52,22 +52,23 @@ import kotlinx.coroutines.*
  TabPage(2,go,onClose){
   val idx=(todayIdx until minOf(todayIdx+14,d.optJSONArray("time")?.length()?:todayIdx)).toList()
   val highs=idx.map{d.num("temperature_2m_max",it)}; val lows=idx.map{d.num("temperature_2m_min",it)}
-  val precip=idx.map{d.optJSONArray("precipitation_sum")?.optDouble(it)?:0.0}
-  val rain=idx.map{d.optJSONArray("rain_sum")?.optDouble(it)?:0.0}
-  val snow=idx.map{d.optJSONArray("snowfall_sum")?.optDouble(it)?:0.0}
+  val precip=idx.map{d.dbl("precipitation_sum",it)}
+  val rain=idx.map{d.dbl("rain_sum",it)}
+  val snow=idx.map{d.dbl("snowfall_sum",it)}
   val mn=(lows.minOrNull()?:0); val mx=(highs.maxOrNull()?:0); val avg=if(idx.isEmpty())0 else ((highs.sum()+lows.sum())/(2.0*idx.size)).roundToInt()
   val aqi=air?.optJSONObject("current")?.optDouble("us_aqi",Double.NaN)?.takeIf{!it.isNaN()}
   val pm25=air?.optJSONObject("current")?.optDouble("pm2_5",Double.NaN)?.takeIf{!it.isNaN()}
   val pm10=air?.optJSONObject("current")?.optDouble("pm10",Double.NaN)?.takeIf{!it.isNaN()}
   Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF164E6E),Color(0xFF0B3547)))).systemBarsPadding().verticalScroll(scroll).padding(16.dp)){
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-    Column(Modifier.weight(1f)){Text("14 Days",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
+    Column(Modifier.weight(1f)){Text("${idx.size} Days",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
      Row(verticalAlignment=Alignment.CenterVertically){if(isGpsPlace(city)){PinIcon(18);Spacer(Modifier.width(6.dp))};Text(displayCity(city),color=Color.White.copy(alpha=.85f),fontSize=16.sp,fontFamily=FontFamily.SansSerif)}}
    }
    Spacer(Modifier.height(14.dp))
    // Temperature curve card
    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha=.14f)).border(.5.dp,Color.White.copy(alpha=.18f),RoundedCornerShape(24.dp)).padding(16.dp)){
-    Text("TEMPERATURE · 14 DAYS",color=Color.White.copy(alpha=.75f),fontSize=13.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
+    if(idx.size<14)Text("This forecast model looks ${idx.size} days ahead.",color=Color.White.copy(alpha=.75f),fontSize=13.sp,modifier=Modifier.padding(bottom=6.dp))
+    Text("TEMPERATURE · ${idx.size} DAYS",color=Color.White.copy(alpha=.75f),fontSize=13.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
      Stat("Range","$mn° – $mx°"); Stat("Average","$avg°"); Stat("Total precip",Units.precipMm(precip.sum(),imperial))
@@ -118,7 +119,7 @@ import kotlinx.coroutines.*
       Text(label,Modifier.width(72.dp),color=Color.White,fontSize=16.sp,fontWeight=if(k==0)FontWeight.Bold else FontWeight.Normal,fontFamily=FontFamily.SansSerif)
       Box(Modifier.width(34.dp)){WxIcon(Data.symbol(d.num("weather_code",i)),22)}
       Column(Modifier.weight(1f)){
-       Text("${d.num("precipitation_probability_max",i)}%",color=Color(0xFF7FC4FF),fontSize=15.sp,fontFamily=FontFamily.SansSerif)
+       Text(d.shown("precipitation_probability_max",i,"%"),color=Color(0xFF7FC4FF),fontSize=15.sp,fontFamily=FontFamily.SansSerif)
        Text(when{snow[k]>0.05&&rain[k]>0.05->Units.precipMm(rain[k],imperial)+" · "+Units.snowCm(snow[k],imperial);snow[k]>0.05->Units.snowCm(snow[k],imperial);else->Units.precipMm(rain[k],imperial)},color=Color.White.copy(alpha=.75f),fontSize=13.sp,fontFamily=FontFamily.SansSerif)
       }
       Text("${highs[k]}°",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold,fontFamily=FontFamily.SansSerif)

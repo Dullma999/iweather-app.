@@ -32,7 +32,7 @@ object Data {
   "gem_seamless" to "Environment Canada GEM (Canada)",
   "gfs_seamless" to "NOAA GFS Global (USA)",
   "ecmwf_ifs025" to "ECMWF IFS 0.25° (Europe)",
-  "ecmwf_aifs025" to "ECMWF AIFS (AI model)",
+  "ecmwf_aifs025_single" to "ECMWF AIFS (AI model)",
   "icon_seamless" to "DWD ICON (Germany)",
   "ukmo_seamless" to "UK Met Office",
   "meteofrance_seamless" to "Météo-France",
@@ -48,6 +48,10 @@ object Data {
  // Fill current from hourly / safe defaults before anything renders.
  fun sanitize(j:JSONObject):JSONObject{
   runCatching{
+   // "rain" from the provider leaves out showers: add them once, then drop the extra field.
+   addShowers(j.optJSONObject("hourly"),"rain","showers"); addShowers(j.optJSONObject("daily"),"rain_sum","showers_sum")
+   // Some models stop after a few days and send blanks: cut those off, never show them as 0.
+   cutBlank(j.optJSONObject("hourly"),"temperature_2m"); cutBlank(j.optJSONObject("daily"),"temperature_2m_max")
    val h=j.optJSONObject("hourly")
    var c=j.optJSONObject("current")
    if(c==null){ c=JSONObject(); j.put("current",c) }
@@ -76,14 +80,30 @@ object Data {
   }
   return j
  }
- fun forecast(p:Place,imperial:Boolean=false)=sanitize(get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=14&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape${modelParam()}&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant"))
+ private fun addShowers(o:JSONObject?,rain:String,showers:String){
+  val s=o?.optJSONArray(showers)?:return; val r=o.optJSONArray(rain)
+  if(r!=null) for(i in 0 until minOf(r.length(),s.length())){
+   val more=s.optDouble(i,Double.NaN); if(more.isNaN()) continue
+   r.put(i,kotlin.math.round((r.optDouble(i,0.0)+more)*100)/100)
+  }
+  o.remove(showers)
+ }
+ private fun cutBlank(o:JSONObject?,key:String){
+  val ref=o?.optJSONArray(key)?:return
+  var n=ref.length(); while(n>0&&ref.optDouble(n-1,Double.NaN).isNaN()) n--
+  if(n==ref.length()) return
+  for(k in o.keys().asSequence().toList()) o.optJSONArray(k)?.let{a->while(a.length()>n) a.remove(a.length()-1)}
+ }
+ fun forecast(p:Place,imperial:Boolean=false)=sanitize(get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=14&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,showers,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape${modelParam()}&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,showers_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant"))
  // ONE multi-location request for many cities (comma-separated lat/lon).
  // Fast swiping must never fire a request per city (Open-Meteo 429s).
  fun forecastAll(places:List<Place>,imperial:Boolean=false):List<JSONObject>{
   if(places.isEmpty()) return emptyList()
   val lats=places.joinToString(","){it.lat.toString()}; val lons=places.joinToString(","){it.lon.toString()}
-  val a=getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=14&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape${modelParam()}&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
-  return (0 until a.length()).map{sanitize(a.getJSONObject(it))}
+  val a=getArray("https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&forecast_days=14&past_days=1&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,precipitation,rain,showers,snowfall,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,surface_pressure,visibility,dew_point_2m,uv_index,cape${modelParam()}&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,sunrise,sunset,uv_index_max,precipitation_sum,rain_sum,showers_sum,snowfall_sum,precipitation_hours,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant")
+  val out=(0 until a.length()).map{sanitize(a.getJSONObject(it))}
+  if(out.isNotEmpty()&&out.all{(it.optJSONObject("daily")?.optJSONArray("time")?.length()?:0)==0}) throw java.io.IOException("This forecast model has no data right now")
+  return out
  }
  // Real historical day (Open-Meteo archive, ERA5) for Today-vs-history.
  fun archiveDay(p:Place,date:String,imperial:Boolean=false)=get("https://archive-api.open-meteo.com/v1/archive?latitude=${p.lat}&longitude=${p.lon}&start_date=$date&end_date=$date&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&daily=temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,rain_sum,snowfall_sum,wind_speed_10m_max,weather_code")
@@ -121,13 +141,13 @@ object Data {
  // NEAREST saved place within 25 km, because GPS coordinates move slightly
  // on every fix. Keys: cache_<lat>,<lon>_<met|imp>; older builds also wrote
  // an unsuffixed metric copy, which is still readable.
- private fun find(c:Context,p:Place):Hit?{
+ private fun find(c:Context,p:Place,maxKm:Double=25.0):Hit?{
   val pr=prefs(c)
   fun at(coords:String):Hit?=listOf("_met" to "met","_imp" to "imp","" to "met").mapNotNull{(suffix,unit)->
     if(pr.getString("cache_$coords$suffix","").isNullOrBlank()) null
     else Hit("cache_$coords$suffix",unit,pr.getLong("cache_time_$coords$suffix",0L)) }.maxByOrNull{it.time}
   at(key(p))?.let{return it}
-  var best:String?=null; var bestDist=25.0
+  var best:String?=null; var bestDist=maxKm
   for(k in pr.all.keys){
    if(!k.startsWith("cache_")||k.startsWith("cache_time_")) continue
    val coords=k.removePrefix("cache_").removeSuffix("_met").removeSuffix("_imp"); val a=coords.split(",")
@@ -154,7 +174,9 @@ object Data {
  }
  fun cacheTime(c:Context,p:Place):Long=find(c,p)?.time?:0L
  fun cacheAgeMs(c:Context,p:Place):Long{
-  val t=cacheTime(c,p)
+  // A neighbouring town may fill the screen for a moment, but it never counts as
+  // this town's own fresh forecast. 3 km still allows for GPS moving a little.
+  val t=find(c,p,3.0)?.time?:0L
   return if(t>0) System.currentTimeMillis()-t else Long.MAX_VALUE
  }
  fun storeCache(c:Context,p:Place,j:JSONObject,imp:Boolean){
@@ -273,7 +295,7 @@ object Data {
  fun aqiLabel(aqi:Double)=when{aqi<=50->"Good";aqi<=100->"Moderate";aqi<=150->"Unhealthy for sensitive groups";aqi<=200->"Unhealthy";aqi<=300->"Very unhealthy";else->"Hazardous"}
  /** Rounded value, or null when the provider sent none (NaN cannot be rounded). */
  fun whole(a:org.json.JSONArray?,i:Int):Int?=a?.optDouble(i,Double.NaN)?.takeIf{it.isFinite()}?.let{kotlin.math.round(it).toInt()}
- fun loadModel(c:Context){ val m=prefs(c).getString("wx_model","best_match"); if(MODELS.any{it.first==m}) selectedModel=m!! }
- fun condition(code:Int)=when(code){0->"Clear";1->"Mostly clear";2->"Partly cloudy";3->"Overcast";45,48->"Fog";in 51..57->"Drizzle";in 61..67,in 80..82->"Rain";in 71..77,85,86->"Snow";in 95..99->"Thunderstorms";else->"Unknown"}
+ fun loadModel(c:Context){ var m=prefs(c).getString("wx_model","best_match"); if(m=="ecmwf_aifs025"){m="ecmwf_aifs025_single";prefs(c).edit().putString("wx_model",m).apply()}; if(MODELS.any{it.first==m}) selectedModel=m!! }
+ fun condition(code:Int)=when(code){0->"Clear";1->"Mostly clear";2->"Partly cloudy";3->"Overcast";45,48->"Fog";56,57->"Freezing drizzle";66,67->"Freezing rain";in 51..57->"Drizzle";in 61..67,in 80..82->"Rain";in 71..77,85,86->"Snow";in 95..99->"Thunderstorms";else->"Unknown"}
  fun symbol(code:Int,day:Boolean=true)=when(code){0,1->if(day) "☀︎" else "☾︎";2->if(day) "⛅︎" else "☾︎";3,45,48->"☁︎";in 71..77,85,86->"❄︎";in 95..99->"ϟ︎";else->"☂︎"}
 }

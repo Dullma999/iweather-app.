@@ -1,10 +1,23 @@
 # GlassSky Weather
 
-**Latest: v3.20.63** (versionCode 122) · Android · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
+**Latest: v3.20.64** (versionCode 123) · Android · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
 
 A free, open-source, iOS-Weather-style Android app with everything real — no fake data. Animated painterly lake scene driven by each city's real sunrise/sunset and condition (sun glare + lake reflection, visible cloud layer, snow, rain, fog, thunder), transparent glass cards, and tap-anything detail sheets.
 
-## What changed in the latest release (v3.20.63)
+## What changed in the latest release (v3.20.64)
+
+- **Cameras:** Replay plays the pictures saved from a camera as a clip. Video plays more reliably, falls back to the picture, and each camera keeps its own player. The map no longer jumps, only cameras within 250 km are listed, and nothing downloads in the background except one picture per check of cameras you starred.
+- **Rain totals:** showers are now included. Before, a day of heavy showers could show only a few millimetres.
+- **Forecast models:** days and values a model does not provide are left out or shown as "—", never as 0. The ECMWF AI model works again.
+- **Alerts:** a neighbouring area's alert can no longer hide the real alert for a saved city. Rain and snow notifications cover all saved cities when that is turned on. Tapping a notification opens its city.
+- **Driving Mode:** never says "Clear" when alerts could not be checked, no old GPS speed, working bottom buttons, and no crash on Android 8 and 9.
+- **Freezing rain and freezing drizzle** are named as such everywhere.
+- **Location:** the My Location card always works, and a late GPS fix no longer pulls you off the city you chose.
+- **Current conditions** refresh every 15 minutes while the app stays open.
+- **Route planner:** alerts are checked along the whole route.
+- Fixed dew point, day comparisons in US units, 12-hour times, night icons, all forecast days in the day page, rotation, and Delete all data.
+
+## v3.20.63
 
 - Radar no longer stops to buffer before every frame. The whole loop loads together, then plays from memory.
 - Radar opens faster: the Dashboard fetches your radar loop in advance (not in the radar's data-saving mode).

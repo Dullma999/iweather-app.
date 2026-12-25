@@ -307,13 +307,19 @@ private fun StorageSettings(onDataChanged: () -> Unit) {
         SwitchRow("Refresh cities in background", bg) { bg = it; prefs.edit().putBoolean("dash_background", it).apply() }
     }
     Group { LinkRow("Clear saved weather", "$kb KB", chevron = false, color = link) { clearWeatherCache(ctx); kb = 0; msg = "Cleared. Loading a fresh forecast."; onDataChanged() } }
-    Group(note = "Removes saved cities and all settings from this phone.") { LinkRow("Delete all data", chevron = false, color = Color(0xFFFF9D9D)) { confirm = true } }
+    Group(note = "Removes saved cities, camera pictures and all settings from this phone. The app then starts fresh.") { LinkRow("Delete all data", chevron = false, color = Color(0xFFFF9D9D)) { confirm = true } }
     Message(msg)
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Delete all data?") },
         text = { Text("Saved cities and settings on this phone will be deleted. Back up your cities first if you want to keep them. This can't be undone.") },
         confirmButton = { TextButton(onClick = {
-            prefs.edit().clear().apply(); Data.selectedModel = "best_match"; Data.selectedTheme = "transparent"
-            confirm = false; kb = 0; msg = "All data deleted. Close and reopen the app to start fresh."; onDataChanged()
+            confirm = false
+            prefs.edit().clear().commit(); Data.selectedModel = "best_match"; Data.selectedTheme = "transparent"
+            ctx.filesDir.listFiles()?.filter { it.name.startsWith("wxmap") || it.name.startsWith("cam511") }?.forEach { it.delete() }
+            ctx.cacheDir.listFiles()?.filter { it.name == "cams" || it.name == "shared" || it.name.startsWith("map_") }?.forEach { it.deleteRecursively() }
+            android.webkit.WebStorage.getInstance().deleteAllData()
+            WeatherWidget.renderSoon(ctx)
+            // Start again from nothing, so no city kept in memory is written back.
+            ctx.activity()?.recreate()
         }) { Text("Delete all", color = Color(0xFFFF9D9D)) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }

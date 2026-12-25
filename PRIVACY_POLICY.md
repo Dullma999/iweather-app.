@@ -1,6 +1,6 @@
 # GlassSky Weather — Privacy Policy
 
-_Last updated: December 18, 2026_
+_Last updated: December 25, 2026_
 
 GlassSky Weather is a free, open-source Android weather app. It has no
 accounts, no ads, and no tracking or analytics of any kind.
@@ -8,9 +8,21 @@ accounts, no ads, and no tracking or analytics of any kind.
 ## Background checks
 
 If you turn on alert notifications, the app checks Environment Canada /
-NWS alerts, rain-starting and your saved routes in the background about
-every two hours and posts a notification for new alerts. Saved cities,
-stops, routes and camera favourites stay on your device.
+NWS alerts and rain or snow starting and ending in the background about
+every 30 minutes and posts a notification for new alerts. If you turn on
+"All saved cities" this covers your saved cities too, and with that setting
+or "Route risks" your first four saved routes. The background check also
+refreshes saved forecasts (you can turn this off in Settings, Storage) and
+saves one picture from up to six cameras you starred, for Replay.
+
+## Backups
+
+Saved cities, stops, routes, camera favourites, your last known town, your
+settings and any 511 key you paste are stored on your device. If Android
+backup is turned on in your phone's settings, Android also keeps a copy of
+this app data in your Google account and can move it to a new phone. You can
+turn that off in your phone's backup settings. Camera pictures are kept for
+about a day and are not backed up.
 
 ## What data the app uses
 
@@ -19,22 +31,22 @@ stops, routes and camera favourites stay on your device.
   weather for where you are. In Driving mode the app also reads your GPS
   speed on the device while that screen is open; speed is displayed only
   and is not stored or sent anywhere. Coordinates are sent to the
-  Open-Meteo weather service to fetch the forecast. Your location is not
-  stored by the app beyond the place you choose to save, and it is never
-  sold or shared for advertising.
+  Open-Meteo weather service to fetch the forecast, and to the other
+  services listed below. The app keeps your last known town and its
+  coordinates on your device so it can open quickly and check alerts for
+  you. Your location is never sold or shared for advertising.
 - **Saved places and routes.** Cities and routes you save, your settings
-  and any 511 key you paste are stored only on your device.
+  and any 511 key you paste are stored on your device (see Backups).
 - **Weather requests.** To show forecasts, radar and air quality, the app
   sends the coordinates of the place you are viewing to these services:
   - Open-Meteo (weather and air quality) — https://open-meteo.com
-  - RainViewer (precipitation radar and satellite) — https://www.rainviewer.com
-  - NASA GIBS (cloud imagery) — https://www.earthdata.nasa.gov
+  - RainViewer (precipitation radar) — https://www.rainviewer.com
   - BigDataCloud (only to look up the city name for your location if the
     device geocoder is unavailable) — https://www.bigdatacloud.com
   - OpenStreetMap / OpenTopoMap / Esri (base map tiles)
   - OSRM (route planning for the trucker route/sleep-stop feature;
     start/destination coordinates only) — https://project-osrm.org
-  - Environment Canada (severe weather alerts and nearest-station observed current conditions for saved places) —
+  - Environment Canada (radar, satellite, severe weather alerts and nearest-station observed current conditions) —
     https://www.canada.ca/en/environment-climate-change.html
   - US National Weather Service (alerts for US places) —
     https://www.weather.gov
@@ -43,11 +55,12 @@ stops, routes and camera favourites stay on your device.
     first): City of Toronto Open Data, DriveBC (BC), Caltrans (California)
     and Transport for London (TfL) load without a key. Ontario 511 / New
     Brunswick 511 camera images and incident/road-condition data load with
-    the developer key built into the app (or a key you paste, stored only
+    the developer key built into the app (or a key you paste, stored
     on your device) — https://511on.ca · https://511.gnb.ca
   - NOAA Space Weather (aurora forecast) — https://www.swpc.noaa.gov
   - Open-Meteo archive model (historical day)
-  - Nominatim / OpenStreetMap (city and village search text you type) — https://nominatim.openstreetmap.org
+  - Confederation Bridge website (bridge status, for places near PEI) — https://www.confederationbridge.com
+  - Nominatim / OpenStreetMap (city and village search text you type, and the city name for your location if the device cannot find it) — https://nominatim.openstreetmap.org
 
   These services receive the coordinates in the request and your IP address,
   as with any internet request. Their own privacy policies apply to that
@@ -76,10 +89,3 @@ https://github.com/Dullma999/iweather-app./issues
 
 If this policy changes, the updated version will be published at this same
 address with a new "last updated" date.
-
-
-## "Explain my day"
-
-The "Explain my day" explanation is generated on your device from
-forecast, alert and road data already shown in the app. Nothing is
-sent to any AI service.

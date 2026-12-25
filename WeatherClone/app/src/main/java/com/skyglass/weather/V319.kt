@@ -35,6 +35,7 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
         val ctx = applicationContext
         val prefs = Data.prefs(ctx)
         prefs.edit().putLong("last_bg_check", System.currentTimeMillis()).apply()
+        runCatching { CamFrames.recordStarred(ctx) }
         if(prefs.getBoolean("dash_background",true)&&System.currentTimeMillis()>prefs.getLong("om_backoff_until",0L)){
             val cities=prefs.getString("cities_ordered","").orEmpty().lines().mapNotNull{
                 val a=it.split("|")
@@ -72,10 +73,11 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
             check.alerts.filter { !it.nearby }.forEach {
                 if (Alerts.postAlert(ctx, it)) posted++
             }
-            val place = myLoc
+            val rainPlaces = places.take(12)
             // Rain + snow, starting + ending, with times and a small ding.
-            val events = runCatching { precipEvents(place, android.text.format.DateFormat.is24HourFormat(ctx)) }
-            events.getOrDefault(emptyList()).forEach { if (Alerts.postPrecip(ctx, it)) posted++ }
+            var rainFailed = false
+            for (place in rainPlaces) runCatching { precipEvents(place, android.text.format.DateFormat.is24HourFormat(ctx)) }
+                .onFailure { rainFailed = true }.getOrDefault(emptyList()).forEach { if (Alerts.postPrecip(ctx, it)) posted++ }
             // Saved-route weather: alerts at both ends of each saved route.
             val routes = prefs.getString("saved_routes", "")!!.split("\n").filter { it.isNotBlank() }
             for (entry in if (allSaved || prefs.getBoolean("dash_route_risks", false)) routes.take(4) else emptyList()) {
@@ -93,7 +95,7 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
                 }
                 Alerts.fetchFor(pts).alerts.filter { !it.nearby }.forEach {
                     if (Alerts.post(ctx, it.id, "🚛 Route alert: " + it.title,
-                        "${f[0].substringBefore(",")} → ${f[3].substringBefore(",")} · " + it.area)) posted++
+                        "${f[0].substringBefore(",")} → ${f[3].substringBefore(",")} · " + it.area, until = it.until, place = it.place)) posted++
                 }
             }
             prefs.edit().putString("last_bg_result",
@@ -101,7 +103,7 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
                 else if (Alerts.channelOff(ctx, false) || Alerts.channelOff(ctx, true)) "A GlassSky notification category is turned off in Android settings"
                 else if (posted > 0) "$posted notification(s) posted"
                 else if (check.state == AlertState.FAILED) "Alert service unreachable — will retry"
-                else if (events.isFailure) "Rain/snow timing unavailable — will retry" else "Checked — nothing new").apply()
+                else if (rainFailed) "Rain/snow timing unavailable — will retry" else "Checked — nothing new").apply()
             Result.success()
         } catch (e: Exception) {
             prefs.edit().putString("last_bg_result", "Check failed — will retry").apply()
@@ -231,9 +233,11 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, imper
     // Never invent a status: if parsing fails, link to the official page.
     if (place.lat in 45.95..47.15 && place.lon in -64.55..-61.85) {
         var bridgeSummary by remember(place.lat, place.lon) {
-            mutableStateOf(prefs.getString("bridge_summary", "Tap for live bridge status") ?: "Tap for live bridge status")
+            mutableStateOf(prefs.getString("bridge_summary", null) ?: "Tap for live bridge status")
         }
-        AsyncLines("CONFEDERATION BRIDGE · PEI", place.lat to place.lon, bridgeSummary, defaultExpanded = true) {
+        // An old status could send someone to a closed bridge: show it for an hour at most.
+        val bridgeLine = if (System.currentTimeMillis() - prefs.getLong("bridge_time", 0L) < 3600000L) bridgeSummary else "Tap for live bridge status"
+        AsyncLines("CONFEDERATION BRIDGE · PEI", place.lat to place.lon, bridgeLine, defaultExpanded = true) {
             val out = mutableListOf<String>()
             try {
                 val text = bridgePage()
@@ -282,10 +286,10 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, imper
             ?.mapNotNull { val a = it.split("|"); if (a.size == 3) runCatching { Place(a[0], a[1].toDouble(), a[2].toDouble()) }.getOrNull() else null }
             ?: emptyList()).distinctBy { "${it.lat},${it.lon}" }
     }
-    if (savedCities.size >= 2) AsyncLines("COMPARE CITIES", savedCities.map { it.name }.joinToString(), "Saved cities side by side") {
+    if (savedCities.size >= 2) AsyncLines("COMPARE CITIES", savedCities.joinToString { it.name } + imperial, "Saved cities side by side") {
         savedCities.take(6).map { p ->
             runCatching {
-                val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&forecast_days=1")
+                val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&forecast_days=1${Data.modelParam()}")
                 val cur = j.optJSONObject("current"); val dy = j.optJSONObject("daily")
                 "${p.name.substringBefore(",")}: ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)} · H:${dy?.num("temperature_2m_max", 0)}° L:${dy?.num("temperature_2m_min", 0)}° · wind ${cur?.optDouble("wind_speed_10m")?.roundToInt()} $speedUnit"
             }.getOrDefault("${p.name.substringBefore(",")}: unavailable")
@@ -294,18 +298,20 @@ fun V319Cards(place: Place, c: JSONObject, h: JSONObject?, d: JSONObject?, imper
 
     // Saved stops (rest / fuel) weather
     var stops by remember { mutableStateOf(prefs.getString("saved_stops", "")!!.split("\n").filter { it.isNotBlank() }) }
-    InfoTile("REST / FUEL STOPS", if(stops.isEmpty())"Save your regular stops" else "Tonight at ${stops.size} saved " + if (stops.size == 1) "stop" else "stops") {
-        if (stops.isNotEmpty()) AsyncLinesBody(stops.joinToString()) {
+    InfoTile("REST / FUEL STOPS", if(stops.isEmpty())"Save your regular stops" else "Next 12 hours at ${stops.size} saved " + if (stops.size == 1) "stop" else "stops") {
+        if (stops.isNotEmpty()) AsyncLinesBody(stops.joinToString() + imperial) {
             stops.take(6).mapNotNull { entry ->
                 val a = entry.split("|"); if (a.size != 3) return@mapNotNull null
                 runCatching {
-                    val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${a[1]}&longitude=${a[2]}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&current=temperature_2m,weather_code&daily=temperature_2m_min,snowfall_sum,precipitation_sum,wind_gusts_10m_max&forecast_days=2")
-                    val cur = j.optJSONObject("current"); val dy = j.optJSONObject("daily")
-                    "${a[0].substringBefore(",")}: now ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)} · overnight low ${dy?.num("temperature_2m_min", 0)}° · snow ${Units.snowCm(dy?.optJSONArray("snowfall_sum")?.optDouble(0) ?: 0.0, imperial)} · gusts ${dy?.num("wind_gusts_10m_max", 0)} $speedUnit"
+                    val j = Data.get("https://api.open-meteo.com/v1/forecast?latitude=${a[1]}&longitude=${a[2]}&timezone=auto${if(imperial)"&temperature_unit=fahrenheit&wind_speed_unit=mph" else ""}&current=temperature_2m,weather_code&hourly=temperature_2m,snowfall,wind_gusts_10m&forecast_hours=12${Data.modelParam()}")
+                    // The daily low is usually this morning's: use the coming hours instead.
+                    val cur = j.optJSONObject("current"); val hr = j.getJSONObject("hourly")
+                    fun next(key: String) = hr.optJSONArray(key).let { v -> (0 until (v?.length() ?: 0)).map { v!!.optDouble(it, Double.NaN) }.filter { it.isFinite() } }
+                    "${a[0].substringBefore(",")}: now ${cur?.optDouble("temperature_2m")?.roundToInt()}° ${Data.condition(cur?.optInt("weather_code") ?: -1)} · next 12 h: low ${next("temperature_2m").minOrNull()?.roundToInt() ?: "—"}° · snow ${Units.snowCm(next("snowfall").sum(), imperial)} · gusts ${next("wind_gusts_10m").maxOrNull()?.roundToInt() ?: "—"} $speedUnit"
                 }.getOrDefault("${a[0].substringBefore(",")}: unavailable")
             }
         }
-        if (stops.isEmpty()) Text("Save places you stop at to see tonight's weather there.", fontSize = 15.sp)
+        if (stops.isEmpty()) Text("Save places you stop at to see the next 12 hours there.", fontSize = 15.sp)
         for (entry in stops) {
             val a = entry.split("|")
             if (a.size == 3) Row(verticalAlignment = Alignment.CenterVertically) {

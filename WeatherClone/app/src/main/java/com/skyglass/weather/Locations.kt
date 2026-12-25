@@ -45,7 +45,7 @@ fun fetchCityWx(places:List<Place>,imperial:Boolean):Map<String,CityWx>{
  val lons=places.joinToString(","){it.lon.toString()}
  val url="https://api.open-meteo.com/v1/forecast?latitude=$lats&longitude=$lons&timezone=auto"+
   (if(imperial)"&temperature_unit=fahrenheit" else "")+
-  "&forecast_days=1&current=temperature_2m,weather_code,is_day,cloud_cover&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
+  "&forecast_days=1&current=temperature_2m,weather_code,is_day,cloud_cover&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"+Data.modelParam()
  val arr=Data.getArray(url)
  val out=mutableMapOf<String,CityWx>()
  for(i in 0 until minOf(arr.length(),places.size)){

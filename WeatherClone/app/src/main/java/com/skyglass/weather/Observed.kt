@@ -131,19 +131,21 @@ object ObservedWx {
 
     fun fetch(place: Place, modelCode: Int, modelTempC: Double?): Observed? {
         val ec = runCatching { ec(place) }.getOrNull()
-        if (ec != null && ec.precip) return ec
+        // A station farther than 75 km says nothing about the weather here.
+        val near = ec?.takeIf { it.distKm <= 75.0 }
+        if (near != null && near.precip) return near
         // Radar check matters most when the model/EC say dry.
         val modelDry = modelCode !in 51..67 && modelCode !in 71..77 &&
             modelCode !in 80..86 && modelCode !in 95..99
-        if (modelDry && (ec == null || !ec.precip)) {
+        if (modelDry) {
             val radar = runCatching { radarPrecip(place) }.getOrDefault(false)
             if (radar) {
-                val tempC = ec?.tempC ?: modelTempC
+                val tempC = near?.tempC ?: modelTempC
                 val snow = (tempC ?: 5.0) <= 1.0
                 return Observed(
                     condition = if (snow) "Snow" else "Rain",
                     code = if (snow) 73 else 63,
-                    tempC = ec?.tempC,
+                    tempC = near?.tempC,
                     source = "Precipitation on radar now · RainViewer",
                     precip = true
                 )

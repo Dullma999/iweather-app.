@@ -1,0 +1,88 @@
+package com.skyglass.weather
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.Lifecycle
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** The activity behind any context, also from inside a dialog window. */
+fun Context.activity(): ComponentActivity? {
+    var c: Context? = this
+    while (c != null) {
+        if (c is ComponentActivity) return c
+        c = (c as? ContextWrapper)?.baseContext
+    }
+    return null
+}
+/** False while the app is in the background, so nothing keeps downloading there. */
+fun Context.onScreen() = activity()?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) ?: true
+
+/**
+ * Recent pictures of each camera, kept for a day so they can be played as a
+ * replay. Most road agencies publish pictures only, no video.
+ */
+object CamFrames {
+    private const val KEEP = 60
+    private const val DAY = 24 * 3600000L
+
+    private fun root(c: Context) = File(c.cacheDir, "cams")
+    private fun dir(c: Context, url: String) = File(root(c), Integer.toHexString(url.hashCode()) + "_" + url.length)
+    private fun time(f: File) = f.name.substringBefore('.').toLongOrNull() ?: 0L
+    private fun files(d: File) = d.listFiles()?.filter { time(it) > 0L }?.sortedBy { time(it) } ?: emptyList()
+
+    /** Downloads the newest picture and keeps it. Null if it is not a picture. */
+    fun fetch(c: Context, url: String): Bitmap? {
+        val u = url + (if (url.contains("?")) "&" else "?") + "ts=" + (System.currentTimeMillis() / 1000)
+        val con = URL(u).openConnection() as HttpURLConnection
+        con.connectTimeout = 12000; con.readTimeout = 12000
+        con.setRequestProperty("User-Agent", "GlassSkyWeather/" + BuildConfig.VERSION_NAME)
+        val bytes = try {
+            if (con.responseCode >= 400) return null
+            con.inputStream.use { it.readBytes() }
+        } finally { con.disconnect() }
+        val picture = decode(bytes) ?: return null
+        runCatching { add(c, url, bytes) }
+        return picture
+    }
+
+    private fun decode(b: ByteArray): Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(b, 0, b.size, o)
+        var s = 1
+        while (o.outWidth / (s * 2) >= 800) s *= 2
+        return BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = s })
+    }
+
+    @Synchronized
+    private fun add(c: Context, url: String, bytes: ByteArray) {
+        val d = dir(c, url); d.mkdirs()
+        val now = System.currentTimeMillis(); val old = files(d)
+        // Agencies update every few minutes: skip the same picture sent again.
+        val last = old.lastOrNull()
+        if (last != null && last.length() == bytes.size.toLong() && last.readBytes().contentEquals(bytes)) return
+        File(d, "$now.jpg").writeBytes(bytes)
+        old.filter { now - time(it) > DAY }.forEach { it.delete() }
+        files(d).dropLast(KEEP).forEach { it.delete() }
+    }
+
+    /** Saved pictures of the last day, oldest first, with the time each was taken in. */
+    fun list(c: Context, url: String): List<Pair<Long, File>> {
+        val from = System.currentTimeMillis() - DAY
+        return files(dir(c, url)).map { time(it) to it }.filter { it.first >= from }
+    }
+    fun load(f: File): Bitmap? = runCatching { decode(f.readBytes()) }.getOrNull()
+
+    /** Runs with the background check: one picture of each starred camera, and old pictures are deleted. */
+    fun recordStarred(c: Context) {
+        val now = System.currentTimeMillis()
+        root(c).listFiles()?.forEach { d -> if (files(d).none { now - time(it) <= DAY }) d.deleteRecursively() }
+        Data.prefs(c).getStringSet("cam_favs", emptySet())!!.sorted()
+            .mapNotNull { it.split("|").getOrNull(3)?.takeIf { u -> u.startsWith("http") } }.take(6)
+            .forEach { u -> runCatching { fetch(c, u) } }
+    }
+}

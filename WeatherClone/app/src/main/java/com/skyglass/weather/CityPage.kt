@@ -112,7 +112,7 @@ fun CityPeek(place: Place, j: JSONObject?, mode: Int, imperial: Boolean, speedUn
             if (h != null && times != null) {
                 val start = (0 until times.length()).firstOrNull { times.optString(it).take(13) >= now.toString().take(13) } ?: (times.length() - 24).coerceAtLeast(0)
                 HourlyCard(h, start, times, mode, {}, imperial, speedUnit) {}
-                Glass("14-DAY FORECAST") { Spacer(Modifier.height(420.dp)) }
+                Glass("${((dates?.length() ?: 15) - idx).coerceIn(1, 14)}-DAY FORECAST") { Spacer(Modifier.height(420.dp)) }
             }
         }
     }

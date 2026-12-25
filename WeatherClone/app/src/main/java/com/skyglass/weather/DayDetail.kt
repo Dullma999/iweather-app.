@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,6 +46,32 @@ import kotlin.math.roundToInt
 fun JSONObject.dbl(key: String, i: Int): Double = optJSONArray(key)?.optDouble(i, 0.0) ?: 0.0
 fun JSONObject.str(key: String, i: Int): String = optJSONArray(key)?.optString(i, "") ?: ""
 
+/** The days along the top of a detail page. Scrolls sideways so every forecast day can be reached. */
+@Composable
+fun DayStrip(daily: JSONObject, dayIdx: Int, todayIdx: Int, onSelectDay: (Int) -> Unit) {
+    val scroll = rememberScrollState()
+    val first = max(0, todayIdx - 1); val count = (daily.optJSONArray("time")?.length() ?: 0) - first
+    LaunchedEffect(dayIdx, count) {
+        withFrameNanos { } // the strip's width is known after the first frame
+        if (count > 1 && scroll.maxValue < 100000) scroll.animateScrollTo(scroll.maxValue * (dayIdx - first).coerceIn(0, count - 1) / (count - 1))
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (i in first until first + count) {
+            val d = runCatching { LocalDate.parse(daily.str("time", i)) }.getOrNull() ?: continue
+            val selected = i == dayIdx
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.width(38.dp).clip(RoundedCornerShape(12.dp))
+                    .background(animateColorAsState(if (selected) Color(0xFF3E9BE9) else Color.Transparent, tween(280), label = "day").value)
+                    .clickable { onSelectDay(i) }.padding(vertical = 5.dp)
+            ) {
+                Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.ENGLISH), color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
+                Text("${d.dayOfMonth}", color = Color.White, fontSize = 16.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
 /** Full-screen day detail, opened by tapping a day in the 10-day forecast. */
 @Composable
 fun DayDetailDialog(
@@ -57,6 +84,8 @@ fun DayDetailDialog(
     onSelectDay: (Int) -> Unit,
     onClose: () -> Unit
 ) {
+    val h24 = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
+    fun icon(i: Int) = Data.symbol(hourly.num("weather_code", i), hourly.real("is_day", i) != 0.0)
     var feelsLike by remember(dayIdx) { mutableStateOf(false) }
     val dateStr = daily.str("time", dayIdx)
     val date = runCatching { LocalDate.parse(dateStr) }.getOrNull()
@@ -70,7 +99,8 @@ fun DayDetailDialog(
     val times = hourly.optJSONArray("time")
     val hours = (0 until (times?.length() ?: 0)).filter { times!!.optString(it).startsWith(dateStr) }
     val temps = hours.map { hourly.dbl(if (feelsLike) "apparent_temperature" else "temperature_2m", it) }
-    val chances = hours.map { hourly.dbl("precipitation_probability", it) }
+    val chanceHours = hours.filter { hourly.real("precipitation_probability", it) != null }
+    val chances = chanceHours.map { hourly.dbl("precipitation_probability", it) }
 
     FullScreen(onClose) {
         var shown by remember { mutableStateOf(false) }
@@ -103,28 +133,7 @@ fun DayDetailDialog(
                 }
 
                 // Date strip: tap another day to switch the detail view.
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    for (i in todayIdx - 1 until todayIdx + 9) {
-                        if (i < 0) continue
-                        val d = runCatching { LocalDate.parse(daily.str("time", i)) }.getOrNull() ?: continue
-                        val selected = i == dayIdx
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                                .background(animateColorAsState(if (selected) Color(0xFF3E9BE9) else Color.Transparent, tween(280), label = "day").value)
-                                .clickable { onSelectDay(i) }.padding(horizontal = 7.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.ENGLISH),
-                                color = Color.White.copy(alpha = .75f), fontSize = 12.sp
-                            )
-                            Text(
-                                "${d.dayOfMonth}", color = Color.White, fontSize = 16.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    }
-                }
+                DayStrip(daily, dayIdx, todayIdx, onSelectDay)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     date?.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.ENGLISH)) ?: dateStr,
@@ -147,7 +156,7 @@ fun DayDetailDialog(
                 if (temps.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         hours.filterIndexed { idx, _ -> idx % 3 == 0 }.forEach { hIdx ->
-                            Text(Data.symbol(hourly.num("weather_code", hIdx)), fontSize = 16.sp, color = Color.White)
+                            Text(icon(hIdx), fontSize = 16.sp, color = Color.White)
                         }
                     }
                     LineChart(
@@ -155,7 +164,7 @@ fun DayDetailDialog(
                         minV = min(low.toDouble(), temps.min()) - 3,
                         maxV = max(high.toDouble(), temps.max()) + 3,
                         unit = "°",
-                        labels = hours.map { hourly.str("time", it).takeLast(5) + "  " + Data.symbol(hourly.num("weather_code", it)) },
+                        labels = hours.map { clockText(hourly.str("time", it), h24) + "  " + icon(it) },
                         secondary = if (feelsLike) hours.map { hourly.dbl("temperature_2m", it) } else null,
                         secondaryLabel = "Actual"
                     )
@@ -191,11 +200,11 @@ fun DayDetailDialog(
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp)
                 )
                 Text(
-                    "Daily chance: ${daily.num("precipitation_probability_max", dayIdx)}%",
+                    "Daily chance: ${daily.shown("precipitation_probability_max", dayIdx, "%")}",
                     color = Color.White.copy(alpha = .8f), fontSize = 14.sp
                 )
                 if (chances.isNotEmpty()) {
-                    LineChart(values = chances, minV = 0.0, maxV = 100.0, unit = "%", labels = hours.map { hourly.str("time", it).takeLast(5) })
+                    LineChart(values = chances, minV = 0.0, maxV = 100.0, unit = "%", labels = chanceHours.map { clockText(hourly.str("time", it), h24) })
                     Text(
                         "The daily chance of precipitation tends to be higher than the chance for each hour.",
                         color = Color.White.copy(alpha = .75f), fontSize = 13.sp
@@ -203,11 +212,11 @@ fun DayDetailDialog(
                 }
                 val speedUnit=if(Units.imperial(androidx.compose.ui.platform.LocalContext.current))" mph" else " km/h"
                 for((key,label,unit) in listOf(Triple("wind_speed_10m","Wind",speedUnit),Triple("relative_humidity_2m","Humidity","%"),Triple("uv_index","UV index",""))){
-                    val valid=hours.filter{hourly.optJSONArray(key)?.optDouble(it)?.isFinite()==true}
+                    val valid=hours.filter{hourly.real(key,it)!=null}
                     if(valid.size>1){
                         val series=valid.map{hourly.dbl(key,it)}
                         Text(label,color=Color.White,fontSize=20.sp,modifier=Modifier.padding(top=14.dp))
-                        LineChart(values=series,minV=0.0,maxV=if(unit=="%")100.0 else maxOf(1.0,series.maxOrNull()?:1.0),unit=unit,labels=valid.map{hourly.str("time",it).takeLast(5)})
+                        LineChart(values=series,minV=0.0,maxV=if(unit=="%")100.0 else maxOf(1.0,series.maxOrNull()?:1.0),unit=unit,labels=valid.map{clockText(hourly.str("time",it),h24)})
                     }
                 }
 
@@ -231,7 +240,7 @@ fun DayDetailDialog(
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
                 )
                 DetailCard {
-                    Text(daySummary(daily, hourly, hours, dayIdx, todayIdx, current), color = Color.White, fontSize = 16.sp)
+                    Text(daySummary(daily, hourly, hours, dayIdx, todayIdx, current, h24), color = Color.White, fontSize = 16.sp)
                 }
 
                 // Comparison with the previous day.
@@ -262,11 +271,11 @@ fun DayDetailDialog(
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
                 )
                 DetailCard {
-                    DetailRow("Sunrise", daily.str("sunrise", dayIdx).takeLast(5))
+                    DetailRow("Sunrise", clockText(daily.str("sunrise", dayIdx), h24))
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
-                    DetailRow("Sunset", daily.str("sunset", dayIdx).takeLast(5))
+                    DetailRow("Sunset", clockText(daily.str("sunset", dayIdx), h24))
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
-                    DetailRow("UV index max", "${daily.num("uv_index_max", dayIdx)}")
+                    DetailRow("UV index max", daily.shown("uv_index_max", dayIdx))
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
                     DetailRow("Wind max", "${daily.num("wind_speed_10m_max", dayIdx)} ${if(Units.imperial(androidx.compose.ui.platform.LocalContext.current))"mph" else "km/h"}")
                     HorizontalDivider(color = Color.White.copy(alpha = .15f))
@@ -336,7 +345,7 @@ fun LineChart(
     secondary: List<Double>? = null, secondaryLabel: String = ""
 ) {
     val span = (maxV - minV).coerceAtLeast(1.0)
-    fun chartNum(x:Double)=if(unit.trim() in listOf("mm","cm")) "%.2f".format(x) else x.roundToInt().toString()
+    fun chartNum(x:Double)=if(unit.trim() in listOf("mm","cm","inHg")) "%.2f".format(x) else x.roundToInt().toString()
     var scrub by remember(values) { mutableStateOf(-1) }
     // Scrub readout, like iOS Weather: time, condition and value while dragging.
     if (scrub in values.indices) {
@@ -427,7 +436,8 @@ fun LineChart(
         }
     }
     Row(Modifier.fillMaxWidth().padding(end = 34.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        listOf("00", "06", "12", "18", "23").forEach {
+        val h24 = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
+        (if (h24) listOf("00", "06", "12", "18", "23") else listOf("12 AM", "6 AM", "12 PM", "6 PM", "11 PM")).forEach {
             Text(it, color = Color.White.copy(alpha = .7f), fontSize = 11.sp)
         }
     }
@@ -439,7 +449,8 @@ private fun daySummary(
     hours: List<Int>,
     dayIdx: Int,
     todayIdx: Int,
-    current: JSONObject
+    current: JSONObject,
+    h24: Boolean
 ): String {
     val code = daily.num("weather_code", dayIdx)
     val high = daily.num("temperature_2m_max", dayIdx)
@@ -450,7 +461,7 @@ private fun daySummary(
     val sb = StringBuilder()
     if (dayIdx == todayIdx) {
         sb.append("${current.optDouble("temperature_2m").roundToInt()}° now and ${Data.condition(current.optInt("weather_code", code)).lowercase()}. ")
-        sb.append("Wind is making it feel like about ${current.optDouble("apparent_temperature").roundToInt()}°. ")
+        sb.append("It feels like about ${current.optDouble("apparent_temperature").roundToInt()}°. ")
     }
     // First hour with notable precipitation chance.
     val wetHour = hours.firstOrNull { hourly.dbl("precipitation_probability", it) >= 40 }
@@ -459,9 +470,11 @@ private fun daySummary(
         val kind = when {
             wetCode in 71..77 || wetCode == 85 || wetCode == 86 -> "Snowy conditions"
             wetCode in 95..99 -> "Thunderstorms"
+            wetCode in 66..67 -> "Freezing rain"
+            wetCode in 56..57 -> "Freezing drizzle"
             else -> "Rain"
         }
-        sb.append("$kind expected around ${hourly.str("time", wetHour).takeLast(5)}. ")
+        sb.append("$kind expected around ${clockText(hourly.str("time", wetHour), h24)}. ")
     } else if (chance >= 30) {
         sb.append("A $chance% chance of precipitation. ")
     } else {

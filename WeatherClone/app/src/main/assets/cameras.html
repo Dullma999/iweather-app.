@@ -21,7 +21,7 @@ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_D
  {maxZoom:16}).addTo(map);
 var centre=L.circleMarker([lat,lon],{radius:7,color:'#fff',weight:2,fillColor:'#ffd60a',fillOpacity:1,interactive:false})
  .addTo(map);
-var layer=L.layerGroup().addTo(map);
+var layer=L.layerGroup().addTo(map), quiet=false;
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function bust(u){return u+(u.indexOf('?')>=0?'&':'?')+'ts='+Math.floor(Date.now()/1000);}
 window.setCams=function(cams,clat,clon,fit){
@@ -33,20 +33,23 @@ window.setCams=function(cams,clat,clon,fit){
     var m=L.marker([c.lat,c.lon],{icon:icon,interactive:true,bubblingMouseEvents:false,zIndexOffset:1000}).addTo(layer);
     var media, tag;
     if(c.video){
-      tag='<span class="live-tag">\u25b6 LIVE VIDEO</span>';
-      media='<video src="'+esc(c.video)+'" autoplay muted loop playsinline></video>';
+      tag='<span class="live-tag">\u25b6 VIDEO</span>';
+      media='<video src="'+esc(c.video)+'" autoplay muted loop playsinline'+(c.img?' poster="'+esc(c.img)+'"':'')+'></video>';
     } else {
       // Ontario 511 and most feeds publish stills only: refresh the
       // still every few seconds and label it honestly as live-refresh.
-      tag='<span class="live-tag">\u25cf LIVE-REFRESH</span> still updates every few seconds';
+      tag='<span class="live-tag">\u25cf LIVE-REFRESH</span> pictures update by themselves';
       media='<img class="cam-live-img" data-src="'+esc(c.img)+'" src="'+esc(bust(c.img))+'">';
     }
     m.bindPopup('<b>'+esc(c.name)+'</b><br>'+esc(c.source)+'<br>'+tag+media);
     m.on('click',function(){ m.openPopup(); if(window.Android&&Android.onCam) Android.onCam(i); });
     pts.push([c.lat,c.lon]);
   });
-  if(fit&&pts.length>1) map.fitBounds(pts,{padding:[30,30],maxZoom:12});
-  else if(fit) map.setView([lat,lon],10);
+  // Moving the map from here is not the person moving it, so it must not pick a new area.
+  quiet=true;
+  if(fit&&pts.length>1) map.fitBounds(pts,{padding:[30,30],maxZoom:12,animate:false});
+  else if(fit) map.setView([lat,lon],10,{animate:false});
+  quiet=false;
 };
 // Refresh any open popup still every 4 seconds (preload, then swap so
 // it never flashes blank).
@@ -59,6 +62,7 @@ setInterval(function(){
 },4000);
 var centreTimer=null;
 function reportCentre(){
+  if(quiet)return;
   clearTimeout(centreTimer);
   centreTimer=setTimeout(function(){
     var c=map.getCenter();

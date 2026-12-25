@@ -120,28 +120,7 @@ fun MetricDetailDialog(
             }
 
             // Date strip, same as the Conditions detail.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                for (i in todayIdx - 1 until todayIdx + 9) {
-                    if (i < 0) continue
-                    val d = runCatching { LocalDate.parse(daily.str("time", i)) }.getOrNull() ?: continue
-                    val selected = i == dayIdx
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                            .background(animateColorAsState(if (selected) Color(0xFF3E9BE9) else Color.Transparent, tween(280), label = "day").value)
-                            .clickable { onSelectDay(i) }.padding(horizontal = 7.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.ENGLISH),
-                            color = Color.White.copy(alpha = .75f), fontSize = 12.sp
-                        )
-                        Text(
-                            "${d.dayOfMonth}", color = Color.White, fontSize = 16.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    }
-                }
-            }
+            DayStrip(daily, dayIdx, todayIdx, onSelectDay)
             Spacer(Modifier.height(8.dp))
             Text(
                 date?.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.ENGLISH)) ?: dateStr,
@@ -167,7 +146,7 @@ private fun MetricSection(
     daily: JSONObject,
     hourly: JSONObject,
     current: JSONObject,
-    hours: List<Int>,
+    allHours: List<Int>,
     dayIdx: Int,
     todayIdx: Int,
     dayLabel: String
@@ -190,6 +169,9 @@ private fun MetricSection(
         metric == "wind" -> " mph"
         else -> def.unit
     }
+    val h24 = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
+    // Hours the forecast model sends no value for are left out, not drawn as 0.
+    val hours = allHours.filter { hourly.real(chartField, it) != null }
     val values = hours.map { hourly.dbl(chartField, it) * def.scale * conv }
     fun fmt(v: Double) = when {
         imp && metric == "pressure" -> "%.2f%s".format(v, unit)
@@ -199,14 +181,14 @@ private fun MetricSection(
     }
 
     if (values.isEmpty()) {
-        Text("No hourly data for this day.", color = Color.White)
+        Text("This forecast model has no data for this day.", color = Color.White)
         return
     }
     val minV = values.min()
     val maxV = values.max()
     val avg = values.average()
-    val minHour = hourly.str("time", hours[values.indexOf(minV)]).takeLast(5)
-    val maxHour = hourly.str("time", hours[values.indexOf(maxV)]).takeLast(5)
+    val minHour = clockText(hourly.str("time", hours[values.indexOf(minV)]), h24)
+    val maxHour = clockText(hourly.str("time", hours[values.indexOf(maxV)]), h24)
 
     // Headline value: current reading for today, otherwise the day's range.
     val headline = when {
@@ -214,7 +196,7 @@ private fun MetricSection(
                 daily.dbl("rain_sum", dayIdx).takeIf{it>0.05}?.let{Units.precipMm(it, imp)+" rain"},
                 daily.dbl("snowfall_sum", dayIdx).takeIf{it>0.05}?.let{Units.snowCm(it, imp)+" snow"}
             ).joinToString(" · ").ifBlank{Units.precipMm(0.0, imp)}
-        metric == "chance" -> "${daily.num("precipitation_probability_max", dayIdx)}%"
+        metric == "chance" -> daily.shown("precipitation_probability_max", dayIdx, "%")
         dayIdx == todayIdx && metric == "humidity" -> "${current.optInt("relative_humidity_2m")}%"
         dayIdx == todayIdx && metric == "pressure" -> Units.pressureHpa(current.optDouble("surface_pressure"), imp)
         dayIdx == todayIdx && metric == "wind" -> "${current.optDouble("wind_speed_10m").roundToInt()}${unit}"
@@ -227,8 +209,9 @@ private fun MetricSection(
             if (daily.dbl("snowfall_sum", dayIdx) > 0) " · ${Units.snowCm(daily.dbl("snowfall_sum", dayIdx), imp)} snow" else ""
         "chance" -> "$dayLabel's chance of precipitation"
         "wind" -> "Gusts up to ${daily.num("wind_gusts_10m_max", dayIdx)}${unit}"
-        "uv" -> "Daily max ${daily.num("uv_index_max", dayIdx)}"
-        "humidity" -> "Dew point ${fmt(values.first())} range ${fmt(minV)}–${fmt(maxV)}"
+        "uv" -> "Daily max ${daily.shown("uv_index_max", dayIdx)}"
+        "humidity" -> "Range ${fmt(minV)} to ${fmt(maxV)}" +
+            hours.mapNotNull { hourly.real("dew_point_2m", it) }.let { if (it.isEmpty()) "" else " · Dew point ${it.min().roundToInt()}° to ${it.max().roundToInt()}°" }
         else -> "Range ${fmt(minV)} to ${fmt(maxV)}"
     }
     Text(headline, color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Light)
@@ -236,26 +219,27 @@ private fun MetricSection(
     Spacer(Modifier.height(10.dp))
 
     if(metric=="precipitation") Text(if(snowChart)"Hourly snowfall (cm)" else "Hourly precipitation · water equivalent (mm)",color=Color.White,fontSize=14.sp)
-    val pad = ((maxV - minV) * 0.15).coerceAtLeast(1.0)
+    val pad = ((maxV - minV) * 0.15).coerceAtLeast(if (imp && metric == "pressure") 0.05 else 1.0)
     LineChart(
         values = values,
-        minV = if (metric in listOf("humidity", "cloud", "chance", "precipitation")) 0.0 else minV - pad,
+        minV = if (metric in listOf("humidity", "cloud", "chance", "precipitation")) 0.0 else if (metric in listOf("wind", "uv", "visibility")) (minV - pad).coerceAtLeast(0.0) else minV - pad,
         maxV = if (metric in listOf("humidity", "cloud", "chance")) 100.0 else maxV + pad,
         unit = unit.trim(),
-        labels = hours.map { hourly.str("time", it).takeLast(5) }
+        labels = hours.map { clockText(hourly.str("time", it), h24) }
     )
 
     if (metric == "precipitation") {
-        val chances = hours.map { hourly.dbl("precipitation_probability", it) }
+        val chanceHours = hours.filter { hourly.real("precipitation_probability", it) != null }
+        val chances = chanceHours.map { hourly.dbl("precipitation_probability", it) }
         Text(
             "Chance of Precipitation", color = Color.White, fontSize = 22.sp,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp)
         )
         Text(
-            "$dayLabel's chance: ${daily.num("precipitation_probability_max", dayIdx)}%",
+            "$dayLabel's chance: ${daily.shown("precipitation_probability_max", dayIdx, "%")}",
             color = Color.White.copy(alpha = .8f), fontSize = 14.sp
         )
-        LineChart(values = chances, minV = 0.0, maxV = 100.0, unit = "%", labels = hours.map { hourly.str("time", it).takeLast(5) })
+        if (chances.isNotEmpty()) LineChart(values = chances, minV = 0.0, maxV = 100.0, unit = "%", labels = chanceHours.map { clockText(hourly.str("time", it), h24) })
         Text(
             "The daily chance of precipitation tends to be higher than the chance for each hour.",
             color = Color.White.copy(alpha = .75f), fontSize = 13.sp
@@ -284,8 +268,8 @@ private fun MetricSection(
     if (dayIdx > 0) {
         val prevDate = daily.str("time", dayIdx - 1)
         val times = hourly.optJSONArray("time")
-        val prevHours = (0 until (times?.length() ?: 0)).filter { times!!.optString(it).startsWith(prevDate) }
-        val prevValues = prevHours.map { hourly.dbl(chartField, it) * def.scale }
+        val prevHours = (0 until (times?.length() ?: 0)).filter { times!!.optString(it).startsWith(prevDate) && hourly.real(chartField, it) != null }
+        val prevValues = prevHours.map { hourly.dbl(chartField, it) * def.scale * conv }
         if (prevValues.isNotEmpty()) {
             val prevAvg = prevValues.average()
             val diff = avg - prevAvg
@@ -300,7 +284,7 @@ private fun MetricSection(
                 HorizontalDivider(color = Color.White.copy(alpha = .15f))
                 Text(
                     when {
-                        kotlin.math.abs(diff) < 0.5 -> "About the same as the day before."
+                        kotlin.math.abs(diff) < (if (imp && metric == "pressure") 0.02 else if (metric == "precipitation") 0.05 else 0.5) -> "About the same as the day before."
                         diff > 0 -> "Higher than the day before by ${fmt(diff)} on average."
                         else -> "Lower than the day before by ${fmt(-diff)} on average."
                     },
