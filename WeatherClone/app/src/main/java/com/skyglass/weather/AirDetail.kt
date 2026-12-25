@@ -51,7 +51,10 @@ fun AirDetail(w: Weather, seed: JSONObject?, onClose: () -> Unit) {
         try { air = withContext(Dispatchers.IO) { Data.air(c, place) } } catch (e: CancellationException) { throw e } catch (e: Exception) { failed = true }
     }
     val now = air?.optJSONObject("current"); val aqi = now?.value("us_aqi")
-    Page("Air quality", onClose) {
+    val hourly = air?.optJSONObject("hourly"); val times = hourly?.optJSONArray("time")
+    val points = (0 until (times?.length() ?: 0)).mapNotNull { i -> hourly?.real("us_aqi", i)?.let { times!!.optString(i) to it } }
+    Page("Air quality", onClose, wide = true) {
+        Columns({
         if (aqi != null) Panel {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("${aqi.roundToInt()}", fontSize = 76.sp, lineHeight = 80.sp, fontWeight = FontWeight.Bold)
@@ -62,8 +65,6 @@ fun AirDetail(w: Weather, seed: JSONObject?, onClose: () -> Unit) {
         }
         if (failed) { Panel { Text(if (aqi == null) "The air quality could not be loaded." else "Could not refresh. These are the last saved values.", color = Ink.warn) }; WideButton("Try again", Modifier.fillMaxWidth().padding(bottom = 10.dp)) { attempt++ } }
         else if (aqi == null) Panel { Text("Loading air quality…") }
-        val hourly = air?.optJSONObject("hourly"); val times = hourly?.optJSONArray("time")
-        val points = (0 until (times?.length() ?: 0)).mapNotNull { i -> hourly?.real("us_aqi", i)?.let { times!!.optString(i) to it } }
         val next = points.filter { it.first.take(13) >= w.now.toString().take(13) }.take(24)
         if (next.isNotEmpty()) Panel("Next hours") {
             val top = next.maxOf { it.second }.coerceAtLeast(60.0)
@@ -75,6 +76,7 @@ fun AirDetail(w: Weather, seed: JSONObject?, onClose: () -> Unit) {
                 } }
             }
         }
+        }) {
         if (now != null) {
             val rows = pollutants.mapNotNull { (key, name) -> now.value(key)?.let { Triple(name, it, now.value("us_aqi_$key")) } }
             if (rows.isNotEmpty()) Panel("Main pollutants") { rows.forEachIndexed { i, (name, v, part) -> Fact(name, (if (v < 10) "%.1f".format(Locale.US, v) else "${v.roundToInt()}") + " µg/m³", i == rows.lastIndex, if (part != null && part > 100) colors[band(part)] else Color.White) } }
@@ -85,6 +87,7 @@ fun AirDetail(w: Weather, seed: JSONObject?, onClose: () -> Unit) {
             val worst = list.maxOf { it.second }
             Fact(LocalDate.parse(date).dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH), "${worst.roundToInt()} · ${Data.airName(worst)}", i == days.lastIndex, colors[band(worst)])
         } }
+        }
         Text("US air quality index. An estimate by the Copernicus (CAMS) model through Open-Meteo, not a local sensor. Local smoke or dust can be worse.", Modifier.padding(horizontal = 6.dp), fontSize = 14.sp, color = Ink.soft)
     }
 }

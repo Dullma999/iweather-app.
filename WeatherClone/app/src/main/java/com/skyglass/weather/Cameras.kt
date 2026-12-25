@@ -112,6 +112,16 @@ private fun CamCard(cam: Cam, from: Place, onOpen: (Boolean) -> Unit) {
     }
 }
 
+/** One below the other, or in pairs on a wide screen. */
+@Composable
+private fun CamCards(list: List<Cam>, from: Place, onOpen: (Cam, Boolean) -> Unit) {
+    val n = if (isWide()) 2 else 1
+    for (some in list.chunked(n)) key(some.first().imageUrl, some.first().videoUrl) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (cam in some) Box(Modifier.weight(1f)) { key(cam.imageUrl, cam.videoUrl) { CamCard(cam, from) { onOpen(cam, it) } } }
+        if (some.size < n) Spacer(Modifier.weight(1f))
+    } }
+}
+
 @Composable
 fun Cameras(home: Place, onClose: () -> Unit) {
     val c = LocalContext.current; var tab by remember { mutableIntStateOf(0) }; var place by remember { mutableStateOf(home) }; var fit by remember { mutableIntStateOf(0) }
@@ -124,21 +134,21 @@ fun Cameras(home: Place, onClose: () -> Unit) {
         if (tab == 1) {
             val stars = Cams.starred(c)
             if (stars.isEmpty()) Panel { Text("Tap the star on a camera to keep it here. The app then also saves its pictures in the background, so there is more to replay.") }
-            for (cam in stars) key(cam.imageUrl) { CamCard(cam, home) { open = cam to it } }
+            CamCards(stars, home) { cam, replay -> open = cam to replay }
         } else if (tab == 0) {
             if (result == null) Panel { Text("Loading cameras…") }
             else if (list == null) { Panel { Text(result.exceptionOrNull()?.message ?: "The cameras could not be loaded.") }; WideButton("Try again", Modifier.fillMaxWidth()) { again++ } }
             else if (list.isEmpty()) Panel { Text("There are no public cameras near ${displayCity(place.name)}. The app has Ontario, New Brunswick, Toronto, British Columbia, California and London (UK).") }
             else {
                 var shown by remember(place) { mutableIntStateOf(8) }
-                for (cam in list.take(shown)) key(cam.imageUrl, cam.videoUrl) { CamCard(cam, place) { open = cam to it } }
+                CamCards(list.take(shown), place) { cam, replay -> open = cam to replay }
                 if (list.size > shown) WideButton("Show more cameras", Modifier.fillMaxWidth()) { shown += 8 }
             }
             if (!Cams.hasKeys) WideButton("Add a 511 key", Modifier.fillMaxWidth().padding(top = 10.dp)) { keys = true }
         }
     }
     val find: @Composable RowScope.() -> Unit = { RoundButton(Sign.search, "Search a place") { search = true } }
-    if (tab < 2) Page("Cameras", onClose, trailing = find, content = body)
+    if (tab < 2) Page("Cameras", onClose, wide = true, trailing = find, content = body)
     else FullScreen(onClose) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(Modifier.padding(horizontal = 16.dp)) { PageBar("Cameras", onClose, find); body() }

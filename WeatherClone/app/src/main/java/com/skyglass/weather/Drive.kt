@@ -83,7 +83,8 @@ fun Drive(w: Weather, go: (Int) -> Unit, onCameras: () -> Unit, onCamera: (Cam, 
     }
     val road = remember(w) { Road(w) }; val city = displayCity(w.place.name)
     val check = loaded(w.place, w.ms / 900000) { Alerts.fetchFor(listOf(w.place)) }?.getOrNull()
-    Page("Driving", onClose = { go(0) }, tab = 2, go = go, trailing = { RoundButton(Sign.close, "Close") { go(0) } }) {
+    Page("Driving", onClose = { go(0) }, tab = 2, go = go, wide = true, trailing = { RoundButton(Sign.close, "Close") { go(0) } }) {
+        Columns({
         val speed = gps.kmh?.let { if (w.imperial) it * .621371 else it }
         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
             Text(speed?.roundToInt()?.toString() ?: "– –", color = if (speed == null) Ink.soft else Color.White, fontSize = if (speed == null) 72.sp else 124.sp, lineHeight = 126.sp, letterSpacing = (-4).sp, fontWeight = FontWeight.Bold)
@@ -108,7 +109,7 @@ fun Drive(w: Weather, go: (Int) -> Unit, onCameras: () -> Unit, onCamera: (Cam, 
             if (heading != null && from != null && gust != null) Cell("Crosswind", "${(gust * abs(sin(Math.toRadians(from - heading)))).roundToInt()} ${w.speed}", big = true) else Cell("Gusts", gust?.let { "$it ${w.speed}" } ?: "—", big = true)
             Cell("Outside", deg(w.temp), big = true)
         } }
-
+        }) {
         val here = gps.spot ?: w.place; val area = remember(Data.placeKey(here).replace(Regex("\\d(?=,|$)"), "")) { here }
         val cams = loaded(area) { Cams.near(c, area) }
         // The nearest camera in the direction of travel, or simply the nearest one.
@@ -122,6 +123,7 @@ fun Drive(w: Weather, go: (Int) -> Unit, onCameras: () -> Unit, onCamera: (Cam, 
         }
         Stops(w)
         Text("The screen stays on while this page is open.", Modifier.padding(horizontal = 6.dp), fontSize = 14.sp, color = Ink.soft)
+        }
     }
 }
 

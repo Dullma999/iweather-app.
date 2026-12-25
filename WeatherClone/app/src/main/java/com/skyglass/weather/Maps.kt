@@ -86,14 +86,13 @@ fun Radar(w: Weather, go: (Int) -> Unit, onLocate: () -> Unit) = FullScreen({ go
     val bridge = remember { object { @JavascriptInterface fun locate() = onMain { locate() } } }
     val snow = remember(w.place) { if (snowy(w.code)) 1 else 0 }
     val script = remember(w) { if (w.ready) "updateWeather(${JSONObject.quote(deg(w.temp))},'${dataUrl(WidgetArt.icon(w.code, w.day))}',${w.offset})" else "" }
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+    Tabbed(1, go) {
+        Box(Modifier.fillMaxSize().then(if (isSideways()) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) else Modifier)) {
             WebMap("radar.html?lat=${w.place.lat}&lon=${w.place.lon}&clock=${if (w.h24) 24 else 12}&imp=${if (w.imperial) 1 else 0}&snow=$snow&top=$top", script, Modifier.fillMaxSize(), bridge)
-            Row(Modifier.padding(start = 16.dp, top = (top + 10).dp, end = 80.dp).clip(RoundedCornerShape(24.dp)).background(Ink.panel.copy(alpha = .94f)).clickable(onClickLabel = "Choose a city", role = Role.Button) { go(3) }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(start = 16.dp, top = (top + 10).dp, end = 80.dp).clip(RoundedCornerShape(24.dp)).background(Ink.panel.copy(alpha = .94f)).clickable(onClickLabel = "Choose a city", role = Role.Button) { go(3) }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (isGpsPlace(w.place.name)) Icon(Sign.pin, "My location", Modifier.padding(end = 6.dp).size(20.dp))
                 Text(displayCity(w.place.name), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        BottomTabs(1, go)
     }
 }

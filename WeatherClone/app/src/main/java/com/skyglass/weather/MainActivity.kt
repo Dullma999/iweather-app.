@@ -20,22 +20,28 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -159,11 +165,10 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(Unit) { while (true) { delay(60000); tick++; if (tick % 5 == 0 && follow && !picked && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && mayLocate()) locate() } }
         // One request for every city whose forecast is older than 15 minutes, the city on screen first. A swipe then needs no network.
         LaunchedEffect(cities.map { Data.key(it) }, refresh, imperial, tick) {
-            val byHand = refresh != handled; handled = refresh; val now = System.currentTimeMillis()
+            val byHand = refresh != handled; handled = refresh; refreshing = byHand; val now = System.currentTimeMillis()
             val old = withContext(Dispatchers.IO) { cities.sortedBy { if (it == place) 0 else 1 }.filter { byHand || Data.cacheAge(c, it) > 900000L } }; val have = Data.cached(c, place) != null
-            // After "too many requests" the app waits, unless there is nothing to show. A pull right after another one changes nothing.
-            if (old.isEmpty() || have && (now < prefs.getLong("om_backoff_until", 0L) || byHand && now - prefs.getLong("last_batch_at", 0L) < 60000L && Data.cacheAge(c, place) < 1800000L)) { refreshing = false; return@LaunchedEffect }
-            refreshing = byHand
+            // After "too many requests" the app waits, unless there is nothing to show. A pull right after another one only shows the ring for a moment.
+            if (old.isEmpty() || have && (now < prefs.getLong("om_backoff_until", 0L) || byHand && now - prefs.getLong("last_batch_at", 0L) < 60000L && Data.cacheAge(c, place) < 1800000L)) { delay(800); refreshing = false; return@LaunchedEffect }
             try {
                 for (some in old.chunked(20)) { withTimeoutOrNull(25000) { withContext(Dispatchers.IO) { Data.refresh(c, some, imperial) } } ?: throw IOException("timeout"); version++ }
                 prefs.edit().putLong("last_batch_at", System.currentTimeMillis()).remove("om_backoff_until").apply(); problem = ""
@@ -208,19 +213,17 @@ class MainActivity : ComponentActivity() {
 
         Box(Modifier.fillMaxSize().background(Ink.page)) {
             Sky(w, scroll)
-            Column(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(1f).fillMaxWidth().wrapContentWidth().widthIn(max = 760.dp).fillMaxWidth()) {
+            Tabbed(0, go) {
+                val pull = rememberPullToRefreshState()
+                PullToRefreshBox(refreshing, { refresh++ }, state = pull, indicator = { PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)), Ink.accent, Ink.onAccent) }) { Middle(Modifier.fillMaxHeight()) {
                     TopBar(cities.getOrNull(pager.currentPage) ?: place, w, scroll, !isGpsPlace(place.name) && saved.none { e -> Data.parseEntry(e)?.let { Data.samePlace(it, place) } == true }, { tab = 3 }, { add(place) }) { adding = true }
                     if (gpsNote.isNotEmpty() && tab == 0) TextButton({ myPlace() }, Modifier.padding(start = 8.dp)) { Text("$gpsNote. Try again", color = Color.White) }
                     val current = cities.indexOf(place).takeIf { it >= 0 } ?: cities.indexOfFirst { Data.samePlace(it, place) }.takeIf { it >= 0 } ?: pager.currentPage
                     HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { i -> cities[i].let { if (isGpsPlace(it.name)) "gps" else Data.key(it) } }) { page ->
                         if (page != current) { val p = cities[page]; Today(remember(p, version, imperial) { Weather.of(c, Data.named(c, p)) }, null, mode, {}, null, {}, {}, {}) }
-                        else PullToRefreshBox(refreshing, { refresh++ }, Modifier.fillMaxSize(), indicator = { if (refreshing) CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(8.dp).size(26.dp), color = Color.White) }) {
-                            Today(w, Live(check.alerts, check.state, next, air, source, problem, cities, cards), mode, { mode = it }, scroll, { refresh++ }, ::open) { detail = it }
-                        }
+                        else Today(w, Live(check.alerts, check.state, next, air, source, problem, cities, cards), mode, { mode = it }, scroll, { refresh++ }, ::open) { detail = it }
                     }
-                }
-                BottomTabs(0, go)
+                } }
             }
             val shown by animateFloatAsState(if (dots && cities.size > 1) 1f else 0f, tween(350), label = "dots")
             Row(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 72.dp).graphicsLayer { alpha = shown }) {
@@ -260,11 +263,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** The city on top. After scrolling it also shows the temperature. */
+/** The city on top. After scrolling it also shows the temperature. It does not scroll itself, but a pull may start on it. */
 @Composable
 private fun TopBar(p: Place, w: Weather, scroll: ScrollState, unsaved: Boolean, onCities: () -> Unit, onSave: () -> Unit, onSearch: () -> Unit) {
     val c = LocalContext.current; val name = remember(p, w) { displayCity(Data.named(c, p).name) }; val past by remember { derivedStateOf { scroll.value > 260 } }; val shade by animateFloatAsState(if (past) 1f else 0f, tween(220), label = "bar")
-    Row(Modifier.fillMaxWidth().drawBehind { drawRect(Ink.page, alpha = shade * .88f) }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().scrollable(rememberScrollableState { 0f }, Orientation.Vertical).drawBehind { drawRect(Ink.page, Offset(-size.width, 0f), Size(size.width * 3, size.height), alpha = shade * .88f) }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).tapRow("All cities", onCities), verticalAlignment = Alignment.CenterVertically) {
             if (isGpsPlace(p.name)) Icon(Sign.pin, "My location", Modifier.padding(end = 7.dp).size(24.dp))
             Text(name, Modifier.weight(1f, fill = false), fontSize = 23.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -30,6 +30,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -289,34 +291,69 @@ fun PageBar(title: String, onBack: (() -> Unit)? = null, trailing: @Composable R
         trailing()
     }
 
-/** A whole page: title line, scrolling content, and the main tabs when [tab] is one of them. */
+/** Room for two columns of cards, as on a tablet. */
 @Composable
-fun Page(title: String, onBack: (() -> Unit)? = null, onClose: () -> Unit = onBack ?: {}, tab: Int = -1, go: (Int) -> Unit = {}, scroll: ScrollState = rememberScrollState(),
+fun isWide() = LocalConfiguration.current.screenWidthDp >= 840
+
+/** The tabs stand at the side when the screen is wide and low. */
+@Composable
+fun isSideways() = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp && it.screenWidthDp >= 600 }
+
+/** The main tabs with a page: at the side where the screen is wide and low, else at the bottom. */
+@Composable
+fun Tabbed(current: Int, go: (Int) -> Unit, content: @Composable () -> Unit) {
+    if (isSideways()) Row(Modifier.fillMaxSize()) {
+        SideTabs(current, go)
+        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds().consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))) { content() }
+    } else Column(Modifier.fillMaxSize()) { Box(Modifier.weight(1f).fillMaxWidth()) { content() }; BottomTabs(current, go) }
+}
+
+/** The middle of a wide screen, or the whole of a phone. */
+@Composable
+fun Middle(modifier: Modifier = Modifier, max: Int = if (isWide()) 1320 else 760, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth().wrapContentWidth().widthIn(max = max.dp).fillMaxWidth(), content = content)
+
+/** Two columns on a wide screen, one below the other on a phone. */
+@Composable
+fun Columns(left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) =
+    if (isWide()) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { Column(Modifier.weight(1f), content = left); Column(Modifier.weight(1f), content = right) }
+    else Column { left(); right() }
+
+/** A whole page: title line, scrolling content, and the main tabs when [tab] is one of them. [wide] pages use all of a wide screen. */
+@Composable
+fun Page(title: String, onBack: (() -> Unit)? = null, onClose: () -> Unit = onBack ?: {}, tab: Int = -1, go: (Int) -> Unit = {}, scroll: ScrollState = rememberScrollState(), wide: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = FullScreen(onClose) {
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).fillMaxWidth().wrapContentWidth().widthIn(max = 760.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(horizontal = 16.dp)) {
-            PageBar(title, onBack, trailing)
-            Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).verticalScroll(scroll)) {
-                content()
-                Spacer(Modifier.height(12.dp)); if (tab < 0) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing))
+    val body: @Composable () -> Unit = {
+        Middle(Modifier.fillMaxHeight(), if (wide && isWide()) 1320 else 760) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(horizontal = 16.dp)) {
+                PageBar(title, onBack, trailing)
+                Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).verticalScroll(scroll)) {
+                    content()
+                    Spacer(Modifier.height(12.dp)); if (tab < 0 || isSideways()) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing))
+                }
             }
         }
-        if (tab >= 0) BottomTabs(tab, go)
     }
+    if (tab >= 0) Tabbed(tab, go, body) else body()
 }
 
 private val tabs = listOf("Today" to Sign.home, "Radar" to Sign.radar, "Drive" to Sign.truck, "Cities" to Sign.pin, "Settings" to Sign.gear)
 
 @Composable
-fun BottomTabs(current: Int, go: (Int) -> Unit) = Column(Modifier.fillMaxWidth().background(Ink.bar)) {
-    Divide()
-    Row(Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 760.dp).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 4.dp).selectableGroup()) {
-        tabs.forEachIndexed { i, (label, icon) ->
-            val tint = if (i == current) Ink.accent else Color(0xFFB5CBD6)
-            Column(Modifier.weight(1f).selectable(i == current, role = Role.Tab) { go(i) }.padding(top = 9.dp, bottom = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(icon, null, Modifier.size(24.dp), tint = tint)
-                Text(label, fontSize = (13 / (LocalDensity.current.fontScale / 1.1f).coerceAtLeast(1f)).sp, fontWeight = if (i == current) FontWeight.Bold else FontWeight.Medium, color = tint, maxLines = 1, softWrap = false)
-            }
-        }
+private fun Tab(i: Int, current: Int, modifier: Modifier, go: (Int) -> Unit) {
+    val (label, icon) = tabs[i]; val tint = if (i == current) Ink.accent else Color(0xFFB5CBD6)
+    Column(modifier.selectable(i == current, role = Role.Tab) { go(i) }.padding(vertical = if (LocalConfiguration.current.screenHeightDp < 440) 4.dp else 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, Modifier.size(24.dp), tint = tint)
+        Text(label, fontSize = (13 / (LocalDensity.current.fontScale / 1.1f).coerceAtLeast(1f)).sp, fontWeight = if (i == current) FontWeight.Bold else FontWeight.Medium, color = tint, maxLines = 1, softWrap = false)
     }
 }
+
+@Composable
+private fun BottomTabs(current: Int, go: (Int) -> Unit) = Column(Modifier.fillMaxWidth().background(Ink.bar)) {
+    Divide()
+    Middle(max = 760) { Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 4.dp).selectableGroup()) { for (i in tabs.indices) Tab(i, current, Modifier.weight(1f), go) } }
+}
+
+@Composable
+private fun SideTabs(current: Int, go: (Int) -> Unit) = Column(Modifier.fillMaxHeight().background(Ink.bar.copy(alpha = .94f)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).width(88.dp).selectableGroup(),
+    verticalArrangement = Arrangement.spacedBy(if (LocalConfiguration.current.screenHeightDp < 440) 0.dp else 6.dp, Alignment.CenterVertically)) { for (i in tabs.indices) Tab(i, current, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)), go) }

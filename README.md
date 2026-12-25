@@ -1,10 +1,16 @@
 # GlassSky Weather
 
-**Latest: v3.21.0** (versionCode 125) · Android 8 and newer · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
+**Latest: v3.21.1** (versionCode 126) · Android 8 and newer · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
 
 A free, open-source Android weather app with real data only. A painted lake shows the city's real weather, with the sun and moon where they really are.
 
-## What changed in the latest release (v3.21.0)
+## What changed in the latest release (v3.21.1)
+
+- **Tablets:** the whole screen is used. Cards, cities and cameras stand in two columns, and the tabs are at the side when the tablet lies flat.
+- **Pull to refresh:** the ring follows your finger, and a pull can also start on the city name.
+- **Winter pictures:** no dark patches along the shore.
+
+## v3.21.0
 
 - **New design** on every page, with five tabs: Today, Radar, Drive, Cities and Settings. Larger text and buttons, bold temperatures, drawn icons, and names for screen readers.
 - **Sun and moon** follow their real rising and setting times. The moon shows its real phase. In snow the landscape turns white.

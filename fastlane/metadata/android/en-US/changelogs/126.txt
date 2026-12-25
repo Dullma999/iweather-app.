@@ -1,0 +1,1 @@
+Tablets now use the whole screen: two columns of cards, cities and cameras, with the tabs at the side. Pull to refresh shows a clear ring again. Cleaner winter pictures.

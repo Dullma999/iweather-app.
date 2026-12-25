@@ -73,24 +73,35 @@ fun Today(w: Weather, live: Live?, mode: Int, onMode: (Int) -> Unit, scroll: Scr
     val body = if (scroll != null) Modifier.verticalScroll(scroll) else Modifier.clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)
     CompositionLocalProvider(LocalGlass provides glassFor(Data.theme)) {
         Column(Modifier.fillMaxSize().then(body).padding(horizontal = 16.dp)) {
-            Hero(w, live?.source, live?.problem.isNullOrEmpty(), Modifier.graphicsLayer { val y = scroll?.value ?: 0; alpha = (1f - y / (190.dp.toPx())).coerceIn(0f, 1f); translationY = y * .28f })
-            if (live != null) Notices(w, live, retry, open)
-            live?.nextHour?.let { NextHourCard(it) }
-            if (w.hoursLeft > 1) Hours(w, mode, onMode) { open(if (mode == 1) Detail.Of(Metric.Rain) else if (mode == 2) Detail.Of(Metric.Wind) else Detail.Day(0)) }
+            val hero: @Composable () -> Unit = { Hero(w, live?.source, live?.problem.isNullOrEmpty(), Modifier.graphicsLayer { val y = scroll?.value ?: 0; alpha = (1f - y / (190.dp.toPx())).coerceIn(0f, 1f); translationY = y * .28f }) }
+            // On a wide screen the warnings stand next to the temperature, so the first cards stay in view.
+            if (isWide()) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { Box(Modifier.weight(1f)) { hero() }; Column(Modifier.weight(1f)) { if (live != null) Notices(w, live, retry, open) } }
+            else { hero(); if (live != null) Notices(w, live, retry, open) }
             val road = remember(w) { Road(w) }; val cards = live?.cards ?: emptySet()
-            if (road.word.isNotEmpty() && (live == null || "winter" in cards)) Roads(w, road)
-            if (live != null && Bridge.near(w.place)) BridgeCard(w)
-            if (w.daysLeft > 1) Panel("This week", action = "${min(14, w.daysLeft)} days", onAction = { open(Detail.Fourteen) }) { val n = min(7, w.daysLeft); for (i in 0 until n) DayRow(w, i, n, 0, false) { open(Detail.Day(i)) } }
             // The cards below the first screen wait until a swipe has settled.
             var rest by remember(w.place) { mutableStateOf((scroll?.value ?: 0) > 0) }
             if (live != null) LaunchedEffect(w.place) { kotlinx.coroutines.delay(350); rest = true }
-            if (live != null && rest && w.hour >= 0) {
-                Tiles(w, live, cards, open)
-                if ("moon" in cards) SunMoon(w)
-                if ("history" in cards && w.hi != null) HistoryCard(w) { open(Detail.Past) }
-                if ("extras" in cards) { LightningCard(w); OtherCities(w, live.cities, onCity); if (abs(w.place.lat) >= 35) AuroraCard(w) }
-                Text("Updated ${android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(java.util.Date(w.updated))} · pull down to refresh", Modifier.fillMaxWidth().padding(vertical = 10.dp), fontSize = 14.sp, color = Ink.soft, textAlign = TextAlign.Center)
+            val more = live?.takeIf { rest && w.hour >= 0 }
+            val roads: @Composable () -> Unit = { if (road.word.isNotEmpty() && (live == null || "winter" in cards)) Roads(w, road); if (live != null && Bridge.near(w.place)) BridgeCard(w) }
+            val week: @Composable () -> Unit = { if (w.daysLeft > 1) Panel("This week", action = "${min(14, w.daysLeft)} days", onAction = { open(Detail.Fourteen) }) { val n = min(7, w.daysLeft); for (i in 0 until n) DayRow(w, i, n, 0, false) { open(Detail.Day(i)) } } }
+            val others: @Composable () -> Unit = {
+                if (more != null && "history" in cards && w.hi != null) HistoryCard(w) { open(Detail.Past) }
+                if (more != null && "extras" in cards) { LightningCard(w); OtherCities(w, more.cities, onCity); if (abs(w.place.lat) >= 35) AuroraCard(w) }
             }
+            val wide = isWide()
+            Columns({
+                live?.nextHour?.let { NextHourCard(it) }
+                if (w.hoursLeft > 1) Hours(w, mode, onMode) { open(if (mode == 1) Detail.Of(Metric.Rain) else if (mode == 2) Detail.Of(Metric.Wind) else Detail.Day(0)) }
+                if (!wide) roads()
+                week()
+                if (wide) others()
+            }) {
+                if (wide) roads()
+                if (more != null) { Tiles(w, more, cards, open); if ("moon" in cards) SunMoon(w) }
+                if (!wide) others()
+            }
+            if (more != null) Text("Updated ${android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(java.util.Date(w.updated))} · pull down to refresh", Modifier.fillMaxWidth().padding(vertical = 10.dp), fontSize = 14.sp, color = Ink.soft, textAlign = TextAlign.Center)
+            if (isSideways()) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.safeDrawing))
             Spacer(Modifier.height(16.dp))
         }
     }

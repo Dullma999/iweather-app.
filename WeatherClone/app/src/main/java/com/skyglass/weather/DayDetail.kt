@@ -89,7 +89,7 @@ fun DayDetail(w: Weather, day: Int, onDay: (Int) -> Unit, onClose: () -> Unit) {
     fun d(key: String) = w.d(key, day)
     fun series(key: String) = hours.mapNotNull { i -> w.h(key, i)?.let { i to it } }
     val hi = d("temperature_2m_max")?.roundToInt(); val lo = d("temperature_2m_min")?.roundToInt()
-    Page(longDate(w, day), onClose) {
+    Page(longDate(w, day), onClose, wide = true) {
         DayChips(w, day, onDay)
         Row(Modifier.padding(start = 6.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             WxIcon(d("weather_code")?.toInt() ?: 3, true, 66)
@@ -98,12 +98,14 @@ fun DayDetail(w: Weather, day: Int, onDay: (Int) -> Unit, onClose: () -> Unit) {
                 Text(w.story(day), color = Ink.soft)
             }
         }
+        Columns({
         val temps = series("temperature_2m"); val felt = series("apparent_temperature")
         val shown = if (feels && felt.size == temps.size) felt else temps
         Curve(if (feels) "Feels like" else "Temperature", w, shown.map { it.first }, shown.map { it.second }, { deg(it.roundToInt()) }, second = (if (feels) temps else null)?.map { it.second }) {
             Spacer(Modifier.height(10.dp)); Chips(listOf("Real", "Feels like"), if (feels) 1 else 0, fill = true, idle = Color.Black.copy(alpha = .22f)) { feels = it == 1 }
         }
         RainBars(w, hours)
+        }) {
         val chance = series("precipitation_probability")
         Curve("Chance of rain or snow", w, chance.map { it.first }, chance.map { it.second }, { it.shown("%") }, RainBlue, 0.0, 100.0)
         val gust = series("wind_gusts_10m"); val wind = series("wind_speed_10m")
@@ -125,6 +127,7 @@ fun DayDetail(w: Weather, day: Int, onDay: (Int) -> Unit, onClose: () -> Unit) {
                 Text(name, Modifier.width(88.dp), color = Ink.soft); Text(deg(a.roundToInt()), Modifier.width(42.dp), textAlign = TextAlign.End)
                 RangeBar(a, b, min(low, beforeLow), max(high, before), Modifier.padding(horizontal = 9.dp).weight(1f)); Text(deg(b.roundToInt()), Modifier.width(42.dp), fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
             }
+        }
         }
     }
 }
