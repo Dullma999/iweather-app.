@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
         var place by remember { mutableStateOf((if (follow) Data.gpsPlace(c) else null) ?: Data.place(c)) }
         // The person picked another city: a late GPS fix must not pull them off it. [seek] is set when they asked for their location.
         var picked by remember { mutableStateOf(false) }; var seek by remember { mutableStateOf(false) }
-        var tab by remember { mutableIntStateOf(0) }; var detail by remember { mutableStateOf<Detail?>(null) }; var adding by remember { mutableStateOf(false) }
+        var tab by remember { mutableIntStateOf(0) }; var detail by remember { mutableStateOf<Detail?>(null) }; var adding by remember { mutableStateOf(false) }; var listing by remember { mutableStateOf(false) }
         var cameras by remember { mutableStateOf(false) }; var camera by remember { mutableStateOf<Pair<Cam, Boolean>?>(null) }; var route by remember { mutableStateOf(false) }
         val scroll = rememberScrollState(); var mode by remember { mutableIntStateOf(0) }
 
@@ -141,10 +141,10 @@ class MainActivity : ComponentActivity() {
         fun keep(l: List<String>) { saved = Data.tidy(l); Data.saveCities(c, saved) }
         fun show(p: Place) { if (p != place) { place = p; Data.save(c, p) } }
         /** Opens a city. A search result has slightly different coordinates than the page that is already there, so that page is used. */
-        fun open(p: Place) { picked = !isGpsPlace(p.name); seek = false; show(if (isGpsPlace(p.name)) p else cities.firstOrNull { Data.samePlace(it, p) } ?: p); detail = null; tab = 0 }
+        fun open(p: Place) { picked = !isGpsPlace(p.name); seek = false; show(if (isGpsPlace(p.name)) p else cities.firstOrNull { Data.samePlace(it, p) } ?: p); detail = null; listing = false; tab = 0 }
         fun add(p: Place) { val old = saved.indexOfFirst { e -> Data.parseEntry(e)?.let { Data.samePlace(it, p) } == true }; keep(if (old >= 0) saved.toMutableList().also { it[old] = Data.entry(p) } else saved + Data.entry(p)) }
         /** Shows the last known location at once, then the new one. */
-        fun myPlace() { picked = false; here?.let { show(it) }; seek = true; tab = 0; requestGps() }
+        fun myPlace() { picked = false; here?.let { show(it) }; seek = true; listing = false; tab = 0; requestGps() }
         LaunchedEffect(gps) { if (follow && !picked || seek) gps?.let { show(it); seek = false } }
         LaunchedEffect(Unit) {
             // Someone who just installed the app sees the weather where they are, not a fixed city.
@@ -216,7 +216,7 @@ class MainActivity : ComponentActivity() {
             Tabbed(0, go) {
                 val pull = rememberPullToRefreshState()
                 PullToRefreshBox(refreshing, { refresh++ }, state = pull, indicator = { PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)), Ink.accent, Ink.onAccent) }) { Middle(Modifier.fillMaxHeight()) {
-                    TopBar(cities.getOrNull(pager.currentPage) ?: place, w, scroll, !isGpsPlace(place.name) && saved.none { e -> Data.parseEntry(e)?.let { Data.samePlace(it, place) } == true }, { tab = 3 }, { add(place) }) { adding = true }
+                    TopBar(cities.getOrNull(pager.currentPage) ?: place, w, scroll, !isGpsPlace(place.name) && saved.none { e -> Data.parseEntry(e)?.let { Data.samePlace(it, place) } == true }, { listing = true }, { add(place) }) { adding = true }
                     if (gpsNote.isNotEmpty() && tab == 0) TextButton({ myPlace() }, Modifier.padding(start = 8.dp)) { Text("$gpsNote. Try again", color = Color.White) }
                     val current = cities.indexOf(place).takeIf { it >= 0 } ?: cities.indexOfFirst { Data.samePlace(it, place) }.takeIf { it >= 0 } ?: pager.currentPage
                     HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { i -> cities[i].let { if (isGpsPlace(it.name)) "gps" else Data.key(it) } }) { page ->
@@ -235,14 +235,14 @@ class MainActivity : ComponentActivity() {
                 1 -> Radar(w, go) { seek = true; picked = false; here?.let { show(it) }; requestGps() }
                 2 -> { val road = remember(here, version, tick, measured, imperial) { here?.let { Weather.of(c, Data.named(c, it)) }?.takeIf { it.ready } }
                     Drive(road ?: w, go, { cameras = true }, { cam, replay -> camera = cam to replay }) { route = true } }
-                3 -> Cities(here?.let { Data.named(c, it) }, saved, version, go, ::keep, ::open, ::myPlace) { adding = true }
-                4 -> Settings(go, imperial, saved, { imperial = it; prefs.edit().putBoolean("imperial", it).apply(); WeatherWidget.renderSoon(c) }, { follow = it; if (it) { picked = false; if (mayLocate()) locate() } }, ::myPlace,
+                3 -> Settings(go, imperial, saved, { imperial = it; prefs.edit().putBoolean("imperial", it).apply(); WeatherWidget.renderSoon(c) }, { follow = it; if (it) { picked = false; if (mayLocate()) locate() } }, ::myPlace,
                     { share(c, w) }, { shareText(c, w, check.alerts.firstOrNull { !it.nearby }) }, { keep(it); refresh++ }) { version++; refresh++ }
             }
+            if (listing) Cities(here?.let { Data.named(c, it) }, saved, version, { listing = false }, ::keep, ::open, ::myPlace) { adding = true }
             when (val d = detail) {
                 is Detail.Day -> DayDetail(w, d.day, { detail = Detail.Day(it) }) { detail = null }
                 is Detail.Of -> MetricDetail(w, d.metric) { detail = null }
-                is Detail.Warning -> AlertPage(w, d.alert) { detail = null }
+                Detail.Warnings -> WarningsPage(w, check.alerts) { detail = null }
                 Detail.Air -> AirDetail(w, air) { detail = null }
                 Detail.Past -> History(w) { detail = null }
                 Detail.Fourteen -> { var day by remember { mutableStateOf<Int?>(null) }; FourteenDays(w, { day = it }) { detail = null }; day?.let { DayDetail(w, it, { x -> day = x }) { day = null } } }
@@ -271,6 +271,7 @@ private fun TopBar(p: Place, w: Weather, scroll: ScrollState, unsaved: Boolean, 
         Row(Modifier.weight(1f).tapRow("All cities", onCities), verticalAlignment = Alignment.CenterVertically) {
             if (isGpsPlace(p.name)) Icon(Sign.pin, "My location", Modifier.padding(end = 7.dp).size(24.dp))
             Text(name, Modifier.weight(1f, fill = false), fontSize = 23.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Icon(Sign.down, null, Modifier.padding(start = 6.dp).size(18.dp))
         }
         if (past && w.ready) Text(if (LocalDensity.current.fontScale > 1.25f) deg(w.temp) else "${deg(w.temp)} ${w.cond}", Modifier.padding(horizontal = 10.dp).widthIn(max = 150.dp).graphicsLayer { alpha = shade }, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2)
         if (unsaved) { RoundButton(Sign.plus, "Save this city", onClick = onSave); Spacer(Modifier.width(9.dp)) }

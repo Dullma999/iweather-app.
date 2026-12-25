@@ -1,1 +1,1 @@
-The radar now always opens on the 1-hour view.
+Weather warnings are now in one bar that opens all of them. Your cities open from the city name at the top left, without an extra tab. The radar always opens on the 1-hour view.

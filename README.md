@@ -7,6 +7,8 @@ A free, open-source Android weather app with real data only. A painted lake show
 ## What changed in the latest release (v3.21.2)
 
 - **Radar:** always opens on the 1-hour view.
+- **Cities:** opened from the city name at the top left. The extra tab is gone.
+- **Warnings:** one bar on the Today page opens all of them.
 
 ## v3.21.1
 

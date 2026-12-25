@@ -337,7 +337,7 @@ fun Page(title: String, onBack: (() -> Unit)? = null, onClose: () -> Unit = onBa
     if (tab >= 0) Tabbed(tab, go, body) else body()
 }
 
-private val tabs = listOf("Today" to Sign.home, "Radar" to Sign.radar, "Drive" to Sign.truck, "Cities" to Sign.pin, "Settings" to Sign.gear)
+private val tabs = listOf("Today" to Sign.home, "Radar" to Sign.radar, "Drive" to Sign.truck, "Settings" to Sign.gear)
 
 @Composable
 private fun Tab(i: Int, current: Int, modifier: Modifier, go: (Int) -> Unit) {

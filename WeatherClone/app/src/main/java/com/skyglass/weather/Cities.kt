@@ -51,9 +51,9 @@ import kotlinx.coroutines.withContext
 
 private const val CARD = 124
 
-/** The saved cities. The place from GPS is always first. [version] changes when newer forecasts are saved. */
+/** The saved cities, opened from the city name on the Today page. The place from GPS is always first. [version] changes when newer forecasts are saved. */
 @Composable
-fun Cities(gps: Place?, saved: List<String>, version: Any?, go: (Int) -> Unit, onSaved: (List<String>) -> Unit, onOpen: (Place) -> Unit, onLocate: () -> Unit, onAdd: () -> Unit) {
+fun Cities(gps: Place?, saved: List<String>, version: Any?, onClose: () -> Unit, onSaved: (List<String>) -> Unit, onOpen: (Place) -> Unit, onLocate: () -> Unit, onAdd: () -> Unit) {
     val c = LocalContext.current; var order by remember(saved) { mutableStateOf(saved) }; var undo by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
     var held by remember { mutableStateOf("") }; var pull by remember { mutableStateOf(Offset.Zero) }; val step = with(LocalDensity.current) { (CARD + 10).dp.toPx() }
     var wide by remember { mutableIntStateOf(0) }
@@ -64,45 +64,43 @@ fun Cities(gps: Place?, saved: List<String>, version: Any?, go: (Int) -> Unit, o
     fun remove(e: String) { undo = order to displayCity(e.substringBefore("|")); order = order - e; onSaved(order) }
     LaunchedEffect(undo) { if (undo != null) { delay(7000); undo = null } }
     val rows = visible()
-    FullScreen({ go(0) }) {
-        Tabbed(3, go) {
-            Box(Modifier.fillMaxSize()) {
-                Middle(Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(horizontal = 16.dp)) {
-                    PageBar("Cities") { RoundButton(Sign.plus, "Add a city", onClick = onAdd) }
-                    val across: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-                    LazyVerticalGrid(GridCells.Fixed(columns), Modifier.weight(1f).onSizeChanged { wide = it.width }, contentPadding = PaddingValues(bottom = 80.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        item(span = across) { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ink.panel).clickable(role = Role.Button, onClick = onAdd).heightIn(min = 52.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Sign.search, null, Modifier.size(21.dp), tint = Ink.soft); Text("Search a city, town or postal code", Modifier.padding(start = 11.dp), color = Ink.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        } }
-                        if (gps != null) item(key = "gps") { CityCard(gps, version, minute, Modifier.clickable(onClickLabel = "Open", role = Role.Button, onClick = onLocate)) }
-                        else item { WideButton("Use my location", Modifier.fillMaxWidth(), Sign.pin, onClick = onLocate) }
-                        itemsIndexed(rows, key = { _, e -> e }) { i, e ->
-                            val p = Data.parseEntry(e)!!
-                            // Gestures outlive a redraw: always call the newest code.
-                            val delete by rememberUpdatedState { remove(e) }; val drop by rememberUpdatedState { if (order != saved) onSaved(order) }
-                            val move by rememberUpdatedState { by: Int -> val near = visible(); val other = near.getOrNull(near.indexOf(e) + by)
-                                if (other == null) false else { order = order.toMutableList().also { val a = it.indexOf(e); val b = it.indexOf(other); it[a] = other; it[b] = e }; true } }
-                            val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { if (it == SwipeToDismissBoxValue.EndToStart) delete(); false }) // false, or an undone city would come back swiped away
-                            SwipeToDismissBox(swipe, { Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Color(0xFFA8323A)).padding(end = 22.dp), contentAlignment = Alignment.CenterEnd) { Text("Delete", fontWeight = FontWeight.Bold) } },
-                                Modifier.zIndex(if (held == e) 1f else 0f).graphicsLayer { if (held == e) { translationX = pull.x; translationY = pull.y } }, enableDismissFromStartToEnd = false) {
-                                CityCard(p, version, minute, Modifier.pointerInput(e) {
-                                    detectDragGesturesAfterLongPress({ held = e; pull = Offset.Zero }, { held = ""; drop() }, { held = ""; drop() }) { change, by -> change.consume(); pull += by
-                                        val side = wide / 2f; val hop = if (pull.y > step / 2) columns else if (pull.y < -step / 2) -columns else 0
-                                        if (hop != 0 && move(hop)) pull -= Offset(0f, if (hop > 0) step else -step)
-                                        else if (columns == 2 && pull.x > side / 2 && move(1)) pull -= Offset(side, 0f) else if (columns == 2 && pull.x < -side / 2 && move(-1)) pull += Offset(side, 0f)
-                                    }
-                                }.clickable(onClickLabel = "Open", role = Role.Button) { onOpen(p) }.semantics { customActions = listOfNotNull(CustomAccessibilityAction("Delete") { delete(); true },
-                                    if (i > 0) CustomAccessibilityAction("Move up") { move(-1).also { drop() } } else null, if (i < rows.lastIndex) CustomAccessibilityAction("Move down") { move(1).also { drop() } } else null) })
-                            }
+    FullScreen(onClose) {
+        Box(Modifier.fillMaxSize()) {
+            Middle(Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(horizontal = 16.dp)) {
+                PageBar("Cities", onClose) { RoundButton(Sign.plus, "Add a city", onClick = onAdd) }
+                val across: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+                LazyVerticalGrid(GridCells.Fixed(columns), Modifier.weight(1f).onSizeChanged { wide = it.width }, contentPadding = WindowInsets.navigationBars.add(WindowInsets(bottom = 80.dp)).asPaddingValues(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item(span = across) { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Ink.panel).clickable(role = Role.Button, onClick = onAdd).heightIn(min = 52.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Sign.search, null, Modifier.size(21.dp), tint = Ink.soft); Text("Search a city, town or postal code", Modifier.padding(start = 11.dp), color = Ink.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } }
+                    if (gps != null) item(key = "gps") { CityCard(gps, version, minute, Modifier.clickable(onClickLabel = "Open", role = Role.Button, onClick = onLocate)) }
+                    else item { WideButton("Use my location", Modifier.fillMaxWidth(), Sign.pin, onClick = onLocate) }
+                    itemsIndexed(rows, key = { _, e -> e }) { i, e ->
+                        val p = Data.parseEntry(e)!!
+                        // Gestures outlive a redraw: always call the newest code.
+                        val delete by rememberUpdatedState { remove(e) }; val drop by rememberUpdatedState { if (order != saved) onSaved(order) }
+                        val move by rememberUpdatedState { by: Int -> val near = visible(); val other = near.getOrNull(near.indexOf(e) + by)
+                            if (other == null) false else { order = order.toMutableList().also { val a = it.indexOf(e); val b = it.indexOf(other); it[a] = other; it[b] = e }; true } }
+                        val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { if (it == SwipeToDismissBoxValue.EndToStart) delete(); false }) // false, or an undone city would come back swiped away
+                        SwipeToDismissBox(swipe, { Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(Color(0xFFA8323A)).padding(end = 22.dp), contentAlignment = Alignment.CenterEnd) { Text("Delete", fontWeight = FontWeight.Bold) } },
+                            Modifier.zIndex(if (held == e) 1f else 0f).graphicsLayer { if (held == e) { translationX = pull.x; translationY = pull.y } }, enableDismissFromStartToEnd = false) {
+                            CityCard(p, version, minute, Modifier.pointerInput(e) {
+                                detectDragGesturesAfterLongPress({ held = e; pull = Offset.Zero }, { held = ""; drop() }, { held = ""; drop() }) { change, by -> change.consume(); pull += by
+                                    val side = wide / 2f; val hop = if (pull.y > step / 2) columns else if (pull.y < -step / 2) -columns else 0
+                                    if (hop != 0 && move(hop)) pull -= Offset(0f, if (hop > 0) step else -step)
+                                    else if (columns == 2 && pull.x > side / 2 && move(1)) pull -= Offset(side, 0f) else if (columns == 2 && pull.x < -side / 2 && move(-1)) pull += Offset(side, 0f)
+                                }
+                            }.clickable(onClickLabel = "Open", role = Role.Button) { onOpen(p) }.semantics { customActions = listOfNotNull(CustomAccessibilityAction("Delete") { delete(); true },
+                                if (i > 0) CustomAccessibilityAction("Move up") { move(-1).also { drop() } } else null, if (i < rows.lastIndex) CustomAccessibilityAction("Move down") { move(1).also { drop() } } else null) })
                         }
-                        item(span = across) { Text(if (rows.isEmpty()) "Your cities appear here." else "Hold and drag to change the order. Swipe left to delete.", Modifier.padding(horizontal = 6.dp), color = Ink.soft) }
                     }
+                    item(span = across) { Text(if (rows.isEmpty()) "Your cities appear here." else "Hold and drag to change the order. Swipe left to delete.", Modifier.padding(horizontal = 6.dp), color = Ink.soft) }
                 }
-                undo?.let { (before, name) -> Row(Modifier.align(Alignment.BottomCenter).padding(14.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFFE9F2F6)).padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("$name deleted", Modifier.weight(1f), color = Ink.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { undo = null; order = before; onSaved(before) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Text("Undo", color = Color(0xFF0B5C96), fontWeight = FontWeight.Bold) }
-                } }
             }
+            undo?.let { (before, name) -> Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(14.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFFE9F2F6)).padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("$name deleted", Modifier.weight(1f), color = Ink.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { undo = null; order = before; onSaved(before) }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { Text("Undo", color = Color(0xFF0B5C96), fontWeight = FontWeight.Bold) }
+            } }
         }
     }
 }

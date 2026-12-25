@@ -54,7 +54,7 @@ import kotlin.math.sin
 sealed interface Detail {
     class Day(val day: Int) : Detail
     class Of(val metric: Metric) : Detail
-    class Warning(val alert: WxAlert) : Detail
+    data object Warnings : Detail
     data object Air : Detail
     data object Fourteen : Detail
     data object Past : Detail
@@ -138,26 +138,36 @@ fun alertLine(w: Weather, a: WxAlert) = (if (a.nearby) a.area + " · " else "") 
 
 @Composable
 private fun Notices(w: Weather, live: Live, retry: () -> Unit, open: (Detail) -> Unit) {
-    var all by remember(w.place) { mutableStateOf(false) }
     if (live.problem.isNotEmpty()) Notice(live.problem, "Tap to try again", Color(0xFF2F4A6B), retry)
     else if (w.ready && w.updated > 0 && w.ms - w.updated > 5400000L) Notice("Saved forecast", "From ${android.text.format.DateUtils.getRelativeTimeSpanString(w.updated)}. Tap to refresh.", Color(0xFF2F4A6B), retry)
     if (live.alertState == AlertState.FAILED) Text("Weather warnings could not be checked. The app will try again.", Modifier.padding(start = 6.dp, bottom = 8.dp), color = Ink.warn, style = shadow)
-    // Worst first, as sorted when they were loaded.
-    for (a in if (all) live.alerts else live.alerts.take(3)) Notice(a.title, alertLine(w, a), alertColor(a)) { open(Detail.Warning(a)) }
-    if (live.alerts.size > 3) WideButton(if (all) "Show fewer" else "Show ${live.alerts.size - 3} more", Modifier.fillMaxWidth().padding(bottom = 10.dp)) { all = !all }
-    ownWarning(w, live.alerts)?.let { (title, text) -> Notice(title, "$text · estimate from the forecast", Ink.amber) }
+    // One bar for everything. It names the first warning and opens them all.
+    val all = warnings(w, live.alerts); val first = all.firstOrNull() ?: return
+    val others = all.drop(1).map { it.title }.distinct().joinToString(" · ")
+    Notice(first.title, if (others.isEmpty()) first.line else "Also: $others", first.color) { open(Detail.Warnings) }
 }
+
+private class Warning(val title: String, val line: String, val color: Color, val area: String = "", val detail: String = "")
+
+/** Official warnings for this place with the worst first, then the app's own estimate, then what is nearby. */
+private fun warnings(w: Weather, official: List<WxAlert>): List<Warning> {
+    val (near, here) = official.partition { it.nearby }; val own = ownWarning(w, official)?.let { (title, text) -> Warning(title, "$text · estimate from the forecast", Ink.amber) }
+    fun full(a: WxAlert) = Warning(a.title, alertLine(w, a), alertColor(a), a.area, a.detail.trim())
+    return here.map(::full) + listOfNotNull(own) + near.map(::full)
+}
+
 /** The app's own warning for the road, unless the official service already warns about the same thing. */
 fun ownWarning(w: Weather, official: List<WxAlert>): Pair<String, String>? = Road(w).caution()?.takeIf { (title, _) ->
     val word = mapOf("Freezing" to "freez", "Heavy" to "snow", "Dense" to "fog", "Strong" to "wind").getValue(title.substringBefore(" "))
     official.none { !it.nearby && it.name.contains(word, true) }
 }
 
+/** Every warning in full, one below the other. */
 @Composable
-fun AlertPage(w: Weather, a: WxAlert, onClose: () -> Unit) = Page(a.title, onClose) {
-    Notice(a.name, alertLine(w, a), alertColor(a))
-    if (a.area.isNotBlank()) Panel("Where") { Text(a.area) }
-    if (a.detail.isNotBlank()) Panel("What it says") { Text(a.detail.trim()) }
+fun WarningsPage(w: Weather, official: List<WxAlert>, onClose: () -> Unit) = Page("Weather warnings", onClose) {
+    val all = warnings(w, official)
+    if (all.isEmpty()) Text("There are no warnings now.", color = Ink.soft)
+    for (a in all) { Notice(a.title, a.line, a.color); if (a.detail.isNotEmpty()) Panel(a.area) { Text(a.detail) } }
 }
 
 /** Rain or snow in the coming hour, minute by minute. */

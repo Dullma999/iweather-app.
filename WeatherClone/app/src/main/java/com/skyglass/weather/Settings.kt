@@ -60,7 +60,7 @@ private fun forgetForecasts(c: Context) { Data.store(c).edit().clear().apply(); 
 @Composable
 fun Settings(go: (Int) -> Unit, imperial: Boolean, saved: List<String>, onUnits: (Boolean) -> Unit, onFollow: (Boolean) -> Unit, onLocate: () -> Unit, onPicture: () -> Unit, onText: () -> Unit, onCities: (List<String>) -> Unit, onChanged: () -> Unit) {
     val c = LocalContext.current; val p = Data.prefs(c); var page by remember { mutableStateOf("") }; val back = { page = "" }
-    Page("Settings", onClose = { go(0) }, tab = 4, go = go) {
+    Page("Settings", onClose = { go(0) }, tab = 3, go = go) {
         // Read again whenever a page of its own is closed.
         key(page) {
             Chips(listOf("°C · km/h", "°F · mph"), if (imperial) 1 else 0, Modifier.padding(bottom = 14.dp), fill = true) { onUnits(it == 1) }
