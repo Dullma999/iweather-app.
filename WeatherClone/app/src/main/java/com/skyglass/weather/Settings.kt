@@ -4,399 +4,206 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
-import android.provider.Settings
-import androidx.activity.compose.BackHandler
+import android.provider.Settings as Phone
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-// ---------- Building blocks ----------
-private val soft = Color.White.copy(alpha = .7f)
-private val warn = Color(0xFFFFD08A)
-private val link = Color(0xFF9BD8FF)
-
-private fun glyph(path: String): ImageVector = ImageVector.Builder("glyph", 24.dp, 24.dp, 24f, 24f)
-    .addPath(addPathNodes(path), fill = SolidColor(Color.White)).build()
-private object Glyph {
-    val bell = glyph("M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z")
-    val pin = glyph("M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z")
-    val home = glyph("M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z")
-    val cloud = glyph("M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96z")
-    val palette = glyph("M12,3c-4.97,0 -9,4.03 -9,9s4.03,9 9,9c0.83,0 1.5,-0.67 1.5,-1.5 0,-0.39 -0.15,-0.74 -0.39,-1.01 -0.23,-0.26 -0.38,-0.61 -0.38,-0.99 0,-0.83 0.67,-1.5 1.5,-1.5H16c2.76,0 5,-2.24 5,-5 0,-4.42 -4.03,-8 -9,-8zM6.5,12c-0.83,0 -1.5,-0.67 -1.5,-1.5S5.67,9 6.5,9 8,9.67 8,10.5 7.33,12 6.5,12zM9.5,8C8.67,8 8,7.33 8,6.5S8.67,5 9.5,5s1.5,0.67 1.5,1.5S10.33,8 9.5,8zM14.5,8c-0.83,0 -1.5,-0.67 -1.5,-1.5S13.67,5 14.5,5s1.5,0.67 1.5,1.5S15.33,8 14.5,8zM17.5,12c-0.83,0 -1.5,-0.67 -1.5,-1.5S16.67,9 17.5,9s1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5z")
-    val widgets = glyph("M3,13h8V3H3v10zM3,21h8v-6H3v6zM13,21h8V11h-8v10zM13,3v6h8V3h-8z")
-    val route = glyph("M21.71,11.29l-9,-9c-0.39,-0.39 -1.02,-0.39 -1.41,0l-9,9c-0.39,0.39 -0.39,1.02 0,1.41l9,9c0.39,0.39 1.02,0.39 1.41,0l9,-9c0.39,-0.38 0.39,-1.01 0,-1.41zM14,14.5V12h-4v3H8v-4c0,-0.55 0.45,-1 1,-1h5V7.5l3.5,3.5 -3.5,3.5z")
-    val truck = glyph("M20,8h-3V4H3C1.9,4 1,4.9 1,6v11h2c0,1.66 1.34,3 3,3s3,-1.34 3,-3h6c0,1.66 1.34,3 3,3s3,-1.34 3,-3h2v-5l-3,-4zM6,18.5c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5 1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5zM19.5,9.5l1.96,2.5H17V9.5h2.5zM18,18.5c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5 1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5z")
-    val camera = glyph("M9,2L7.17,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2H9zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5z")
-    val image = glyph("M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5z")
-    val text = glyph("M14,2H6c-1.1,0 -2,0.9 -2,2v16c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V8l-6,-6zM16,18H8v-2h8v2zM16,14H8v-2h8v2zM13,9V3.5L18.5,9H13z")
-    val save = glyph("M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z")
-    val storage = glyph("M2,20h20v-4H2v4zM4,17h2v2H4v-2zM2,4v4h20V4H2zM6,7H4V5h2v2zM2,14h20v-4H2v4zM4,11h2v2H4v-2z")
-    val info = glyph("M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM13,17h-2v-6h2v6zM13,9h-2V7h2v2z")
+@Composable
+private fun Toggle(title: String, about: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 60.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(title, color = Color.White.copy(alpha = if (enabled) 1f else .5f)); if (about.isNotEmpty()) Text(about, fontSize = 15.sp, lineHeight = 19.sp, color = Ink.soft.copy(alpha = if (enabled) 1f else .5f)) }
+    Switch(on, null, enabled = enabled, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF2A93E0), uncheckedThumbColor = Ink.soft, uncheckedTrackColor = Color.Black.copy(alpha = .4f), uncheckedBorderColor = Color.Transparent))
 }
-
-/** A titled card of rows, with an optional short note under it. */
+/** One of several choices; the chosen one has a tick. */
 @Composable
-private fun Group(title: String = "", note: String = "", content: @Composable ColumnScope.() -> Unit) {
-    if (title.isNotEmpty()) Text(title, Modifier.padding(start = 14.dp, bottom = 6.dp).semantics { heading() },
-        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = soft)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = .10f)), content = content)
-    if (note.isNotEmpty()) Text(note, Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp), fontSize = 13.sp, lineHeight = 18.sp, color = soft)
-    Spacer(Modifier.height(20.dp))
-}
-@Composable
-private fun Line(inset: Int = 14) = Box(Modifier.fillMaxWidth().padding(start = inset.dp).height(.7.dp).background(Color.White.copy(alpha = .14f)))
-
-@Composable
-private fun RowScope.Labels(title: String, sub: String, color: Color = Color.White) = Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-    Text(title, fontSize = 16.sp, lineHeight = 21.sp, color = color)
-    if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, lineHeight = 18.sp, color = soft)
-}
-/** Opens something. [value] shows the current choice on the right. */
-@Composable
-private fun LinkRow(title: String, value: String = "", sub: String = "", icon: ImageVector? = null, tint: Color = Color(0xFF2B7FC4), color: Color = Color.White, chevron: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) {
-            Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(tint), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(19.dp), tint = Color.White) }
-            Spacer(Modifier.width(12.dp))
+private fun Choices(options: List<Pair<String, String>>, selected: String, about: Map<String, String> = emptyMap(), onPick: (String) -> Unit) = Panel {
+    options.forEachIndexed { i, (key, label) ->
+        Row(Modifier.fillMaxWidth().selectable(key == selected, role = Role.RadioButton) { onPick(key) }.heightIn(min = 54.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(label, fontWeight = if (key == selected) FontWeight.Bold else FontWeight.Normal, color = if (key == selected) Ink.accent else Color.White); about[key]?.let { Text(it, fontSize = 15.sp, color = Ink.soft) } }
+            if (key == selected) Text("✓", Modifier.padding(start = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink.accent)
         }
-        Labels(title, sub, color)
-        if (value.isNotEmpty()) Text(value, Modifier.padding(start = 10.dp).widthIn(max = 150.dp), fontSize = 14.sp, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (chevron) Text("›", Modifier.padding(start = 8.dp), fontSize = 22.sp, color = Color.White.copy(alpha = .5f))
+        if (i < options.lastIndex) Divide()
     }
 }
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, sub: String = "", enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 52.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Labels(title, sub, if (enabled) Color.White else Color.White.copy(alpha = .45f))
-        Spacer(Modifier.width(14.dp))
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF2A93E0),
-            uncheckedTrackColor = Color(0x553D6179), uncheckedThumbColor = Color(0xFFBAD7E9)))
-    }
-}
-@Composable
-private fun ChoiceRow(title: String, selected: Boolean, sub: String = "", onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).heightIn(min = 50.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Labels(title, sub)
-        if (selected) Text("✓", Modifier.padding(start = 10.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = link)
-    }
-}
-@Composable
-private fun Choices(options: List<Pair<String, String>>, selected: String, subs: Map<String, String> = emptyMap(), onPick: (String) -> Unit) = Column(Modifier.selectableGroup()) {
-    options.forEachIndexed { i, (key, label) -> if (i > 0) Line(); ChoiceRow(label, key == selected, subs[key].orEmpty()) { onPick(key) } }
-}
-@Composable
-private fun Segments(options: List<String>, selected: Int, onPick: (Int) -> Unit) = Row(Modifier.fillMaxWidth().padding(6.dp).selectableGroup()) {
-    options.forEachIndexed { i, label ->
-        Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(13.dp)).background(if (i == selected) Color(0xFF2A93E0) else Color.Transparent)
-            .selectable(i == selected, role = Role.RadioButton) { onPick(i) }, contentAlignment = Alignment.Center) {
-            Text(label, fontSize = 15.sp, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal, color = Color.White)
-        }
-    }
-}
-@Composable
-private fun Message(text: String) { if (text.isNotEmpty()) Text(text, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 16.dp), fontSize = 14.sp, lineHeight = 19.sp, color = warn) }
+private fun Small(text: String) { if (text.isNotEmpty()) Text(text, Modifier.padding(start = 6.dp, end = 6.dp, bottom = 14.dp), fontSize = 15.sp, lineHeight = 20.sp, color = Ink.soft) }
 
-// ---------- Settings ----------
-private val themes = listOf("liquid" to "Liquid Glass", "frosted" to "Frosted Glass", "transparent" to "Transparent")
-private val widgetStyles = listOf("scene" to "Live scene", "glass" to "Glass", "transparent" to "Clear", "solid" to "Solid")
-private val homeCards = listOf("radar" to "Precipitation map", "precip" to "Precipitation chart", "winter" to "Road conditions", "air" to "Air quality",
-    "tools" to "Cameras and driving mode", "moon" to "Sun and moon", "extras" to "Lightning, saved places and aurora")
+private val themes = listOf("liquid" to "Liquid glass", "transparent" to "Glass", "frosted" to "Frosted")
+val widgetStyles = listOf("scene" to "Live scene", "glass" to "Glass", "transparent" to "Clear", "solid" to "Solid")
+fun widgetStyle(c: Context) = Data.prefs(c).getString("widget_style", null) ?: "scene"
+private fun name(list: List<Pair<String, String>>, key: String) = list.firstOrNull { it.first == key }?.second.orEmpty()
 
-private fun clearWeatherCache(ctx: Context) {
-    val prefs = Data.prefs(ctx); val e = prefs.edit()
-    Data.store(ctx).edit().clear().apply()
-    e.remove("last_batch_at").remove("om_backoff_until").remove("last_updated").apply()
-}
+private fun forgetForecasts(c: Context) { Data.store(c).edit().clear().apply(); Data.prefs(c).edit().remove("last_batch_at").remove("om_backoff_until").apply() }
 
 @Composable
-fun SettingsDialog(scroll: ScrollState, go: (Int) -> Unit,
-    imperial: Boolean, alertsOn: Boolean, onUnits: () -> Unit, onAlerts: () -> Unit,
-    onRoute: () -> Unit, onDriving: () -> Unit, onCameras: () -> Unit,
-    onShareCard: () -> Unit, onShareText: () -> Unit,
-    savedCities: List<String> = emptyList(), onImportCities: (List<String>) -> Unit = {},
-    onLocate: () -> Unit = {}, onGpsSync: (Boolean) -> Unit = {}, onDataChanged: () -> Unit = {},
-    startPage: String = "", onDismiss: () -> Unit
-) {
-    val ctx = LocalContext.current
-    val prefs = Data.prefs(ctx)
-    var page by remember { mutableStateOf(startPage) }
-    val titles = mapOf("alerts" to "Notifications", "location" to "Location", "home" to "Home screen", "look" to "Appearance", "widgets" to "Widgets",
-        "model" to "Forecast model", "backup" to "Back up cities", "storage" to "Storage", "about" to "About")
-    TabPage(3, { if (it == 3) page = "" else go(it) }, onDismiss) {
-        // Registered after the page's own handler, so Back leaves a sub-page first.
-        BackHandler(page.isNotEmpty()) { page = "" }
-        CompositionLocalProvider(LocalWx provides wxThemeFor(3, false), LocalContentColor provides Color.White) {
-            Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (page.isNotEmpty()) Box(Modifier.size(48.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button) { page = "" }
-                        .semantics { contentDescription = "Back to Settings" }, contentAlignment = Alignment.Center) { Text("‹", fontSize = 32.sp, color = Color.White) }
-                    else Spacer(Modifier.width(12.dp))
-                    Text(titles[page] ?: "Settings", Modifier.weight(1f).semantics { heading() }, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = onDismiss) { Text("Done", color = link, fontSize = 16.sp) }
-                }
-                // Each sub-page starts at the top; the main list keeps its place.
-                key(page) {
-                    val s = if (page.isEmpty()) scroll else rememberScrollState()
-                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(s).padding(start = 16.dp, end = 16.dp, top = 6.dp)) {
-                        when (page) {
-                            "alerts" -> AlertSettings(alertsOn, onAlerts)
-                            "location" -> LocationSettings(onGpsSync, onLocate)
-                            "home" -> HomeSettings()
-                            "look" -> {
-                                var theme by remember { mutableStateOf(prefs.getString("wx_theme", "transparent") ?: "transparent") }
-                                Group("Card style") {
-                                    Choices(themes, theme, mapOf("liquid" to "Soft blur, the scene shows through", "frosted" to "Calm and easiest to read", "transparent" to "Everything straight on the scene")) {
-                                        theme = it; Data.selectedTheme = it; prefs.edit().putString("wx_theme", it).apply()
-                                    }
-                                }
-                            }
-                            "widgets" -> {
-                                var style by remember { mutableStateOf(prefsWidgetStyle(ctx)) }
-                                Group("Default style", "Used by every widget you haven't styled yourself.") {
-                                    Choices(widgetStyles, style, mapOf("scene" to "The real sky, with moving rain and snow")) {
-                                        style = it; prefs.edit().putString("widget_style", it).apply(); WeatherWidget.renderSoon(ctx)
-                                    }
-                                }
-                                Group(note = "To add a widget, long-press your phone's home screen and choose Widgets. Long-press a widget to resize it.") {
-                                    LinkRow("Edit my widgets") { ctx.startActivity(Intent(ctx, WidgetConfigActivity::class.java)) }
-                                }
-                            }
-                            "model" -> {
-                                var model by remember { mutableStateOf(prefs.getString("wx_model", "best_match") ?: "best_match") }
-                                Group(note = "Best Match picks the most detailed model for each place. Other models may leave some values blank, such as UV or rain chance.") {
-                                    Choices(Data.MODELS, model) {
-                                        model = it; Data.selectedModel = it; prefs.edit().putString("wx_model", it).apply()
-                                        clearWeatherCache(ctx); onDataChanged()
-                                    }
-                                }
-                            }
-                            "backup" -> BackupSettings(savedCities, onImportCities)
-                            "storage" -> StorageSettings(onDataChanged)
-                            "about" -> AboutSettings()
-                            else -> {
-                                Group("Units", if (imperial) "Miles and mph. Rain stays in mm and snow in cm." else "") {
-                                    Segments(listOf("°C · km/h", "°F · mph"), if (imperial) 1 else 0) { if ((it == 1) != imperial) onUnits() }
-                                }
-                                Group("General") {
-                                    val blocked = alertsOn && !Alerts.canPost(ctx)
-                                    LinkRow("Notifications", if (blocked) "Blocked" else if (!alertsOn) "Off" else if (prefs.getBoolean("notif_all_saved", false)) "All cities" else "My Location", icon = Glyph.bell, tint = Color(0xFFD9534F)) { page = "alerts" }
-                                    Line(56); LinkRow("Location", if (prefs.getBoolean("gps_sync", true)) "Follows GPS" else "Chosen city", icon = Glyph.pin, tint = Color(0xFF2FA36B)) { page = "location" }
-                                    Line(56); LinkRow("Forecast model", Data.MODELS.firstOrNull { it.first == prefs.getString("wx_model", "best_match") }?.second?.substringBefore(" (")?.removePrefix("Open-Meteo ").orEmpty(), icon = Glyph.cloud) { page = "model" }
-                                }
-                                Group("Look") {
-                                    LinkRow("Home screen", "${homeCards.count { prefs.getBoolean("dash_" + it.first, true) }} of ${homeCards.size} cards", icon = Glyph.home, tint = Color(0xFFE08A2E)) { page = "home" }
-                                    Line(56); LinkRow("Appearance", themes.firstOrNull { it.first == prefs.getString("wx_theme", "transparent") }?.second.orEmpty(), icon = Glyph.palette, tint = Color(0xFF8A5CD6)) { page = "look" }
-                                    Line(56); LinkRow("Widgets", widgetStyles.firstOrNull { it.first == prefsWidgetStyle(ctx) }?.second.orEmpty(), icon = Glyph.widgets, tint = Color(0xFF1FA3A3)) { page = "widgets" }
-                                }
-                                Group("Driving tools") {
-                                    LinkRow("Route and sleep-stop planner", icon = Glyph.route, onClick = onRoute)
-                                    Line(56); LinkRow("Driving mode", icon = Glyph.truck, onClick = onDriving)
-                                    Line(56); LinkRow("Highway cameras", icon = Glyph.camera, onClick = onCameras)
-                                }
-                                Group("Share the weather") {
-                                    LinkRow("Share as a picture", icon = Glyph.image, tint = Color(0xFF2FA36B), onClick = onShareCard)
-                                    Line(56); LinkRow("Share as text", icon = Glyph.text, tint = Color(0xFF2FA36B), onClick = onShareText)
-                                }
-                                Group("App") {
-                                    val n = Data.dedupeSaved(savedCities).size; val grey = Color(0xFF6B7F90)
-                                    LinkRow("Back up cities", "$n saved", icon = Glyph.save, tint = grey) { page = "backup" }
-                                    Line(56); LinkRow("Storage", icon = Glyph.storage, tint = grey) { page = "storage" }
-                                    Line(56); LinkRow("About", BuildConfig.VERSION_NAME, icon = Glyph.info, tint = grey) { page = "about" }
-                                }
-                            }
-                        }
-                    }
-                }
+fun Settings(go: (Int) -> Unit, imperial: Boolean, saved: List<String>, onUnits: (Boolean) -> Unit, onFollow: (Boolean) -> Unit, onLocate: () -> Unit, onPicture: () -> Unit, onText: () -> Unit, onCities: (List<String>) -> Unit, onChanged: () -> Unit) {
+    val c = LocalContext.current; val p = Data.prefs(c); var page by remember { mutableStateOf("") }; val back = { page = "" }
+    Page("Settings", onClose = { go(0) }, tab = 4, go = go) {
+        // Read again whenever a page of its own is closed.
+        key(page) {
+            Chips(listOf("°C · km/h", "°F · mph"), if (imperial) 1 else 0, Modifier.padding(bottom = 14.dp), fill = true) { onUnits(it == 1) }
+            Panel {
+                val on = p.getBoolean("alerts_on", false) || AlertWorker.rainOn(c)
+                Ask("Notifications", if (!on) "Off" else if (!Alerts.canPost(c)) "Blocked" else if (p.getBoolean("notif_all_saved", false)) "All cities" else "My location") { page = "alerts" }; Divide()
+                Ask("Location", if (p.getBoolean("gps_sync", true)) "Follows GPS" else "Chosen city") { page = "location" }; Divide()
+                Ask("Forecast model", name(Web.MODELS, Web.model).substringBefore(" (").removePrefix("Open-Meteo ")) { page = "model" }
+            }
+            Panel {
+                Ask("Home screen cards", "${homeCards.count { p.getBoolean("dash_" + it.first, true) }} of ${homeCards.size}") { page = "cards" }; Divide()
+                Ask("Card style", name(themes, Data.theme)) { page = "style" }; Divide()
+                Ask("Widgets", name(widgetStyles, widgetStyle(c))) { page = "widgets" }
+            }
+            Panel {
+                Ask("Share the weather", "") { page = "share" }; Divide()
+                Ask("Back up cities", "${saved.size} saved") { page = "backup" }; Divide()
+                Ask("Storage", "") { page = "storage" }; Divide()
+                Ask("About", BuildConfig.VERSION_NAME) { page = "about" }
             }
         }
     }
-}
-
-@Composable
-private fun AlertSettings(alertsOn: Boolean, onAlerts: () -> Unit) {
-    val ctx = LocalContext.current; val prefs = Data.prefs(ctx)
-    fun openAndroid() { runCatching { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }
-    if (alertsOn && (!Alerts.canPost(ctx) || Alerts.channelOff(ctx, true) || Alerts.channelOff(ctx, false)))
-        Group(note = "Until this is allowed, some or all alerts can't reach you.") { LinkRow("Turned off in Android settings", sub = "Tap to allow notifications", color = warn) { openAndroid() } }
-    Group(note = "Official warnings from Environment Canada and the US National Weather Service, and when rain or snow starts or ends. Checked about every 30 minutes.") {
-        SwitchRow("Weather alerts", alertsOn) { onAlerts() }
-    }
-    var all by remember { mutableStateOf(prefs.getBoolean("notif_all_saved", false)) }
-    var risks by remember { mutableStateOf(prefs.getBoolean("dash_route_risks", false)) }
-    Group("Where", "My Location is updated when you open the app, so open it after a long drive.") {
-        SwitchRow("All saved cities", all, if (all) "My Location and every saved city" else "My Location only", enabled = alertsOn) { all = it; prefs.edit().putBoolean("notif_all_saved", it).apply(); AlertWorker.runNow(ctx) }
-        Line(); SwitchRow("Route risks", risks, "Your first four saved routes, if you left now. Their start and end points are sent to the OSRM routing service.", enabled = alertsOn) { risks = it; prefs.edit().putBoolean("dash_route_risks", it).apply() }
-    }
-    val last = prefs.getLong("last_bg_check", 0L)
-    val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
-    val free = pm.isIgnoringBatteryOptimizations(ctx.packageName)
-    var msg by remember { mutableStateOf("") }
-    Group("Check that it works", if (last > 0) "Last check " + java.text.SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(ctx)) "MMM d, HH:mm" else "MMM d, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(last)) +
-        ". " + prefs.getString("last_bg_result", "").orEmpty() else "") {
-        LinkRow("Send a test notification", chevron = false, color = link) {
-            msg = if (Alerts.postTest(ctx)) "Sent. Check your notification shade." else "Android is blocking notifications for GlassSky."
+    when (page) {
+        "alerts" -> Notifications(back)
+        "location" -> Page("Location", back) {
+            var on by remember { mutableStateOf(p.getBoolean("gps_sync", true)) }
+            Panel { Toggle("Follow my location", if (on) "The app switches to the town you are in" else "The app stays on the city you choose", on) { on = it; p.edit().putBoolean("gps_sync", it).apply(); onFollow(it) } }
+            WideButton("Find me now", Modifier.fillMaxWidth(), Sign.target, onClick = onLocate)
         }
-        Line()
-        if (free) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Labels("Battery use", "Unrestricted, so alerts arrive on time") }
-        else LinkRow("Allow in background", sub = "Battery saving can delay alerts, mostly on Samsung phones") {
-            runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))) }
-                .onFailure { runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
+        "model" -> Page("Forecast model", back) {
+            var model by remember { mutableStateOf(Web.model) }
+            Choices(Web.MODELS, model) { if (it != model) { model = it; Web.model = it; p.edit().putString("wx_model", it).apply(); forgetForecasts(c); onChanged() } }
+            Small("Best Match picks the most detailed model for each place. Other models may leave some values empty, such as UV or the chance of rain.")
         }
-    }
-    Message(msg)
-}
-
-@Composable
-private fun LocationSettings(onGpsSync: (Boolean) -> Unit, onLocate: () -> Unit) {
-    val prefs = Data.prefs(LocalContext.current)
-    var gps by remember { mutableStateOf(prefs.getBoolean("gps_sync", true)) }
-    Group(note = if (gps) "The app switches to the town you're in as you travel." else "The app stays on the city you choose.") {
-        SwitchRow("Follow my location", gps) { gps = it; prefs.edit().putBoolean("gps_sync", it).apply(); onGpsSync(it) }
-        Line(); LinkRow("Find me now", chevron = false, color = link, onClick = onLocate)
-    }
-}
-
-@Composable
-private fun HomeSettings() {
-    val prefs = Data.prefs(LocalContext.current)
-    @Composable fun toggle(key: String, label: String, default: Boolean, sub: String = "") {
-        var on by remember(key) { mutableStateOf(prefs.getBoolean(key, default)) }
-        SwitchRow(label, on, sub) { on = it; prefs.edit().putBoolean(key, it).apply() }
-    }
-    Group("Cards to show") { homeCards.forEachIndexed { i, (id, label) -> if (i > 0) Line(); toggle("dash_$id", label, true) } }
-    Group("Map") {
-        toggle("dash_map_first", "Map above hourly forecast", false)
-        Line(); toggle("radar_save", "Still map", false, "Saves battery. The map plays only when you open it.")
+        "cards" -> Page("Home screen cards", back) { Panel { homeCards.forEachIndexed { i, (key, label) ->
+            var on by remember { mutableStateOf(p.getBoolean("dash_$key", true)) }; Toggle(label, "", on) { on = it; p.edit().putBoolean("dash_$key", it).apply(); onChanged() }; if (i < homeCards.lastIndex) Divide()
+        } } }
+        "style" -> Page("Card style", back) { Choices(themes, Data.theme, mapOf("liquid" to "The scenery shows through clearly", "transparent" to "A little of the scenery shows through", "frosted" to "Calm, and the easiest to read")) { Data.theme = it; p.edit().putString("wx_theme", it).apply() } }
+        "widgets" -> Page("Widgets", back) {
+            var style by remember { mutableStateOf(widgetStyle(c)) }
+            Choices(widgetStyles, style, mapOf("scene" to "The real sky, with moving rain and snow")) { style = it; p.edit().putString("widget_style", it).apply(); WeatherWidget.renderSoon(c) }
+            Small("Used by every widget you have not styled yourself.")
+            WideButton("Edit my widgets", Modifier.fillMaxWidth().padding(bottom = 14.dp)) { c.startActivity(Intent(c, WidgetConfigActivity::class.java)) }
+            Small("To add one, hold your phone's home screen and choose Widgets. Hold a widget to change its size.")
+        }
+        "share" -> Page("Share the weather", back) { WideButton("As a picture", Modifier.fillMaxWidth().padding(bottom = 10.dp), Sign.share, main = true, onClick = onPicture); WideButton("As text", Modifier.fillMaxWidth(), Sign.share, onClick = onText) }
+        "backup" -> Backup(saved, onCities, back)
+        "storage" -> Storage(onChanged, back)
+        "about" -> About(back)
     }
 }
 
 @Composable
-private fun StorageSettings(onDataChanged: () -> Unit) {
-    val ctx = LocalContext.current; val prefs = Data.prefs(ctx)
-    var bg by remember { mutableStateOf(prefs.getBoolean("dash_background", true)) }
-    var msg by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf(false) }
-    fun size() = Data.store(ctx).all.entries.sumOf { (k, v) -> if (k.startsWith("cache") && v is String) v.length else 0 } / 1024
-    var kb by remember { mutableIntStateOf(size()) }
-    Group(note = "Keeps the weather ready for all saved cities when you open the app.") {
-        SwitchRow("Refresh cities in background", bg) { bg = it; prefs.edit().putBoolean("dash_background", it).apply() }
+private fun Notifications(onClose: () -> Unit) {
+    val c = LocalContext.current; val p = Data.prefs(c); var warnings by remember { mutableStateOf(p.getBoolean("alerts_on", false)) }; var rain by remember { mutableStateOf(AlertWorker.rainOn(c)) }
+    var all by remember { mutableStateOf(p.getBoolean("notif_all_saved", false)) }; var risks by remember { mutableStateOf(p.getBoolean("dash_route_risks", false)) }; var note by remember { mutableStateOf("") }
+    // The rain switch is written down first, or it would follow the warnings switch as in older versions.
+    fun save(key: String, on: Boolean) { p.edit().putBoolean("rain_on", rain).putBoolean(key, on).putBoolean("alerts_prompted", true).apply(); if (on) (c.activity() as? MainActivity)?.requestNotifications(); AlertWorker.schedule(c) }
+    Page("Notifications", onClose) {
+        if ((warnings || rain) && (!Alerts.canPost(c) || warnings && Alerts.channelOff(c, false) || rain && Alerts.channelOff(c, true)))
+            Notice("Turned off in Android", "Tap to allow notifications", Ink.amber) { runCatching { c.startActivity(Intent(Phone.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Phone.EXTRA_APP_PACKAGE, c.packageName)) } }
+        Panel {
+            Toggle("Official warnings", "Environment Canada and US service", warnings) { warnings = it; save("alerts_on", it) }; Divide()
+            Toggle("Rain and snow", "When it starts and ends", rain) { rain = it; save("rain_on", it) }; Divide()
+            Toggle("All saved cities", "Not only my location", all, warnings || rain) { all = it; save("notif_all_saved", it) }; Divide()
+            Toggle("Route risks", "Your first four saved routes", risks, warnings || rain) { risks = it; save("dash_route_risks", it) }
+        }
+        val last = p.getLong("last_bg_check", 0L); val free = (c.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(c.packageName)
+        Panel {
+            Fact("Last check", if (last == 0L) "Not yet" else SimpleDateFormat(if (DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a", Locale.ENGLISH).format(Date(last)) + " · " + p.getString("last_bg_result", null).orEmpty().ifEmpty { "running" }.replaceFirstChar { it.lowercase() })
+            if (free) Fact("Battery", "Unrestricted", last = true) else Ask("Battery", "Restricted") {
+                runCatching { c.startActivity(Intent(Phone.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.packageName))) }.onFailure { runCatching { c.startActivity(Intent(Phone.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
+            }
+        }
+        if (!free) Small("Battery saving can delay warnings, mostly on Samsung phones. Tap Battery to allow the app in the background.")
+        WideButton("Send a test", Modifier.fillMaxWidth().padding(bottom = 12.dp), Sign.bell) { note = if (Alerts.test(c)) "Sent. Look at the top of your phone." else "Android is blocking notifications for GlassSky." }
+        Small(note)
+        Small("The app checks about every 30 minutes. My location is updated when you open the app, so open it after a long drive. For route risks, the start and end of the route are sent to the OSRM routing service.")
     }
-    Group { LinkRow("Clear saved weather", "$kb KB", chevron = false, color = link) { clearWeatherCache(ctx); kb = 0; msg = "Cleared. Loading a fresh forecast."; onDataChanged() } }
-    Group(note = "Removes saved cities, camera pictures and all settings from this phone. The app then starts fresh.") { LinkRow("Delete all data", chevron = false, color = Color(0xFFFF9D9D)) { confirm = true } }
-    Message(msg)
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Delete all data?") },
-        text = { Text("Saved cities and settings on this phone will be deleted. Back up your cities first if you want to keep them. This can't be undone.") },
-        confirmButton = { TextButton(onClick = {
-            confirm = false
-            prefs.edit().clear().putBoolean("cache_moved", true).commit(); Data.store(ctx).edit().clear().commit(); Data.selectedModel = "best_match"; Data.selectedTheme = "transparent"
-            ctx.filesDir.listFiles()?.filter { it.name.startsWith("wxmap") || it.name.startsWith("cam511") }?.forEach { it.delete() }
-            ctx.cacheDir.listFiles()?.filter { it.name == "cams" || it.name == "shared" || it.name.startsWith("map_") }?.forEach { it.deleteRecursively() }
-            android.webkit.WebStorage.getInstance().deleteAllData()
-            WeatherWidget.renderSoon(ctx)
-            // Start again from nothing, so no city kept in memory is written back.
-            ctx.activity()?.recreate()
-        }) { Text("Delete all", color = Color(0xFFFF9D9D)) } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
 }
 
-internal fun exportCities(saved: List<String>): String {
-    val arr = JSONArray()
-    for (e in Data.dedupeSaved(saved)) {
-        val a = e.split("|"); if (a.size != 3) continue
-        arr.put(JSONObject().put("name", a[0]).put("lat", a[1].toDoubleOrNull() ?: continue).put("lon", a[2].toDoubleOrNull() ?: continue))
+@Composable
+private fun Storage(onChanged: () -> Unit, onClose: () -> Unit) {
+    val c = LocalContext.current; val p = Data.prefs(c); var background by remember { mutableStateOf(p.getBoolean("dash_background", true)) }; var sure by remember { mutableStateOf(false) }
+    var size by remember { mutableIntStateOf(Data.store(c).all.values.sumOf { (it as? String)?.length ?: 0 } / 1024) }
+    Page("Storage", onClose) {
+        Panel { Toggle("Refresh cities in the background", "Keeps the weather ready for when you open the app", background) { background = it; p.edit().putBoolean("dash_background", it).apply() } }
+        WideButton("Clear saved weather · $size KB", Modifier.fillMaxWidth().padding(bottom = 10.dp)) { forgetForecasts(c); size = 0; onChanged() }
+        WideButton("Delete all data", Modifier.fillMaxWidth().padding(bottom = 10.dp)) { sure = true }
+        Small("Delete all data removes saved cities, camera pictures and all settings from this phone.")
     }
-    return JSONObject().put("app", "GlassSky Weather").put("version", 1).put("cities", arr).toString(2)
+    if (sure) AlertDialog({ sure = false }, title = { Text("Delete all data?") }, text = { Text("Your cities and settings on this phone will be deleted. This cannot be undone. Back up your cities first if you want to keep them.") }, dismissButton = { TextButton({ sure = false }) { Text("Cancel") } }, confirmButton = { TextButton({
+        sure = false
+        p.edit().clear().putBoolean("cache_moved", true).commit(); Data.store(c).edit().clear().commit(); Data.start(c)
+        c.filesDir.listFiles()?.filter { it.name.startsWith("wxmap") || it.name.startsWith("cam511") }?.forEach { it.delete() }
+        c.cacheDir.listFiles()?.filter { it.name == "cams" || it.name == "shared" || it.name.startsWith("map_") }?.forEach { it.deleteRecursively() }
+        android.webkit.WebStorage.getInstance().deleteAllData(); WeatherWidget.renderSoon(c)
+        // Starts from nothing, so that no city kept in memory is written back.
+        c.activity()?.recreate()
+    }) { Text("Delete all", color = Ink.bad) } })
 }
+
+internal fun exportCities(saved: List<String>): String = JSONObject().put("app", "GlassSky Weather").put("version", 1)
+    .put("cities", JSONArray(saved.mapNotNull { Data.parseEntry(it) }.map { JSONObject().put("name", it.name).put("lat", it.lat).put("lon", it.lon) })).toString(2)
 /** Reads a backup file, or plain "name|lat|lon" lines. */
 internal fun readCities(raw: String): List<String> {
-    val t = raw.trim(); val out = mutableListOf<String>()
-    fun add(name: String, lat: Double?, lon: Double?) {
-        if (name.isNotBlank() && lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) out += "$name|$lat|$lon"
-    }
-    runCatching {
-        val arr = if (t.startsWith("{")) JSONObject(t).optJSONArray("cities") else if (t.startsWith("[")) JSONArray(t) else null
-        for (i in 0 until (arr?.length() ?: 0)) arr!!.optJSONObject(i)?.let { add(it.optString("name").replace("|", " ").trim(), it.optDouble("lat"), it.optDouble("lon")) }
-    }
-    if (out.isEmpty()) for (l in t.lines()) { val a = l.trim().split("|"); if (a.size == 3) add(a[0].trim(), a[1].toDoubleOrNull(), a[2].toDoubleOrNull()) }
-    return out
+    val t = raw.trim()
+    val list = runCatching { if (t.startsWith("{")) JSONObject(t).optJSONArray("cities") else if (t.startsWith("[")) JSONArray(t) else null }.getOrNull()
+    val found = if (list != null) (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { Place(it.optString("name").replace("|", " ").trim(), it.optDouble("lat"), it.optDouble("lon")) } else t.lines().mapNotNull { Data.parseEntry(it.trim()) }
+    return found.filter { it.name.isNotBlank() && it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }.map { Data.entry(it) }
 }
 
 @Composable
-private fun BackupSettings(saved: List<String>, onImport: (List<String>) -> Unit) {
-    val ctx = LocalContext.current
-    var msg by remember { mutableStateOf("") }
-    var pasting by remember { mutableStateOf(false) }
-    var pasted by remember { mutableStateOf("") }
-    val count = Data.dedupeSaved(saved).size
-    fun restore(raw: String): Boolean {
-        val found = readCities(raw)
-        if (found.isEmpty()) { msg = "No cities found in that backup."; return false }
-        val merged = Data.dedupeSaved(saved + found); val new = merged.size - count
-        onImport(merged)
-        msg = if (new <= 0) "You already have all of these cities." else "Added $new ${if (new == 1) "city" else "cities"}."
-        return true
+private fun Backup(saved: List<String>, onCities: (List<String>) -> Unit, onClose: () -> Unit) {
+    val c = LocalContext.current; var note by remember { mutableStateOf("") }; var pasting by remember { mutableStateOf(false) }; var pasted by remember { mutableStateOf("") }
+    fun cities(n: Int) = if (n == 1) "1 city" else "$n cities"
+    fun restore(raw: String) {
+        val found = readCities(raw); if (found.isEmpty()) { note = "There are no cities in that backup."; return }
+        val all = Data.tidy(saved + found); note = if (all.size <= saved.size) "You already have all of these cities." else "Added ${cities(all.size - saved.size)}."; onCities(all)
     }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) msg = runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(exportCities(saved).toByteArray()) }; "Backup saved." }.getOrElse { "Could not save the backup." }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u -> if (u != null) note = runCatching { c.contentResolver.openOutputStream(u)!!.use { it.write(exportCities(saved).toByteArray()) }; "Backup saved." }.getOrDefault("The backup could not be saved.") }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) runCatching { restore(c.contentResolver.openInputStream(u)!!.bufferedReader().use { it.readText() }) }.onFailure { note = "That file could not be read." } }
+    Page("Back up cities", onClose) {
+        if (note.isNotEmpty()) Panel { Text(note, fontWeight = FontWeight.SemiBold) }
+        Panel("Back up ${cities(saved.size)}") { Text("Do this before you remove the app or change phones.", Modifier.padding(bottom = 12.dp), color = Ink.soft)
+            WideButton("Save to a file", Modifier.fillMaxWidth().padding(bottom = 10.dp), main = true) { save.launch("glasssky-cities.json") }
+            WideButton("Send as text", Modifier.fillMaxWidth()) { runCatching { c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, exportCities(saved)).putExtra(Intent.EXTRA_SUBJECT, "GlassSky cities"), "Send backup")) } } }
+        Panel("Restore") { Text("Adds the cities to your list. Nothing is removed.", Modifier.padding(bottom = 12.dp), color = Ink.soft)
+            WideButton("Choose a file", Modifier.fillMaxWidth().padding(bottom = 10.dp)) { open.launch(arrayOf("application/json", "text/plain", "*/*")) }
+            if (!pasting) WideButton("Paste text", Modifier.fillMaxWidth()) { pasting = true }
+            else { Field(pasted, { pasted = it }, "Backup text", lines = 3); WideButton("Restore", Modifier.fillMaxWidth(), main = true, enabled = pasted.isNotBlank()) { restore(pasted); pasted = ""; pasting = false } } }
     }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runCatching { restore(ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }) }.onFailure { msg = "Could not read that file." }
-    }
-    Message(msg)
-    Group("Back up", "Do this before you uninstall the app or change phones.") {
-        LinkRow("Save to a file", "$count ${if (count == 1) "city" else "cities"}", chevron = false, color = link) { save.launch("glasssky-cities.json") }
-        Line(); LinkRow("Send as text", chevron = false, color = link) {
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, exportCities(saved)).putExtra(Intent.EXTRA_SUBJECT, "GlassSky saved cities backup")
-            runCatching { ctx.startActivity(Intent.createChooser(send, "Send backup")) }
+}
+
+@Composable
+private fun About(onClose: () -> Unit) {
+    val c = LocalContext.current; fun web(url: String) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
+    Page("About", onClose) {
+        Panel { Fact("GlassSky Weather", BuildConfig.VERSION_NAME); Fact("Made by", "BhullarP"); Ask("Privacy policy", "") { web("https://github.com/Dullma999/iweather-app./blob/main/PRIVACY_POLICY.md") }; Divide(); Ask("Source code", "MIT license") { web("https://github.com/Dullma999/iweather-app.") } }
+        Panel("Where the data comes from") {
+            val s = listOf("Forecast and air quality" to "Open-Meteo", "Canada: stations, warnings, radar" to "Environment Canada", "US warnings" to "National Weather Service", "Radar elsewhere" to "RainViewer", "Northern lights" to "NOAA", "Maps" to "Esri, OpenStreetMap", "City search" to "Open-Meteo, Nominatim",
+                "Town names" to "Nominatim, BigDataCloud", "Routes" to "OSRM", "Cameras" to "511, Toronto, DriveBC, Caltrans, TfL")
+            s.forEachIndexed { i, (what, who) -> Fact(what, who, i == s.lastIndex) }
         }
-    }
-    Group("Restore", "Adds the cities to your list. Nothing is removed.") {
-        LinkRow("Choose a file", chevron = false, color = link) { open.launch(arrayOf("application/json", "text/plain", "*/*")) }
-        Line(); LinkRow("Paste text", chevron = false, color = link) { pasting = true }
-    }
-    if (pasting) AlertDialog(onDismissRequest = { pasting = false }, title = { Text("Paste your backup") },
-        text = { OutlinedTextField(pasted, { pasted = it }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, label = { Text("Backup text") }) },
-        confirmButton = { TextButton(enabled = pasted.isNotBlank(), onClick = { if (restore(pasted)) pasted = ""; pasting = false }) { Text("Restore") } },
-        dismissButton = { TextButton(onClick = { pasting = false }) { Text("Cancel") } })
-}
-
-@Composable
-private fun AboutSettings() {
-    val ctx = LocalContext.current
-    fun web(url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
-    Group(note = "Free and open source (MIT license).") {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Labels("GlassSky Weather", "Version ${BuildConfig.VERSION_NAME} · by BhullarP") }
-        Line(); LinkRow("Privacy policy") { web("https://github.com/Dullma999/iweather-app./blob/main/PRIVACY_POLICY.md") }
-        Line(); LinkRow("Source code") { web("https://github.com/Dullma999/iweather-app.") }
-    }
-    Group("Where the data comes from") {
-        val s = listOf("Forecast" to "Open-Meteo", "Canada: conditions, alerts, radar, satellite" to "Environment Canada", "US alerts" to "National Weather Service", "Radar elsewhere" to "RainViewer",
-            "Maps" to "Esri and OpenStreetMap contributors", "City search" to "Open-Meteo and Nominatim", "Routes" to "OSRM", "Highway cameras" to "Official public feeds, including Ontario 511 and New Brunswick 511")
-        s.forEachIndexed { i, (what, who) -> if (i > 0) Line(); Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Labels(who, what) } }
     }
 }

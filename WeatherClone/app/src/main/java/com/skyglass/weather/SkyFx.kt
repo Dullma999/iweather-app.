@@ -21,7 +21,7 @@ import kotlin.math.sin
  */
 class SkyFx {
     // Independent integer hashes, so particles never line up in rows or columns.
-    private fun rnd(i: Int, salt: Int): Float {
+    fun rnd(i: Int, salt: Int): Float {
         var h = (i + 1) * 374761393 + salt * 668265263
         h = (h xor (h ushr 13)) * 1274126177
         h = h xor (h ushr 16)
@@ -29,32 +29,7 @@ class SkyFx {
     }
     private fun table(n: Int, salt: Int) = FloatArray(n) { rnd(it, salt) }
 
-    // ---- grass
-    private val blades = 900; private val tiers = 3
-    private val gx = table(blades, 71); private val gd = table(blades, 72); private val gh = table(blades, 73)
-    private val colors = intArrayOf(0xFF57C49A.toInt(), 0xFF2A9A72.toInt(), 0xFFA8D97E.toInt(), 0xFF1E7A5E.toInt())
-    private val group = IntArray(blades) { (it % 4) * tiers + (gd[it] * tiers).toInt().coerceAtMost(tiers - 1) }
-    private val lines = Array(4 * tiers) { g -> FloatArray(4 * group.count { it == g }) }
-    private val fill = IntArray(4 * tiers)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-
-    fun grass(s: DrawScope, w: Float, bottom: Float, phase: Float, wind: Float) {
-        val dp = with(s) { 1.dp.toPx() }
-        fill.fill(0)
-        for (i in 0 until blades) {
-            val depth = gd[i]; val x = gx[i] * w; val y = bottom * (.86f + depth * .135f)
-            val height = (3f + depth * depth * 13f) * (.55f + gh[i] * .9f) * dp
-            val gust = sin(phase * 6.283f * (2f + wind * 3f) - gx[i] * 9f + depth * 3f)
-            val lean = (wind * 9f + gust * (1.5f + wind * 5.5f)) * (.35f + depth) + sin(phase * 12.566f + i * .37f) * (.6f + wind * 2f)
-            val g = group[i]; val a = lines[g]; val k = fill[g]
-            a[k] = x; a[k + 1] = y; a[k + 2] = x + lean; a[k + 3] = y - height; fill[g] = k + 4
-        }
-        for (g in lines.indices) {
-            val depth = (g % tiers + .5f) / tiers
-            line.color = colors[g / tiers]; line.alpha = ((.35f + depth * .45f) * 255).toInt(); line.strokeWidth = .8f + depth * 1.2f
-            s.drawContext.canvas.nativeCanvas.drawLines(lines[g], line)
-        }
-    }
 
     // ---- rain
     private val drops = 450; private val rainTiers = 4

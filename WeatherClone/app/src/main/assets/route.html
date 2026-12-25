@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+html,body,#map{height:100%;margin:0;background:#10141c}
+.stop{width:max-content;transform:translate(-50%,-135%);padding:4px 11px;border-radius:16px;border:1px solid #fff5;background:#123e4d;color:#fff;font:bold 14px sans-serif}
+</style></head><body><div id="map"></div>
+<script src="leaflet.js"></script>
+<script>
+var map=L.map('map',{zoomControl:false}).setView([45,-79],5),tiles='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_';
+L.tileLayer(tiles+'Base/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri, HERE, Garmin, © OpenStreetMap contributors',maxZoom:16}).addTo(map);
+L.tileLayer(tiles+'Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16}).addTo(map);
+// parts: [{color, line: [[lat,lon],…]}], stops: [{lat, lon, name, color}]
+window.setRoute=function(parts,stops){
+  var all=[];
+  parts.forEach(function(p){L.polyline(p.line,{color:p.color,weight:6,opacity:.95}).addTo(map);all=all.concat(p.line);});
+  stops.forEach(function(s){
+    var d=document.createElement('div');d.className='stop';d.textContent=s.name;
+    L.marker([s.lat,s.lon],{interactive:false,icon:L.divIcon({className:'',html:d,iconSize:[0,0]})}).addTo(map);
+    L.circleMarker([s.lat,s.lon],{radius:6,color:'#fff',weight:2,fillColor:s.color,fillOpacity:1}).addTo(map);
+  });
+  map.fitBounds(all,{padding:[40,40],animate:false});
+};
+</script></body></html>

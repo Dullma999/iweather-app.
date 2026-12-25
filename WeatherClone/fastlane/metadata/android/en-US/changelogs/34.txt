@@ -1,4 +1,0 @@
-New in v3.16.2:
-- Rain, snow, clouds and fog now animate on the main screen background.
-- Map controls much bigger: legend, layer picker, play button and 1h/12h forecast timeline.
-- Moon/sun no longer overlaps the top buttons.

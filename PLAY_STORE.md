@@ -31,18 +31,23 @@
 - **Content rating:** Utility/weather, no objectionable content — expect Everyone.
 - **Target audience:** 18+ (or 13+; not designed for children).
 - **Data safety:**
-  - Location (approximate + precise): collected, shared with Open-Meteo for
-    app functionality (weather forecast), optional (user can search a city
-    instead), not used for tracking/ads, encrypted in transit (HTTPS).
+  - Location (approximate + precise): collected, and shared for app
+    functionality with the services that answer for a place: Open-Meteo,
+    Environment Canada, the US National Weather Service, RainViewer, OSRM,
+    Nominatim, BigDataCloud and the map tile servers. Optional (a person can
+    search a city instead), not used for tracking or ads, encrypted in
+    transit (HTTPS). The app itself has no server.
   - No other data types collected. No data sold. No account, so no account
     deletion flow.
 - **Permissions:** INTERNET, ACCESS_NETWORK_STATE, ACCESS_COARSE_LOCATION,
-  ACCESS_FINE_LOCATION (location only on user request).
+  ACCESS_FINE_LOCATION (location only on user request), POST_NOTIFICATIONS
+  and REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (only when the user turns on
+  notifications).
 
 ## Listing text
 
 - **App name:** GlassSky Weather
-- **Short description:** Weather with a sky that matches conditions; tap anything for details
+- **Short description:** Real weather over a living landscape, with radar, road and driving tools
 - **Full description:** see `fastlane/metadata/android/en-US/full_description.txt`
 - **Category:** Weather
 - **Contact email:** (account owner's)

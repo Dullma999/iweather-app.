@@ -1,6 +1,0 @@
-GlassSky Weather 3.19.4 — readable words + tile grid
-• Dark text on light snowy/foggy backgrounds; white text on dark skies
-• Darker glass cards on other daytime skies for contrast
-• Info tiles now two side by side; tap to expand full width
-• Precipitation, Winter, Road Conditions and Winter Driving Index
-  stay open full width

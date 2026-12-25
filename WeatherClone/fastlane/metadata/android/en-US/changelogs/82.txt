@@ -1,1 +1,0 @@
-GlassSky 3.20.23: home cards, tiles and bottom bar are now a little transparent glass so the scene shows through subtly, text stays readable. Left hero and swipe-up animation kept.

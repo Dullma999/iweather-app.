@@ -1,1 +1,0 @@
-Info cards are now small tap-to-expand tiles. Location shows as My Location (city).

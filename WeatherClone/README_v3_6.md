@@ -1,1 +1,0 @@
-SkyGlass v3.6: Native osmdroid map and RainViewer radar tiles. No WebView. Free for personal/educational use with attribution. Radar is observed precipitation only, no forecast; free API zoom capped at 7. Network connectivity required. Not compiled or device tested. OSM public tile servers are not intended for heavy production usage.\n

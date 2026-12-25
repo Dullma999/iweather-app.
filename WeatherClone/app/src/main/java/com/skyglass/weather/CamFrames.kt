@@ -7,10 +7,8 @@ import android.graphics.BitmapFactory
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 
-/** The activity behind any context, also from inside a dialog window. */
+/** The activity behind any context. */
 fun Context.activity(): ComponentActivity? {
     var c: Context? = this
     while (c != null) {
@@ -36,19 +34,21 @@ object CamFrames {
     private fun time(f: File) = f.name.substringBefore('.').toLongOrNull() ?: 0L
     private fun files(d: File) = d.listFiles()?.filter { time(it) > 0L }?.sortedBy { time(it) } ?: emptyList()
 
+    /** A picture and when it was taken, if the agency says so, or else when it arrived. */
+    class Shot(val picture: Bitmap, val at: Long)
+
     /** Downloads the newest picture and keeps it. Null if it is not a picture. */
-    fun fetch(c: Context, url: String): Bitmap? {
-        val u = url + (if (url.contains("?")) "&" else "?") + "ts=" + (System.currentTimeMillis() / 1000)
-        val con = URL(u).openConnection() as HttpURLConnection
-        con.connectTimeout = 12000; con.readTimeout = 12000
-        con.setRequestProperty("User-Agent", "GlassSkyWeather/" + BuildConfig.VERSION_NAME)
+    fun fetch(c: Context, url: String): Shot? {
+        val con = Web.open(url + (if (url.contains("?")) "&" else "?") + "ts=" + (System.currentTimeMillis() / 1000))
+        val taken: Long
         val bytes = try {
             if (con.responseCode >= 400) return null
-            con.inputStream.use { it.readBytes() }
+            taken = con.getHeaderFieldDate("Last-Modified", 0L); con.inputStream.use { it.readBytes() }
         } finally { con.disconnect() }
         val picture = decode(bytes) ?: return null
         runCatching { add(c, url, bytes) }
-        return picture
+        val now = System.currentTimeMillis()
+        return Shot(picture, if (taken in now - DAY..now) taken else now)
     }
 
     private fun decode(b: ByteArray): Bitmap? {

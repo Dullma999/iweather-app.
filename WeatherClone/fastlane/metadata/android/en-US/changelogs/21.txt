@@ -1,3 +1,0 @@
-New in v3.8.0:
-- The background now matches the actual weather: clear blue sky with sun, grey overcast and fog, dark rain, pale snow, storm colours, and starry clear nights. Cloud density follows the reported cloud cover.
-- Tap any day in the 10-day forecast for a full Conditions view: hourly temperature graph with Actual/Feels Like toggle, chance-of-precipitation graph, precipitation totals (rain and snowfall), a written forecast summary, and a comparison with the previous day.

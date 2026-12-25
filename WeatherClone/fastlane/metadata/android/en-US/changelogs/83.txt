@@ -1,1 +1,0 @@
-GlassSky 3.20.24: realistic weather in location cards and bigger metric boxes, snow cm / rain mm always, fast city swipe no false offline, direct search with worldwide villages, reopen to My Location, visible daytime sun, pin only on My Location, sources moved to Settings About.

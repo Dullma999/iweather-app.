@@ -1,1 +1,0 @@
-Preview-matched redesign with swipe-up parallax: centered hero, compact top bar on scroll, bottom nav, tall location scene cards, glass widget grid, Truck Nav driving dashboard.

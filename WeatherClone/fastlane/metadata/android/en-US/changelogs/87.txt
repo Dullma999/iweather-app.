@@ -1,1 +1,0 @@
-GlassSky 3.20.28: premium glass metric boxes with gauges and graphs (no weather inside boxes), stale-cache refresh fixed, radar opens on observed precipitation with colours, snow in cm and rain in mm everywhere, tile text no longer cut off.

@@ -1,1 +1,0 @@
-v3.20.5: soft layered snow/rain particles; hourly card segmented pill with sliding highlight and morphing Conditions/Precipitation/Wind columns (blue precip bars, green gust line); next-hour minute precipitation bars.

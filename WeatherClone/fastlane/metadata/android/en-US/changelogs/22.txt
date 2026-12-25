@@ -1,4 +1,0 @@
-New in v3.9.0:
-- Tap anything to see its details: every card (feels like, humidity, wind, UV, sunrise/sunset, precipitation, visibility, pressure, cloud cover, dew point, rain chance, air quality, moon phase) opens a detail view with an hourly graph for the day, a daily summary and a comparison with the previous day. Switch days with the date strip at the top.
-- The hourly card now has Conditions / Precipitation / Wind modes, and the 10-day forecast shows the precipitation chance under each day's icon.
-- Darker, more realistic overcast background and cards.

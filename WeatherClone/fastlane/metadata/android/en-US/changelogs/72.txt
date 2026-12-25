@@ -1,1 +1,0 @@
-GlassSky 3.20.13: new locations screen with live city temps, swipe delete, drag reorder, + add city, new app icon, cleaner top bar.

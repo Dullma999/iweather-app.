@@ -1,2 +1,0 @@
-New in v3.12.0:
-- Drag on any hourly graph (temperature, chance of precipitation, card details) to scrub through the day: a line and dot follow your finger with the hour, condition and value shown above. Feels Like mode also shows the actual temperature.

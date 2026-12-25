@@ -1,75 +1,36 @@
-<!DOCTYPE html>
+<!doctype html>
 <html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="leaflet.css">
 <style>
 html,body,#map{height:100%;margin:0;background:#10141c}
-.leaflet-popup-content{font-family:sans-serif;font-size:14px;margin:10px}
-.leaflet-popup-content img,.leaflet-popup-content video{width:240px;max-width:70vw;border-radius:8px;display:block;margin-top:6px}
-.live-tag{color:#0a7d2c;font-weight:bold;font-size:12px}
-.cam-pin{background:#0a84ff;border:3px solid #fff;border-radius:50%;width:22px;height:22px;box-shadow:0 1px 5px rgba(0,0,0,.7);pointer-events:auto;cursor:pointer}
-.leaflet-marker-icon{pointer-events:auto !important}
+.pin{box-sizing:border-box;width:26px;height:26px;margin:7px;border:3px solid #fff;border-radius:50%;background:#0a84ff;box-shadow:0 1px 5px #000b}
 </style></head><body><div id="map"></div>
 <script src="leaflet.js"></script>
 <script>
-var q=new URLSearchParams(location.search);
-var lat=parseFloat(q.get('lat')||'43.7'), lon=parseFloat(q.get('lon')||'-79.4');
-var map=L.map('map',{zoomControl:true,attributionControl:true,tap:true}).setView([lat,lon],10);
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
- {attribution:'Esri, HERE, Garmin, \u00a9 OpenStreetMap contributors',maxZoom:16}).addTo(map);
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
- {maxZoom:16}).addTo(map);
-var centre=L.circleMarker([lat,lon],{radius:7,color:'#fff',weight:2,fillColor:'#ffd60a',fillOpacity:1,interactive:false})
- .addTo(map);
-var layer=L.layerGroup().addTo(map), quiet=false;
-function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-function bust(u){return u+(u.indexOf('?')>=0?'&':'?')+'ts='+Math.floor(Date.now()/1000);}
+var q=new URLSearchParams(location.search),lat=Number(q.get('lat')),lon=Number(q.get('lon'));
+var map=L.map('map',{zoomControl:false}).setView([lat,lon],10),tiles='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_';
+L.tileLayer(tiles+'Base/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri, HERE, Garmin, © OpenStreetMap contributors',maxZoom:16}).addTo(map);
+L.tileLayer(tiles+'Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16}).addTo(map);
+var centre=L.circleMarker([lat,lon],{radius:7,color:'#fff',weight:2,fillColor:'#ffd60a',fillOpacity:1,interactive:false}).addTo(map);
+var layer=L.layerGroup().addTo(map),quiet=false,timer=null;
 window.setCams=function(cams,clat,clon,fit){
-  if(typeof clat==='number'&&typeof clon==='number'){lat=clat;lon=clon;centre.setLatLng([lat,lon]);}
-  layer.clearLayers();
-  var pts=[[lat,lon]];
+  lat=clat;lon=clon;centre.setLatLng([lat,lon]);layer.clearLayers();
+  var points=[[lat,lon]];
   cams.forEach(function(c,i){
-    var icon=L.divIcon({className:'',html:'<div class="cam-pin"></div>',iconSize:[28,28],iconAnchor:[14,14]});
-    var m=L.marker([c.lat,c.lon],{icon:icon,interactive:true,bubblingMouseEvents:false,zIndexOffset:1000}).addTo(layer);
-    var media, tag;
-    if(c.video){
-      tag='<span class="live-tag">\u25b6 VIDEO</span>';
-      media='<video src="'+esc(c.video)+'" autoplay muted loop playsinline'+(c.img?' poster="'+esc(c.img)+'"':'')+'></video>';
-    } else {
-      // Ontario 511 and most feeds publish stills only: refresh the
-      // still every few seconds and label it honestly as live-refresh.
-      tag='<span class="live-tag">\u25cf LIVE-REFRESH</span> pictures update by themselves';
-      media='<img class="cam-live-img" data-src="'+esc(c.img)+'" src="'+esc(bust(c.img))+'">';
-    }
-    m.bindPopup('<b>'+esc(c.name)+'</b><br>'+esc(c.source)+'<br>'+tag+media);
-    m.on('click',function(){ m.openPopup(); if(window.Android&&Android.onCam) Android.onCam(i); });
-    pts.push([c.lat,c.lon]);
+    L.marker([c.lat,c.lon],{title:c.name,icon:L.divIcon({className:'',html:'<div class="pin"></div>',iconSize:[40,40],iconAnchor:[20,20]})})
+      .on('click',function(){Android.onCam(i);}).addTo(layer);
+    points.push([c.lat,c.lon]);
   });
   // Moving the map from here is not the person moving it, so it must not pick a new area.
   quiet=true;
-  if(fit&&pts.length>1) map.fitBounds(pts,{padding:[30,30],maxZoom:12,animate:false});
-  else if(fit) map.setView([lat,lon],10,{animate:false});
+  if(fit)map.fitBounds(points,{padding:[30,30],maxZoom:12,animate:false});
   quiet=false;
 };
-// Refresh any open popup still every 4 seconds (preload, then swap so
-// it never flashes blank).
-setInterval(function(){
-  document.querySelectorAll('.cam-live-img').forEach(function(img){
-    var next=new Image();
-    next.onload=function(){ img.src=next.src; };
-    next.src=bust(img.getAttribute('data-src'));
-  });
-},4000);
-var centreTimer=null;
-function reportCentre(){
+function moved(){
   if(quiet)return;
-  clearTimeout(centreTimer);
-  centreTimer=setTimeout(function(){
-    var c=map.getCenter();
-    if(window.Android&&Android.onCentre) Android.onCentre(c.lat,c.lng);
-  },700);
+  clearTimeout(timer);
+  timer=setTimeout(function(){var c=map.getCenter();Android.onCentre(c.lat,c.lng);},700);
 }
-map.on('dragend',reportCentre);
-map.on('zoomend',reportCentre);
-window.__camResize=function(){ map.invalidateSize(); };
+map.on('dragend zoomend',moved);
 </script></body></html>

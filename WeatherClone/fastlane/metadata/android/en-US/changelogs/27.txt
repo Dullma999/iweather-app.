@@ -1,3 +1,0 @@
-New in v3.14.0:
-- Your current location now shows the city name instead of "My Location".
-- Map layer selector: Rain radar, Satellite (infrared) and Clouds (NASA), with timeline playback for radar and satellite.

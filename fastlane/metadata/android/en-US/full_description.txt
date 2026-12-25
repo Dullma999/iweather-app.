@@ -1,29 +1,25 @@
-GlassSky Weather is a clean, fast Android weather app.
+GlassSky Weather shows the real weather over a painted lake. The sun and moon stand where they really are, and in snow the landscape turns white.
 
-Features:
-- Current conditions with hourly and 10-day forecasts (Open-Meteo data)
-- Background that matches the actual weather, day and night
-- Tap a forecast day for full details: hourly temperature and feels-like graphs, precipitation chance and totals, forecast summary and daily comparison
-- Tap any card (humidity, wind, UV, pressure, visibility and more) for its hourly graph, daily summary and comparison with the previous day
-- Smooth animations throughout
-- Drag on hourly graphs to see hour-by-hour values
-- Weather map with Precipitation, Temperature, Air Quality, Wind and Snow layers, intensity legend, temperature bubble and a 12-hour forecast timeline (RainViewer radar, Open-Meteo forecast grid)
-- Severe weather alerts (Environment Canada / US National Weather Service) with optional notifications
-- "Rain starting in ~X minutes" alerts
-- Trucker route weather and sleep-stop planner with wind-gust warnings
-- Winter snowfall and freezing-rain risk card
-- °C/°F and km/h/mph units, shareable weather card, offline last forecast
-- Current location shows your city name
-- Multiple saved places with swipe navigation
-- Settings screen with units, alerts, share and About
-- Driving mode: GPS speed, weather and alerts, screen stays awake
-- Black ice / road frost warning and driving insights (fog, gusts, UV)
-- Precipitation totals graph, sun/golden hour and moon phase
-- Highway cameras: free public feeds for Toronto, BC (DriveBC), California (Caltrans) and London UK (TfL), plus Ontario/NB 511 with a free 511 key
-- Saved routes with one-tap recheck and alerts along your route
-- Pull to refresh, offline forecast kept per city
-- Home-screen widget
+Today
+- Current weather, the next hour by minute, 24 hours and up to 14 days
+- Official warnings from Environment Canada and the US National Weather Service
+- Roads now: ice, visibility and gusts
+- Wind, rain, UV, air quality, humidity, pressure and more, each with graphs
+- Sunrise, sunset, moonrise, moonset and moon phase
+
+Radar
+- The past hour and the next hour, and a 12-hour forecast
+- Layers for wind, temperature, clouds, fog, pressure, air quality and satellite
+
+Drive
+- Large GPS speed, road conditions and crosswind
+- Highway cameras near you, with a replay of saved pictures
+- Route planner with the weather in each town when you pass it, and a better time to leave
+
+More
+- Notifications for warnings and for rain or snow starting and ending
+- 19 widgets that fit any size
+- °C with km/h, or °F with mph
 - No ads, no tracking, no account
-- Targets Android 16 (API 36)
 
-Weather data comes from Open-Meteo. Map tiles come from OpenStreetMap contributors and OpenTopoMap. Radar imagery comes from RainViewer. An internet connection is required to fetch forecasts and map tiles.
+The app needs an internet connection. Road and route information is an estimate from the forecast: always judge the road yourself.

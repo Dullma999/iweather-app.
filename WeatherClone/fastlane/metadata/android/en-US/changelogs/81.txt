@@ -1,1 +1,0 @@
-Classic left-side header restored (pin + city, big temp, condition, H/L, feels-like) with new swipe-up parallax and compact top bar. Scene, cards, locations, widgets, driving and bottom nav kept.

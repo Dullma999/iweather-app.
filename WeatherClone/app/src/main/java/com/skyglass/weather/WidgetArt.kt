@@ -2,61 +2,41 @@ package com.skyglass.weather
 
 import android.content.Context
 import android.graphics.*
-import android.util.Base64
 import kotlin.math.*
 
 /** Everything the widgets draw: scenes, weather, icons and small charts. */
 object WidgetArt {
- private val scenes=HashMap<String,Bitmap>()
- /** The app's own landscape paintings, decoded at half size. */
- @Synchronized private fun scene(c:Context,name:String):Bitmap?=scenes[name]?:runCatching{
-  val bytes=Base64.decode(c.assets.open("scene_$name.b64").use{it.readBytes()},Base64.DEFAULT)
-  BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply{inSampleSize=2})
- }.getOrNull()?.also{scenes[name]=it}
-
- fun snowy(code:Int)=code in 71..77||code==85||code==86
- fun rainy(code:Int)=code in 51..67||code in 80..82||code in 95..99
-
  private fun rounded(w:Int,h:Int,r:Float)=Path().apply{addRoundRect(0f,0f,w.toFloat(),h.toFloat(),r,r,Path.Direction.CW)}
  private fun rnd(i:Int,salt:Int):Float{var h=(i+1)*374761393+salt*668265263;h=(h xor (h ushr 13))*1274126177;h=h xor (h ushr 16);return (h and 0xFFFFFF)/16777216f}
  private fun paint(color:Int=-1,alpha:Int=255)=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{this.color=color;this.alpha=alpha}
 
- /** Real landscape for the time of day, with the current sky painted over it. */
- fun live(c:Context,w:Int,h:Int,r:Float,part:String,code:Int,opacity:Int):Bitmap{
-  val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888); val cv=Canvas(out)
-  cv.saveLayerAlpha(0f,0f,w.toFloat(),h.toFloat(),opacity*255/100)
+ /** The landscape at this moment, with the real sun and moon and the current sky. [side] shades the left more, for the city cards. */
+ fun live(c:Context,w:Int,h:Int,r:Float,wx:Weather,opacity:Int=100,side:Boolean=false):Bitmap{
+  val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888); val cv=Canvas(out); val wf=w.toFloat(); val hf=h.toFloat()
+  cv.saveLayerAlpha(0f,0f,wf,hf,opacity*255/100)
   cv.save(); cv.clipPath(rounded(w,h,r))
-  val wf=w.toFloat(); val hf=h.toFloat()
-  val img=scene(c,part)
-  if(img!=null){
-   val s=max(wf/img.width,hf/img.height); val sw=(wf/s).toInt(); val sh=(hf/s).toInt()
-   val x=(img.width-sw)/2; val y=((img.height-sh)*.42f).toInt()
-   cv.drawBitmap(img,Rect(x,y,x+sw,y+sh),RectF(0f,0f,wf,hf),paint())
-  }else cv.drawColor(if(part=="night")0xff0b1c33.toInt() else 0xff3f7fb5.toInt())
-  val night=part=="night"; val wet=rainy(code); val snow=snowy(code); val fog=code==45||code==48
-  if(part=="day"&&code<=2){
-   val cx=wf*.80f; val cy=hf*.20f; val R=max(hf,wf*.4f)*.75f
-   cv.drawCircle(cx,cy,R,paint().apply{shader=RadialGradient(cx,cy,R,intArrayOf(0xccfff1c0.toInt(),0x55ffdc8a,0),floatArrayOf(0f,.25f,1f),Shader.TileMode.CLAMP)})
-  }
+  val part=wx.part; val sky=wx.heaven(); val code=wx.code; val night=part=="night"; val wet=rainy(code); val fog=code==45||code==48
+  cv.save(); if(sky.south)cv.scale(-1f,1f,wf/2,0f)
+  Scenery.small(c,(if(wx.white)"snow_" else "scene_")+part)?.let{Scenery.picture(cv,it,part,wf,hf)}
+  if(wet) cv.drawColor(0x4d1c2e3e)
+  val disc=min(wf*.05f,hf*.085f)
+  Scenery.lights(c,cv,wf,hf,part,Scenery.horizon(mapOf(part to 1f),wf,hf),sky,Scenery.clear(code,wx.cloud),disc,disc*1.6f,0f,discs=false) // the weather icon already is a sun or a moon
+  cv.restore()
   if(code>=2){
    val heavy=code>=3
-   if(heavy) cv.drawRect(0f,0f,wf,hf,paint().apply{shader=LinearGradient(0f,0f,0f,hf,if(night)0x99121c2a.toInt() else if(wet)0xb2495868.toInt() else 0x997f8fa0.toInt(),if(night)0x33121c2a else 0x337f8fa0,Shader.TileMode.CLAMP)})
-   val n=if(heavy)9 else 4
-   for(i in 0 until n){
+   if(heavy) cv.drawRect(0f,0f,wf,hf,paint().apply{shader=LinearGradient(0f,0f,0f,hf*.7f,if(night)0x80121c2a.toInt() else if(wet)0x80495868.toInt() else 0x667f8fa0,0,Shader.TileMode.CLAMP)})
+   for(i in 0 until if(heavy)7 else 3){
     val cx=rnd(i,311)*wf; val cy=rnd(i,313)*hf*.30f; val R=max(wf*.16f,hf*.30f)*(.7f+rnd(i,317)*.6f)
     val tone=if(night)0x3d4b5d else if(wet)0x6b7a89 else if(heavy)0xb9c5d0 else 0xffffff
     for(k in -1..1){ val px=cx+k*R*.55f; cv.save(); cv.scale(1f,.42f,px,cy)
-     cv.drawCircle(px,cy,R,paint().apply{shader=RadialGradient(px,cy,R,(if(heavy)0x8c000000.toInt() else 0x80000000.toInt()) or tone,tone,Shader.TileMode.CLAMP)}); cv.restore() }
+     cv.drawCircle(px,cy,R,paint().apply{shader=RadialGradient(px,cy,R,0x59000000 or tone,tone,Shader.TileMode.CLAMP)}); cv.restore() }
    }
   }
-  if(snow) cv.drawRect(0f,hf*.45f,wf,hf,paint().apply{shader=LinearGradient(0f,hf*.45f,0f,hf,0x00eef5fb,0x8ceef5fb.toInt(),Shader.TileMode.CLAMP)})
   if(fog) for(i in 0..4){ val y=hf*(.12f+i*.2f)
    cv.drawRect(0f,y-hf*.12f,wf,y+hf*.12f,paint().apply{shader=LinearGradient(0f,y-hf*.12f,0f,y+hf*.12f,intArrayOf(0,if(night)0x669aa7b4 else 0x99dfe6ec.toInt(),0),null,Shader.TileMode.CLAMP)}) }
-  // Even shade so white text reads on every scene.
-  cv.drawRect(0f,0f,wf,hf,paint().apply{shader=LinearGradient(0f,0f,0f,hf,intArrayOf(0x66081420,0x3d081420,0x7a081420),null,Shader.TileMode.CLAMP)})
-  cv.restore()
-  cv.drawPath(Path().apply{addRoundRect(.75f,.75f,wf-.75f,hf-.75f,r,r,Path.Direction.CW)},paint(-1,56).apply{style=Paint.Style.STROKE;strokeWidth=1.5f})
-  cv.restore()
+  // Dark enough that white words read on every scene.
+  cv.drawRect(0f,0f,wf,hf,paint().apply{shader=if(side)LinearGradient(0f,0f,wf,0f,0xc80b2433.toInt(),0x520b2433,Shader.TileMode.CLAMP) else LinearGradient(0f,0f,0f,hf,0x850b2433.toInt(),0xa80b2433.toInt(),Shader.TileMode.CLAMP)})
+  cv.restore(); cv.restore()
   return out
  }
 
@@ -79,11 +59,11 @@ object WidgetArt {
  }
 
  private val icons=HashMap<String,Bitmap>()
- fun icon(code:Int,day:Boolean):Bitmap{
+ fun icon(code:Int,day:Boolean,px:Int=144):Bitmap{
   val kind=when{code<=1->"clear";code==2->"partly";code==3->"cloud";code==45||code==48->"fog";code in 95..99->"storm"
    snowy(code)->"snow";code in 56..57||code in 66..67->"ice";code in 51..55->"drizzle";else->"rain"}
-  val key=kind+if(day)"" else "n"
-  return synchronized(icons){icons.getOrPut(key){drawIcon(kind,day)}}
+  val key=kind+(if(day)"" else "n")+px
+  return synchronized(icons){icons.getOrPut(key){drawIcon(kind,day,px)}}
  }
  private fun sun(cv:Canvas,x:Float,y:Float,r:Float){
   cv.drawCircle(x,y,r*1.75f,paint().apply{shader=RadialGradient(x,y,r*1.75f,intArrayOf(0x99ffc94d.toInt(),0x33ffc94d,0),floatArrayOf(.45f,.7f,1f),Shader.TileMode.CLAMP)})
@@ -101,8 +81,8 @@ object WidgetArt {
   cv.save();cv.translate(0f,2.5f*s);cv.drawPath(p,paint(0xff000000.toInt(),40).apply{maskFilter=BlurMaskFilter(4*s,BlurMaskFilter.Blur.NORMAL)});cv.restore()
   cv.drawPath(p,paint().apply{shader=LinearGradient(x,y-28*s,x,y+19*s,light,dark,Shader.TileMode.CLAMP)})
  }
- private fun drawIcon(kind:String,day:Boolean):Bitmap{
-  val out=Bitmap.createBitmap(144,144,Bitmap.Config.ARGB_8888); val cv=Canvas(out); cv.scale(1.44f,1.44f)
+ private fun drawIcon(kind:String,day:Boolean,px:Int):Bitmap{
+  val out=Bitmap.createBitmap(px,px,Bitmap.Config.ARGB_8888); val cv=Canvas(out); cv.scale(px/100f,px/100f)
   val white=0xffffffff.toInt(); val pale=0xffc9d6e2.toInt(); val grey=0xffd3dce5.toInt(); val storm=0xff8494a6.toInt()
   fun drop(x:Float,y:Float,s:Float=1f)=cv.drawPath(Path().apply{moveTo(x+2*s,y);cubicTo(x-1*s,y+7*s,x-5*s,y+9*s,x-4*s,y+13*s);cubicTo(x-3*s,y+17*s,x+3*s,y+16*s,x+3.5f*s,y+12*s);cubicTo(x+4*s,y+8*s,x+3*s,y+4*s,x+2*s,y);close()},
    paint().apply{shader=LinearGradient(x,y,x,y+16*s,0xffa6dcff.toInt(),0xff2f8fe8.toInt(),Shader.TileMode.CLAMP)})
@@ -155,21 +135,19 @@ object WidgetArt {
   cv.drawLine(14f,146f,306f,146f,paint(ink,150).apply{strokeWidth=3f})
   return out
  }
- const val LUNAR=29.530588853
- fun moonAge(now:Long)=((now/86400000.0-10962.7597)%LUNAR+LUNAR)%LUNAR // new moon 2000-01-06 18:14 UTC
- fun moonName(age:Double)=listOf("New moon","Waxing crescent","First quarter","Waxing gibbous","Full moon","Waning gibbous","Last quarter","Waning crescent")[((age/LUNAR*8+.5).toInt())%8]
- fun moonLit(age:Double)=((1-cos(2*PI*age/LUNAR))/2*100).roundToInt()
- fun moon(age:Double):Bitmap{
-  val out=Bitmap.createBitmap(150,150,Bitmap.Config.ARGB_8888); val cv=Canvas(out); val r=62f
-  cv.drawCircle(75f,75f,r+12,paint().apply{shader=RadialGradient(75f,75f,r+12,intArrayOf(0x55dfe8ff,0),floatArrayOf(.8f,1f),Shader.TileMode.CLAMP)})
-  cv.drawCircle(75f,75f,r,paint(0xff27313f.toInt()))
-  val k=cos(2*PI*age/LUNAR).toFloat(); val waxing=age<LUNAR/2; val lit=Path()
-  lit.moveTo(75f,75f-r)
-  for(i in 0..60){val a=PI*i/60;lit.lineTo(75f+(if(waxing)1 else -1)*r*sin(a).toFloat(),75f-r*cos(a).toFloat())}
-  for(i in 60 downTo 0){val a=PI*i/60;lit.lineTo(75f+(if(waxing)1 else -1)*k*r*sin(a).toFloat(),75f-r*cos(a).toFloat())}
-  lit.close(); cv.save(); cv.clipPath(lit)
-  cv.drawCircle(75f,75f,r,paint().apply{shader=RadialGradient(60f,55f,r*1.7f,0xfffffbea.toInt(),0xffb9b39d.toInt(),Shader.TileMode.CLAMP)})
-  for((x,y,s) in listOf(Triple(56f,58f,13f),Triple(88f,50f,9f),Triple(80f,86f,15f),Triple(54f,94f,8f),Triple(104f,78f,7f)))cv.drawCircle(x,y,s,paint(0xff8f8a78.toInt(),70))
-  cv.restore(); return out
+ private val moons=HashMap<Pair<Int,Int>,Bitmap>()
+ /** The moon as it looks now. [shade] is the colour of its dark side. */
+ fun moon(phase:Double,shade:Int=0xff27313f.toInt()):Bitmap=synchronized(moons){if(moons.size>6)moons.clear();moons.getOrPut((phase*120).roundToInt() to shade){drawMoon(phase,shade)}}
+ private fun drawMoon(phase:Double,shade:Int):Bitmap{
+  val out=Bitmap.createBitmap(160,160,Bitmap.Config.ARGB_8888); val cv=Canvas(out); val r=80f
+  if(shade!=0)cv.drawCircle(r,r,r,paint(shade,shade ushr 24))
+  val k=cos(2*PI*phase).toFloat(); val side=if(phase<.5)1 else -1; val lit=Path(); lit.moveTo(r,0f)
+  for(i in 0..60){val a=PI*i/60;lit.lineTo(r+side*r*sin(a).toFloat(),r-r*cos(a).toFloat())}
+  for(i in 60 downTo 0){val a=PI*i/60;lit.lineTo(r+side*k*r*sin(a).toFloat(),r-r*cos(a).toFloat())}
+  lit.close()
+  cv.drawPath(lit,paint().apply{shader=RadialGradient(60f,55f,r*1.7f,0xfffffbea.toInt(),0xffb9b39d.toInt(),Shader.TileMode.CLAMP)})
+  val spots=paint(0xff8f8a78.toInt(),80).apply{maskFilter=BlurMaskFilter(5f,BlurMaskFilter.Blur.NORMAL)}
+  cv.clipPath(lit); for((x,y,s) in listOf(Triple(56f,58f,17f),Triple(97f,48f,12f),Triple(87f,94f,19f),Triple(52f,104f,10f),Triple(118f,84f,9f)))cv.drawCircle(x,y,s,spots)
+  return out
  }
 }

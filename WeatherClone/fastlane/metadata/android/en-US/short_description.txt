@@ -1,1 +1,0 @@
-Weather with a sky that matches conditions; tap anything for details

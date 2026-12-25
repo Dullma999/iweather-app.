@@ -1,1 +1,0 @@
-v3.11.0: targets Android 16 (API 36) and adds a signed release (AAB) build configuration in preparation for Google Play. No user-facing changes.

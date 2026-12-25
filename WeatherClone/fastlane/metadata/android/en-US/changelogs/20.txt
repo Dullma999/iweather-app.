@@ -1,1 +1,0 @@
-Fixed the blank precipitation radar map. The map now renders roads, place names and live RainViewer radar in the preview card and full-screen view.

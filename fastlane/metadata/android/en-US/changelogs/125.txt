@@ -1,0 +1,1 @@
+New design with five tabs, bold temperatures and larger buttons. The sun and moon follow their real times, and snow turns the landscape white. Radar has its own page. New: a better time to leave for your route, crosswind, Undo for a deleted city, and separate switches for warnings and rain or snow. Many fixes.

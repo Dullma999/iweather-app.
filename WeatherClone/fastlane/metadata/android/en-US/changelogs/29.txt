@@ -1,3 +1,0 @@
-New in v3.15.1:
-- If location access is declined on first launch, the fallback city is Brampton.
-- Includes: your own city by default on fresh installs, city name for current location, and Rain/Satellite/Clouds map layers.

@@ -1,2 +1,0 @@
-New in v3.13.0:
-- Renamed to GlassSky Weather. Same app and features; updates install over SkyGlass Weather.

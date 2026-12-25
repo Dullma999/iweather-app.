@@ -1,1 +1,0 @@
-Free Explain my day button: full-day explanation generated on-device from live forecast, alerts and road data. Precipitation, Winter, Road Conditions and Winter Driving Index open by default.

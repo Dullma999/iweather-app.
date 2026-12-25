@@ -1,41 +1,32 @@
 package com.skyglass.weather
 
 import android.graphics.BitmapFactory
-import java.net.URL
-import kotlin.math.*
+import android.graphics.Color
+import org.json.JSONObject
+import java.time.Instant
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.tan
 
-// Real observed current conditions, blended over the model forecast.
-// Canada: Environment Canada MSC GeoMet citypageweather-realtime
-// (keyless, verified live 2026-12-19: nearest station condition text,
-// temperature, station name, timestamp). Everywhere: RainViewer latest
-// radar tile sampled at the exact location — if radar shows
-// precipitation over you, the header says so even when the model is dry.
-data class Observed(
-    val condition: String,       // display text, e.g. "Light Snow"
-    val code: Int,               // weather code for scene/effects
-    val tempC: Double?,          // observed temperature (Celsius)
-    val source: String,          // label shown under header
-    val precip: Boolean,
-    val distKm: Double = 0.0   // distance to the observing station
-)
+/** What is really happening outside, as measured by a station or seen on radar. */
+class Observed(val condition: String, val code: Int, val tempC: Double?, val source: String, val distKm: Double = 0.0)
 
 object ObservedWx {
-    private fun distKm(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Double {
-        val dLat = Math.toRadians(bLat - aLat); val dLon = Math.toRadians(bLon - aLon)
-        val s = sin(dLat / 2).pow(2) + cos(Math.toRadians(aLat)) * cos(Math.toRadians(bLat)) * sin(dLon / 2).pow(2)
-        return 6371.0 * 2 * asin(sqrt(s))
-    }
-
     private fun codeFor(text: String): Int? {
         val t = text.lowercase()
         return when {
             t.isBlank() -> null
             "thunder" in t -> 95
-            "freezing rain" in t || "freezing drizzle" in t -> 66
-            "snow" in t || "flurr" in t || "ice pellet" in t || "blizzard" in t -> 73
-            "rain" in t || "shower" in t -> 63
+            "freezing drizzle" in t -> 56
+            "freezing rain" in t -> 66
+            "snow" in t || "flurr" in t || "ice pellet" in t || "blizzard" in t -> if ("light" in t) 71 else if ("heavy" in t || "blizzard" in t) 75 else 73
+            "rain" in t || "shower" in t -> if ("light" in t) 61 else if ("heavy" in t) 65 else 63
             "drizzle" in t -> 53
-            "fog" in t || "mist" in t || "haze" in t -> 45
+            "fog" in t || "mist" in t || "haze" in t || "smoke" in t -> 45
             "partly" in t || "a few clouds" in t -> 2
             "overcast" in t || "cloudy" in t -> 3
             "mainly clear" in t || "mostly clear" in t || "mainly sunny" in t -> 1
@@ -44,116 +35,62 @@ object ObservedWx {
         }
     }
 
-    // Environment Canada nearest station (Canada only). The search box
-    // widens until a station is found, so the observed line always shows
-    // in Canada with the station name + distance; MainActivity only
-    // blends condition/temp when the station is reasonably near.
-    fun ec(place: Place): Observed? {
-        if (place.lat !in 41.0..84.0 || place.lon !in -142.0..-52.0) return null
-        for (span in listOf(0.7, 2.0, 5.0, 12.0)) {
-            val bbox = "${place.lon - span},${place.lat - span * 0.7},${place.lon + span},${place.lat + span * 0.7}"
-            val j = Data.get(
-                "https://api.weather.gc.ca/collections/citypageweather-realtime/items" +
-                    "?f=json&bbox=$bbox&limit=200"
-            )
-            val feats = j.optJSONArray("features") ?: continue
-            var best: Observed? = null; var bestDist = Double.MAX_VALUE
-            for (i in 0 until feats.length()) {
-                val f = feats.optJSONObject(i) ?: continue
-                val coords = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: continue
-                val dist = distKm(place.lat, place.lon, coords.optDouble(1), coords.optDouble(0))
-                if (dist >= bestDist) continue
-                val cc = f.optJSONObject("properties")?.optJSONObject("currentConditions") ?: continue
-                val cond = cc.optJSONObject("condition")?.optJSONObject("en")?.optString("value")
-                    ?: cc.optJSONObject("condition")?.optString("en") ?: ""
-                val code = codeFor(cond) ?: continue
-                val temp = cc.optJSONObject("temperature")?.optJSONObject("value")?.optDouble("en", Double.NaN)
-                val station = cc.optJSONObject("station")?.optJSONObject("value")?.optString("en") ?: ""
-                val ts = cc.optJSONObject("timestamp")?.optString("en") ?: ""
-                val ageH = runCatching {
-                    (System.currentTimeMillis() -
-                        java.time.Instant.parse(ts).toEpochMilli()) / 3600000.0
-                }.getOrNull()
-                if (ageH != null && (ageH > 3.0 || ageH < -1.0)) continue
-                bestDist = dist
-                best = Observed(
-                    condition = cond.ifBlank { Data.condition(code) },
-                    code = code,
-                    tempC = temp?.takeIf { !it.isNaN() },
-                    source = "Observed at ${station.ifBlank { "nearest station" }}, ${dist.roundToInt()} km · Environment Canada",
-                    precip = code in 51..67 || code in 71..77 || code in 80..86 || code in 95..99,
-                    distKm = dist
-                )
-            }
+    /** The nearest Environment Canada station with a reading from the last three hours. The search widens until one is found. */
+    private fun station(p: Place): Observed? {
+        if (p.lat !in 41.0..84.0 || p.lon !in -142.0..-52.0) return null
+        for (span in listOf(.7, 2.0, 5.0, 12.0)) {
+            val box = "${p.lon - span},${p.lat - span * .7},${p.lon + span},${p.lat + span * .7}"
+            val found = Web.json("https://api.weather.gc.ca/collections/citypageweather-realtime/items?f=json&bbox=$box&limit=200").optJSONArray("features") ?: continue
+            var best: Observed? = null
+            for (i in 0 until found.length()) best = reading(p, found.optJSONObject(i) ?: continue, best?.distKm ?: Double.MAX_VALUE) ?: best
             if (best != null) return best
         }
         return null
     }
-
-    // RainViewer latest radar frame sampled at the location. Returns
-    // true when the pixel (or a near neighbour) shows precipitation.
-    fun radarPrecip(place: Place): Boolean {
-        val meta = Data.get("https://api.rainviewer.com/public/weather-maps.json")
-        val host = meta.optString("host", "https://tilecache.rainviewer.com")
-        val past = meta.optJSONObject("radar")?.optJSONArray("past") ?: return false
-        if (past.length() == 0) return false
-        val path = past.optJSONObject(past.length() - 1)?.optString("path") ?: return false
-        val z = 7; val n = 2.0.pow(z)
-        val xTile = floor((place.lon + 180.0) / 360.0 * n).toInt()
-        val latRad = Math.toRadians(place.lat)
-        val yTile = floor((1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n).toInt()
-        val url = "$host$path/256/$z/$xTile/$yTile/2/1_1.png"
-        val conn = URL(url).openConnection() as java.net.HttpURLConnection
-        conn.connectTimeout = 10000; conn.readTimeout = 10000
-        conn.setRequestProperty("User-Agent", "GlassSkyWeather/" + BuildConfig.VERSION_NAME)
-        val bmp = try {
-            conn.inputStream.use { BitmapFactory.decodeStream(it) }
-        } finally { conn.disconnect() } ?: return false
-        val px = (((place.lon + 180.0) / 360.0 * n - xTile) * bmp.width).toInt().coerceIn(0, bmp.width - 1)
-        val py = (((1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n - yTile) * bmp.height)
-            .toInt().coerceIn(0, bmp.height - 1)
-        var hits = 0
-        for (dy in -3..3) for (dx in -3..3) {
-            val xx = px + dx; val yy = py + dy
-            if (xx !in 0 until bmp.width || yy !in 0 until bmp.height) continue
-            val pixel = bmp.getPixel(xx, yy)
-            // Radar colours are saturated; transparent/grey = no precip.
-            val a = android.graphics.Color.alpha(pixel)
-            val r = android.graphics.Color.red(pixel)
-            val g = android.graphics.Color.green(pixel)
-            val b = android.graphics.Color.blue(pixel)
-            val sat = maxOf(r, g, b) - minOf(r, g, b)
-            if (a > 40 && sat > 35) hits++
-        }
-        bmp.recycle()
-        return hits >= 3
+    /** This station's reading if it is nearer than [nearest] km and complete. */
+    private fun reading(p: Place, f: JSONObject, nearest: Double): Observed? {
+        val at = f.optJSONObject("geometry")?.optJSONArray("coordinates") ?: return null
+        val km = distKm(p.lat, p.lon, at.optDouble(1), at.optDouble(0)); if (km >= nearest) return null
+        val c = f.optJSONObject("properties")?.optJSONObject("currentConditions") ?: return null
+        val text = c.optJSONObject("condition")?.let { it.optJSONObject("en")?.optString("value") ?: it.optString("en") } ?: ""
+        val code = codeFor(text) ?: return null
+        val hours = runCatching { (System.currentTimeMillis() - Instant.parse(c.optJSONObject("timestamp")!!.optString("en")).toEpochMilli()) / 3600000.0 }.getOrNull()
+        if (hours != null && hours !in -1.0..3.0) return null
+        val name = c.optJSONObject("station")?.optJSONObject("value")?.optString("en").orEmpty().ifBlank { "the nearest station" }
+        val temp = c.optJSONObject("temperature")?.optJSONObject("value")?.optDouble("en", Double.NaN)?.takeIf { it.isFinite() }
+        return Observed(text, code, temp, "Measured at $name, ${km.roundToInt()} km away · Environment Canada", km)
     }
 
-    fun fetch(place: Place, modelCode: Int, modelTempC: Double?): Observed? {
-        val station = runCatching { ec(place) }; val ec = station.getOrNull()
-        // A station farther than 75 km says nothing about the weather here.
-        val near = ec?.takeIf { it.distKm <= 75.0 }
-        if (near != null && near.precip) return near
-        // Radar check matters most when the model/EC say dry.
-        val modelDry = modelCode !in 51..67 && modelCode !in 71..77 &&
-            modelCode !in 80..86 && modelCode !in 95..99
-        if (modelDry) {
-            val radar = runCatching { radarPrecip(place) }.getOrDefault(false)
-            if (radar) {
-                val tempC = near?.tempC ?: modelTempC
-                val snow = (tempC ?: 5.0) <= 1.0
-                return Observed(
-                    condition = if (snow) "Snow" else "Rain",
-                    code = if (snow) 73 else 63,
-                    tempC = near?.tempC,
-                    source = "Precipitation on radar now · RainViewer",
-                    precip = true
-                )
-            }
+    /** Whether the newest RainViewer radar picture shows rain or snow over the place. */
+    private fun onRadar(p: Place): Boolean {
+        val meta = Web.json("https://api.rainviewer.com/public/weather-maps.json")
+        val past = meta.optJSONObject("radar")?.optJSONArray("past") ?: return false
+        val path = past.optJSONObject(past.length() - 1)?.optString("path") ?: return false
+        val n = 2.0.pow(7); val lat = Math.toRadians(p.lat)
+        val x = (p.lon + 180) / 360 * n; val y = (1 - ln(tan(lat) + 1 / cos(lat)) / PI) / 2 * n
+        val c = Web.open("${meta.optString("host", "https://tilecache.rainviewer.com")}$path/256/7/${floor(x).toInt()}/${floor(y).toInt()}/2/1_1.png")
+        val tile = try { c.inputStream.use { BitmapFactory.decodeStream(it) } } finally { c.disconnect() } ?: return false
+        val px = ((x - floor(x)) * tile.width).toInt(); val py = ((y - floor(y)) * tile.height).toInt()
+        var wet = 0
+        for (dy in -3..3) for (dx in -3..3) {
+            if (px + dx !in 0 until tile.width || py + dy !in 0 until tile.height) continue
+            val c2 = tile.getPixel(px + dx, py + dy); val rgb = listOf(Color.red(c2), Color.green(c2), Color.blue(c2))
+            if (Color.alpha(c2) > 40 && rgb.max() - rgb.min() > 35) wet++ // rain is drawn in strong colours, everything else is grey or clear
         }
-        // Not reached is not the same as "no station here": the caller keeps its last reading.
+        tile.recycle()
+        return wet >= 3
+    }
+
+    /** Throws when the station service could not be reached, so the caller can keep its last reading. */
+    fun fetch(p: Place, forecastCode: Int, forecastC: Double?): Observed? {
+        val station = runCatching { station(p) }; val here = station.getOrNull()
+        val near = here?.takeIf { it.distKm <= 75 } // a station farther away says nothing about the weather here
+        if (near != null && (rainy(near.code) || snowy(near.code))) return near
+        if (!rainy(forecastCode) && !snowy(forecastCode) && runCatching { onRadar(p) }.getOrDefault(false)) {
+            val snow = (near?.tempC ?: forecastC ?: 5.0) <= 1
+            return Observed(if (snow) "Light snow" else "Light rain", if (snow) 71 else 61, near?.tempC, "Seen on radar just now · RainViewer")
+        }
         station.exceptionOrNull()?.let { throw it }
-        return ec
+        return here
     }
 }
-

@@ -1,1 +1,0 @@
-GlassSky 3.20.30: My Location Unknown/spinner fixed — GPS uses nearest cached city within 25 km and legacy cache keys, locations batch seeds the GPS cache, rate-limit backoff and timeouts never blank the home screen when a cache exists.

@@ -1,1 +1,0 @@
-GlassSky 3.20.29: premium glass metric boxes (no weather inside), stale-cache and radar fixes, snow cm / rain mm, smaller location cards, My Location pinned at top, saved cities deduped with stable order.

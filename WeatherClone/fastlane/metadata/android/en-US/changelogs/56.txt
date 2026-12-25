@@ -1,6 +1,0 @@
-GlassSky Weather 3.19.7 — imperial units fixed
-• Snow/precipitation in inches, distances/visibility
-  in miles, pressure in inHg when imperial is on
-• Converted everywhere: cards, tiles, details, route,
-  cameras, road conditions, Explain my day, widgets, map
-• Header buttons no longer overlap at large font sizes

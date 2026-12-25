@@ -1,1 +1,0 @@
-Map fix: play/pause, 1h/12h toggle and timeline bar now fully visible; legend, layer picker and forecast text much bigger.

@@ -6,7 +6,7 @@ function el(){return {style:{},dataset:{},children:[],childElementCount:0,replac
 const els={};const document={hidden:false,getElementById(k){return els[k]??=el();},createElement:el,querySelectorAll(){return[];},addEventListener(){}};
 const overlays=new Set(), all=[], handlers={};
 let bounds={s:42,n:44,w:-81,e:-79},zoom=10;
-const map={createPane(){},getPane(){return {style:{}}},setView(){},on(names,cb){names.split(' ').forEach(n=>handlers[n]=cb);},hasLayer(i){return overlays.has(i);},removeLayer(i){overlays.delete(i);},getCenter(){return {lat:43.14,lng:-80.26};},getZoom:()=>zoom,getSize:()=>({x:384,y:700}),getBounds(){return {getSouth:()=>bounds.s,getNorth:()=>bounds.n,getWest:()=>bounds.w,getEast:()=>bounds.e};},latLngToContainerPoint(p){return {x:p[1]*1000,y:p[0]*-1000};},options:{crs:{project:p=>({x:p[1],y:p[0]}),unproject:p=>({lat:p.y,lng:p.x})}}};
+const map={attributionControl:{setPrefix(){}},createPane(){},getPane(){return {style:{}}},setView(){},on(names,cb){names.split(' ').forEach(n=>handlers[n]=cb);},hasLayer(i){return overlays.has(i);},removeLayer(i){overlays.delete(i);},getCenter(){return {lat:43.14,lng:-80.26};},getZoom:()=>zoom,getSize:()=>({x:384,y:700}),getBounds(){return {getSouth:()=>bounds.s,getNorth:()=>bounds.n,getWest:()=>bounds.w,getEast:()=>bounds.e};},latLngToContainerPoint(p){return {x:p[1]*1000,y:p[0]*-1000};},options:{crs:{project:p=>({x:p[1],y:p[0]}),unproject:p=>({lat:p.y,lng:p.x})}}};
 function overlay(url,bounds){return {url,bounds,opacity:0,events:{},once(k,cb){this.events[k]=cb;},off(){this.events={};},setOpacity(x){this.opacity=x;},addTo(){overlays.add(this);all.push(this);return this;},fire(k){const cb=this.events[k];delete this.events[k];if(cb)cb();}};}
 const L={map:()=>map,control:{zoom:()=>({addTo(){}})},circleMarker:()=>({addTo(){}}),latLng:(a,b)=>[a,b],point:(x,y)=>({x,y}),imageOverlay:overlay};
 let timerId=0;
@@ -20,7 +20,7 @@ assert.equal(overlays.size,2);assert.equal(new URL(all[0].url).searchParams.get(
 assert(Math.max(t.getState().view.width,t.getState().view.height)<=1000);
 assert(t.getState().view.s<bounds.s&&t.getState().view.n>bounds.n&&t.getState().view.w<bounds.w&&t.getState().view.e>bounds.e);
 all[0].fire('load');assert.equal(all[0].opacity,0);all[1].fire('load');assert.equal(all[0].opacity,.92);assert.equal(all[1].opacity,.92);
-assert.match(els.stamp.textContent,/Radar/);
+assert.match(els.status.textContent,/Radar/);
 assert.equal(els.legend.children[1].children.length,0); // no legend network requests by default
 els.legend.children[0].onclick();assert.equal(els.legend.children[1].children.length,2);
 els.legend.children[0].onclick();
@@ -37,12 +37,12 @@ const stale=requested[0].events.load;t.clearImages();stale();assert.equal(overla
 t.setPlaying(false);t.setFrames(fs1);t.render(0);let first=t.getState().pending;first.forEach(x=>x.fire('load'));assert.equal(t.getState().shown,0);
 t.render(1);let failed=t.getState().pending;failed[0].fire('error');assert.equal(t.getState().shown,0);assert.equal(first[0].opacity,.92);assert.match(els.status.textContent,/last loaded frame/);
 t.clearImages();const one={...f,time:Date.now()+3600000,specs:[{id:'GDPS_15km_WindSpeed_10m',style:'WINDSPEEDKMH-LINEAR',title:'Wind'}],kind:'forecast'};
-t.setFrames([one]);t.render(0);t.getState().pending[0].fire('load');assert.equal(overlays.size,1);assert.match(els.stamp.textContent,/Forecast/);
+t.setFrames([one]);t.render(0);t.getState().pending[0].fire('load');assert.equal(overlays.size,1);assert.match(els.status.textContent,/Forecast/);
 // Switching tabs hides the previous image but returning reuses its already decoded pixels.
 t.setPlaying(false);let old=t.getState().active[0],count=all.length;t.nextGeneration();t.switchImages();
 assert.equal(old.opacity,0);assert.equal(t.getState().active,null);
 t.setFrames([one]);t.render(0);assert.equal(all.length,count);assert.equal(old.opacity,.92);
-assert.match(els.stamp.textContent,/Forecast/);
+assert.match(els.status.textContent,/Forecast/);
 // A full observed animation cycle is kept instead of refetching a five-entry cache.
 t.clearImages();t.setFrames(Array.from({length:21},(_,i)=>({...f,time:epochs[0]+i*360000})));
 for(let i=0;i<21;i++){t.render(i);t.getState().pending.forEach(x=>x.fire('load'));}

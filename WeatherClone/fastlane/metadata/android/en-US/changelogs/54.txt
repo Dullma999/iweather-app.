@@ -1,6 +1,0 @@
-GlassSky Weather 3.19.5 — masonry tiles, no empty gaps
-• Tiles pack into the shorter column; no holes beside tall tiles
-• All info tiles share one grid; metric cards pack the same way
-• Compact Highway Cameras / Driving Mode / Favourites cards
-• Precipitation, Winter, Road Conditions and Winter Driving Index
-  open full width by default

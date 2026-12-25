@@ -54,12 +54,12 @@ class WidgetConfigActivity:ComponentActivity(){
   super.onCreate(state)
   setResult(Activity.RESULT_CANCELED)
   val id=intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,-1)
-  setContent{MaterialTheme(colorScheme=darkColorScheme().copy(primary=Color(0xFF8FD0FF),onPrimary=Color(0xFF06263B),surfaceVariant=Color(0xFF3D6179))){CompositionLocalProvider(LocalContentColor provides Color.White){
+  setContent{GlassTheme{
     WidgetEditor(id){saved->
       if(saved)setResult(Activity.RESULT_OK,Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id))
       finish()
     }
-  }}}
+  }}
  }
 }
 
@@ -69,17 +69,14 @@ class WidgetConfigActivity:ComponentActivity(){
  val manager=AppWidgetManager.getInstance(ctx)
  val installed=remember{WeatherWidget.installed(ctx)}
  var id by remember{mutableIntStateOf(if(initial>0)initial else installed.keys.firstOrNull()?:-1)}
- val cities=remember{listOf("__GPS__" to "⌖ GPS location")+prefs.getString("cities_ordered","").orEmpty().lines().filter{it.split("|").size==3}.map{it to it.substringBefore("|")}}
- Column(Modifier.fillMaxSize().background(Color(0xff0c3049)).systemBarsPadding().padding(horizontal=16.dp)){
-  Row(verticalAlignment=Alignment.CenterVertically){
-   Text("Widget Manager",Modifier.weight(1f),fontSize=21.sp)
-   TextButton(onClick={close(false)}){Text("Cancel")}
-  }
+ val cities=remember{listOf("__GPS__" to "My location")+Data.cities(ctx).map{it to it.substringBefore("|")}}
+ Column(Modifier.fillMaxSize().background(Ink.page).systemBarsPadding().padding(horizontal=16.dp)){
+  PageBar("Edit widget",{close(false)})
   if(id<=0){
-   Text("Long-press your home screen, choose Widgets and add a GlassSky widget. Return here to edit it.")
+   Text("Hold your home screen, choose Widgets and add a GlassSky widget. Then come back here to edit it.")
    return@Column
   }
-  if(initial<=0)GlassDropdown(installed.map{(key,type)->key.toString() to "$type · #$key · "+displayCity(WeatherWidget.cityFor(ctx,key).name)},id.toString()){id=it.toInt()}
+  if(initial<=0)PickList(installed.entries.mapIndexed{i,(key,type)->"$key" to "${i+1}. $type · "+displayCity(WeatherWidget.cityFor(ctx,key).name)},"$id"){id=it.toInt()}
   key(id){
    val type=installed[id]?:"conditions"
    var draft by remember{mutableStateOf(widgetDesign(ctx,id).apply{put("city",prefs.getString("widget_city_$id","__GPS__"))})}
@@ -96,18 +93,18 @@ class WidgetConfigActivity:ComponentActivity(){
      host.removeAllViews()
      model?.let{host.addView(it.apply(ctx,host))}
     })
-    Text("Preview size only. Long-press the widget on your home screen to resize it.",fontSize=13.sp)
-    val layouts=listOf("default" to "Original · $type","current" to "Current conditions","hourly" to "Hourly","daily" to "Daily forecast","forecast" to "Current + hourly","dashboard" to "Dashboard","clock" to "Clock + weather","air" to "Air quality","sunmoon" to "Sun and moon","snow" to "Snow totals","driving" to "Driving","radar" to "Live radar")
+    Text("To change the real size, hold the widget on your home screen.",fontSize=14.sp,color=Ink.soft)
+    val layouts=listOf("default" to "Original · $type","current" to "Current conditions","hourly" to "Hourly","daily" to "Daily forecast","forecast" to "Current + hourly","dashboard" to "Dashboard","clock" to "Clock + weather","air" to "Air quality","sunmoon" to "Sun and moon","snow" to "Snow totals","driving" to "Roads now","radar" to "Radar")
     Text("Layout")
-    GlassDropdown(layouts,draft.optString("layout","default")){change("layout",it)}
-    GlassDropdown(listOf("1×1","2×1","2×2","4×1","4×2","4×3","4×4").map{it to it},size){change("size",it)}
+    PickList(layouts,draft.optString("layout","default")){change("layout",it)}
+    PickList(listOf("1×1","2×1","2×2","4×1","4×2","4×3","4×4").map{it to it},size){change("size",it)}
     Text("Location")
-    GlassDropdown(cities,draft.optString("city","__GPS__")){change("city",it)}
+    PickList(cities,draft.optString("city","__GPS__")){change("city",it)}
     Text("Appearance")
-    val style=draft.optString("style",prefsWidgetStyle(ctx))
-    GlassDropdown(listOf("scene" to "Live scene","glass" to "Glass","solid" to "Solid","transparent" to "Clear"),style){change("style",it)}
-    if(style!="scene")GlassDropdown(listOf("auto" to "Day and night","light" to "Light","dark" to "Dark"),draft.optString("theme","auto")){change("theme",it)}
-    GlassDropdown(listOf("auto" to "Automatic text colour","white" to "White","navy" to "Navy","cyan" to "Ice blue"),draft.optString("ink","auto")){change("ink",it)}
+    val style=draft.optString("style",widgetStyle(ctx))
+    PickList(widgetStyles,style){change("style",it)}
+    if(style!="scene")PickList(listOf("auto" to "Day and night","light" to "Light","dark" to "Dark"),draft.optString("theme","auto")){change("theme",it)}
+    PickList(listOf("auto" to "Automatic text colour","white" to "White","navy" to "Navy","cyan" to "Ice blue"),draft.optString("ink","auto")){change("ink",it)}
     if(style!="transparent"){
      val opacity=draft.optInt("opacity",if(style=="solid"||style=="scene")100 else 82)
      Text("Opacity · $opacity%")
@@ -123,10 +120,10 @@ class WidgetConfigActivity:ComponentActivity(){
       Row(verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(checked=draft.optBoolean(field,true),onCheckedChange={change(field,it)})}
     }
     Text("Background refresh · Android may delay updates")
-    GlassDropdown(listOf(15,30,60,120).map{it.toString() to "Every $it minutes"},draft.optInt("interval",15).toString()){change("interval",it.toInt())}
+    PickList(listOf(15,30,60,120).map{it.toString() to "Every $it minutes"},draft.optInt("interval",15).toString()){change("interval",it.toInt())}
     TextButton(onClick={draft=JSONObject().put("city","__GPS__")}){Text("Reset to defaults")}
    }
-   Button(modifier=Modifier.fillMaxWidth(),onClick={
+   WideButton(if(initial>0)"Add widget" else "Save widget",Modifier.fillMaxWidth().padding(vertical=10.dp),main=true){
     val city=draft.optString("city","__GPS__")
     if(city!=prefs.getString("widget_city_$id",null))WeatherWidget.clearPictures(ctx,id)
     prefs.edit().putString("design$id",draft.toString()).putString("widget_city_$id",city).remove("widgetRun$id").apply()
@@ -134,7 +131,7 @@ class WidgetConfigActivity:ComponentActivity(){
     WeatherWidget.schedule(ctx,true)
     WorkManager.getInstance(ctx).enqueue(OneTimeWorkRequestBuilder<WeatherWorker>().setInputData(workDataOf("force" to true)).build())
     close(true)
-   }){Text(if(initial>0)"Add widget" else "Save widget")}
+   }
   }
  }
 }

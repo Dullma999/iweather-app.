@@ -7,11 +7,11 @@ accounts, no ads, and no tracking or analytics of any kind.
 
 ## Background checks
 
-If you turn on alert notifications, the app checks Environment Canada /
-NWS alerts and rain or snow starting and ending in the background about
-every 30 minutes and posts a notification for new alerts. If you turn on
-"All saved cities" this covers your saved cities too, and with that setting
-or "Route risks" your first four saved routes. The background check also
+If you turn on notifications for official warnings, for rain and snow, or
+both, the app checks them in the background about every 30 minutes and
+posts a notification for anything new. If you turn on
+"All saved cities" this covers your saved cities too, and with
+"Route risks" your first four saved routes. The background check also
 refreshes saved forecasts (you can turn this off in Settings, Storage) and
 saves one picture from up to six cameras you starred, for Replay.
 
@@ -28,9 +28,10 @@ about a day and are not backed up.
 
 - **Location (optional).** If you tap "Use my location" and grant the
   location permission, the app reads your device's location to show
-  weather for where you are. In Driving mode the app also reads your GPS
+  weather for where you are. On the Drive page the app also reads your GPS
   speed on the device while that screen is open; speed is displayed only
-  and is not stored or sent anywhere. Coordinates are sent to the
+  and is not stored or sent anywhere. Your position there is used to find
+  the nearest camera on the device. Coordinates are sent to the
   Open-Meteo weather service to fetch the forecast, and to the other
   services listed below. The app keeps your last known town and its
   coordinates on your device so it can open quickly and check alerts for
@@ -40,11 +41,11 @@ about a day and are not backed up.
 - **Weather requests.** To show forecasts, radar and air quality, the app
   sends the coordinates of the place you are viewing to these services:
   - Open-Meteo (weather and air quality) — https://open-meteo.com
-  - RainViewer (precipitation radar) — https://www.rainviewer.com
-  - BigDataCloud (only to look up the city name for your location if the
-    device geocoder is unavailable) — https://www.bigdatacloud.com
+  - RainViewer (radar on the widget outside Canada, and a check for rain near you) — https://www.rainviewer.com
+  - BigDataCloud (names of towns along a planned route, and your town if
+    the device cannot find it) — https://www.bigdatacloud.com
   - OpenStreetMap / OpenTopoMap / Esri (base map tiles)
-  - OSRM (route planning for the trucker route/sleep-stop feature;
+  - OSRM (route planning and route risks;
     start/destination coordinates only) — https://project-osrm.org
   - Environment Canada (radar, satellite, severe weather alerts and nearest-station observed current conditions) —
     https://www.canada.ca/en/environment-climate-change.html

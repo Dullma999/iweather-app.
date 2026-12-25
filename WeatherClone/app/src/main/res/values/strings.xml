@@ -1,5 +1,4 @@
 <resources>
-<string name="app_name">GlassSky Weather</string>
 <string name="shortcut_cameras">Cameras</string>
 <string name="shortcut_driving">Driving mode</string>
 <string name="shortcut_radar">Radar</string>
@@ -8,7 +7,7 @@
 <string name="widget_daily_desc">The coming days with highs and lows</string>
 <string name="widget_radar_desc">The last hour of real radar, moving on a map</string>
 <string name="widget_camera_desc">Your starred highway camera</string>
-<string name="widget_driving_desc">Visibility, gusts, ice risk and official alerts</string>
+<string name="widget_driving_desc">Ice, visibility and gusts on the road now</string>
 <string name="widget_compact_desc">One tiny square: icon and temperature</string>
 <string name="widget_clock_2x2_desc">Clock with weather</string>
 <string name="widget_clock_4x1_desc">Clock and weather in one row</string>

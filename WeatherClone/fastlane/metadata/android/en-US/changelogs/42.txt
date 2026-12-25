@@ -1,5 +1,0 @@
-New in v3.17.0:
-- Visual overhaul: calmer muted sky gradients, lighter glass cards, clean monochrome weather icons instead of colour emoji.
-- iOS-style bottom toolbar with map button, city page dots and list; Route/Units/Alerts/Share as subtle pills.
-- HOME label on your GPS city; 10-day bars show a dot for the current temperature.
-- Smooth blurred forecast map layers with vertical legend, like iOS Weather.

@@ -1,1 +1,0 @@
-Saved cities and settings are now covered by Android Auto Backup, so they restore after a reinstall.

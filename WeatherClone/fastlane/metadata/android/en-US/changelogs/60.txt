@@ -1,2 +1,0 @@
-GlassSky Weather 3.20.1
-• Full-screen sky restored — top icons fixed properly, sitting fully below the status bar
