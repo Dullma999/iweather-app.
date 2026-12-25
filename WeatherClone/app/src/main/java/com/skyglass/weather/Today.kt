@@ -56,7 +56,6 @@ sealed interface Detail {
     class Of(val metric: Metric) : Detail
     data object Warnings : Detail
     data object Air : Detail
-    data object Fourteen : Detail
     data object Past : Detail
 }
 
@@ -69,7 +68,7 @@ private val shadow = TextStyle(shadow = Shadow(Color(0xD0061722), Offset(0f, 2f)
 
 /** A city's page. [live] is null while it slides in: then the saved forecast is shown and nothing is loaded. */
 @Composable
-fun Today(w: Weather, live: Live?, mode: Int, onMode: (Int) -> Unit, scroll: ScrollState?, retry: () -> Unit, onCity: (Place) -> Unit, open: (Detail) -> Unit) {
+fun Today(w: Weather, live: Live?, mode: Int, onMode: (Int) -> Unit, scroll: ScrollState?, retry: () -> Unit, onCity: (Place) -> Unit, onFourteen: () -> Unit, open: (Detail) -> Unit) {
     val body = if (scroll != null) Modifier.verticalScroll(scroll) else Modifier.clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)
     CompositionLocalProvider(LocalGlass provides glassFor(Data.theme)) {
         Column(Modifier.fillMaxSize().then(body).padding(horizontal = 16.dp)) {
@@ -83,7 +82,7 @@ fun Today(w: Weather, live: Live?, mode: Int, onMode: (Int) -> Unit, scroll: Scr
             if (live != null) LaunchedEffect(w.place) { kotlinx.coroutines.delay(350); rest = true }
             val more = live?.takeIf { rest && w.hour >= 0 }
             val roads: @Composable () -> Unit = { if (road.word.isNotEmpty() && (live == null || "winter" in cards)) Roads(w, road); if (live != null && Bridge.near(w.place)) BridgeCard(w) }
-            val week: @Composable () -> Unit = { if (w.daysLeft > 1) Panel("This week", action = "${min(14, w.daysLeft)} days", onAction = { open(Detail.Fourteen) }) { val n = min(7, w.daysLeft); for (i in 0 until n) DayRow(w, i, n, 0, false) { open(Detail.Day(i)) } } }
+            val week: @Composable () -> Unit = { if (w.daysLeft > 1) Panel("This week", action = "${min(14, w.daysLeft)} days", onAction = onFourteen) { val n = min(7, w.daysLeft); for (i in 0 until n) DayRow(w, i, n, 0, false) { open(Detail.Day(i)) } } }
             val others: @Composable () -> Unit = {
                 if (more != null && "history" in cards && w.hi != null) HistoryCard(w) { open(Detail.Past) }
                 if (more != null && "extras" in cards) { LightningCard(w); OtherCities(w, more.cities, onCity); if (abs(w.place.lat) >= 35) AuroraCard(w) }

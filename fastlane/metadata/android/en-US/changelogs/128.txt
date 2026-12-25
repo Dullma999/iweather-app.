@@ -1,0 +1,1 @@
+14 Days is back as its own tab, with the temperature curve and the air quality.

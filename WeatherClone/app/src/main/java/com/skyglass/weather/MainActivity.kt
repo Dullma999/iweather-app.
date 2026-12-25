@@ -153,7 +153,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(wanted) {
             val i = wanted ?: return@LaunchedEffect; wanted = null; val id = i.getIntExtra("widgetId", -1)
             (Data.parseEntry(i.getStringExtra("city")) ?: if (id >= 0) WeatherWidget.cityFor(c, id) else null)?.let { open(it) }
-            when (i.getStringExtra("open")) { "cameras" -> cameras = true; "driving" -> tab = 2; "radar" -> tab = 1 }
+            when (i.getStringExtra("open")) { "cameras" -> cameras = true; "driving" -> tab = 3; "radar" -> tab = 1 }
             for (k in listOf("city", "widgetId", "open")) intent.removeExtra(k)
         }
 
@@ -220,8 +220,8 @@ class MainActivity : ComponentActivity() {
                     if (gpsNote.isNotEmpty() && tab == 0) TextButton({ myPlace() }, Modifier.padding(start = 8.dp)) { Text("$gpsNote. Try again", color = Color.White) }
                     val current = cities.indexOf(place).takeIf { it >= 0 } ?: cities.indexOfFirst { Data.samePlace(it, place) }.takeIf { it >= 0 } ?: pager.currentPage
                     HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { i -> cities[i].let { if (isGpsPlace(it.name)) "gps" else Data.key(it) } }) { page ->
-                        if (page != current) { val p = cities[page]; Today(remember(p, version, imperial) { Weather.of(c, Data.named(c, p)) }, null, mode, {}, null, {}, {}, {}) }
-                        else Today(w, Live(check.alerts, check.state, next, air, source, problem, cities, cards), mode, { mode = it }, scroll, { refresh++ }, ::open) { detail = it }
+                        if (page != current) { val p = cities[page]; Today(remember(p, version, imperial) { Weather.of(c, Data.named(c, p)) }, null, mode, {}, null, {}, {}, {}, {}) }
+                        else Today(w, Live(check.alerts, check.state, next, air, source, problem, cities, cards), mode, { mode = it }, scroll, { refresh++ }, ::open, { tab = 2 }) { detail = it }
                     }
                 } }
             }
@@ -233,9 +233,10 @@ class MainActivity : ComponentActivity() {
 
             when (tab) {
                 1 -> Radar(w, go) { seek = true; picked = false; here?.let { show(it) }; requestGps() }
-                2 -> { val road = remember(here, version, tick, measured, imperial) { here?.let { Weather.of(c, Data.named(c, it)) }?.takeIf { it.ready } }
+                2 -> FourteenDays(w, air, go) { detail = it }
+                3 -> { val road = remember(here, version, tick, measured, imperial) { here?.let { Weather.of(c, Data.named(c, it)) }?.takeIf { it.ready } }
                     Drive(road ?: w, go, { cameras = true }, { cam, replay -> camera = cam to replay }) { route = true } }
-                3 -> Settings(go, imperial, saved, { imperial = it; prefs.edit().putBoolean("imperial", it).apply(); WeatherWidget.renderSoon(c) }, { follow = it; if (it) { picked = false; if (mayLocate()) locate() } }, ::myPlace,
+                4 -> Settings(go, imperial, saved, { imperial = it; prefs.edit().putBoolean("imperial", it).apply(); WeatherWidget.renderSoon(c) }, { follow = it; if (it) { picked = false; if (mayLocate()) locate() } }, ::myPlace,
                     { share(c, w) }, { shareText(c, w, check.alerts.firstOrNull { !it.nearby }) }, { keep(it); refresh++ }) { version++; refresh++ }
             }
             if (listing) Cities(here?.let { Data.named(c, it) }, saved, version, { listing = false }, ::keep, ::open, ::myPlace) { adding = true }
@@ -245,7 +246,6 @@ class MainActivity : ComponentActivity() {
                 Detail.Warnings -> WarningsPage(w, check.alerts) { detail = null }
                 Detail.Air -> AirDetail(w, air) { detail = null }
                 Detail.Past -> History(w) { detail = null }
-                Detail.Fourteen -> { var day by remember { mutableStateOf<Int?>(null) }; FourteenDays(w, { day = it }) { detail = null }; day?.let { DayDetail(w, it, { x -> day = x }) { day = null } } }
                 null -> {}
             }
             if (route) RoutePlan(w.place) { route = false }

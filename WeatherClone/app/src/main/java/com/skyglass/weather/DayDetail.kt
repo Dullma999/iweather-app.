@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONObject
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.max
@@ -65,19 +66,25 @@ fun DayRow(w: Weather, day: Int, days: Int, mode: Int, dated: Boolean, onClick: 
     if (day < days - 1) Divide()
 }
 
+/** The coming two weeks: temperatures as a curve, the air, and a row for each day. */
 @Composable
-fun FourteenDays(w: Weather, onDay: (Int) -> Unit, onClose: () -> Unit) {
+fun FourteenDays(w: Weather, air: JSONObject?, go: (Int) -> Unit, open: (Detail) -> Unit) {
     var mode by remember { mutableIntStateOf(0) }
     val n = min(14, w.daysLeft); val days = 0 until n
-    Page(if (n > 0) "$n days" else "14 days", onClose) {
-        if (n == 0) { Panel { Text("The forecast is not loaded yet. Go back and pull down to refresh.") }; return@Page }
-        Panel { Cells {
-            Cell("Coldest", deg(days.mapNotNull { w.d("temperature_2m_min", it) }.minOrNull()?.roundToInt()), big = true); Cell("Warmest", deg(days.mapNotNull { w.d("temperature_2m_max", it) }.maxOrNull()?.roundToInt()), big = true)
-            Cell("Rain", "${days.sumOf { w.d("rain_sum", it) ?: 0.0 }.roundToInt()} mm", big = true); Cell("Snow", "${days.sumOf { w.d("snowfall_sum", it) ?: 0.0 }.roundToInt()} cm", big = true)
-        } }
-        Chips(listOf("Weather", "Rain", "Wind"), mode, Modifier.padding(bottom = 10.dp), fill = true) { mode = it }
-        Panel { for (i in days) DayRow(w, i, n, mode, true) { onDay(i) } }
-        if (n < 14) Text("This forecast model looks $n days ahead.", Modifier.padding(horizontal = 6.dp), color = Ink.soft)
+    Page((if (n > 0) "$n days" else "14 days") + " · " + displayCity(w.place.name), onClose = { go(0) }, tab = 2, go = go, wide = true) {
+        if (n == 0) { Panel { Text("The forecast is not loaded yet. Open Today and pull down to refresh.") }; return@Page }
+        Columns({
+            Panel { Cells {
+                Cell("Coldest", deg(days.mapNotNull { w.d("temperature_2m_min", it) }.minOrNull()?.roundToInt()), big = true); Cell("Warmest", deg(days.mapNotNull { w.d("temperature_2m_max", it) }.maxOrNull()?.roundToInt()), big = true)
+                Cell("Rain", "${days.sumOf { w.d("rain_sum", it) ?: 0.0 }.roundToInt()} mm", big = true); Cell("Snow", "${days.sumOf { w.d("snowfall_sum", it) ?: 0.0 }.roundToInt()} cm", big = true)
+            } }
+            DaysCurve(w, days)
+            AirCard(air) { open(Detail.Air) }
+        }) {
+            Chips(listOf("Weather", "Rain", "Wind"), mode, Modifier.padding(bottom = 10.dp), fill = true) { mode = it }
+            Panel { for (i in days) DayRow(w, i, n, mode, true) { open(Detail.Day(i)) } }
+            if (n < 14) Text("This forecast model looks $n days ahead.", Modifier.padding(horizontal = 6.dp), color = Ink.soft)
+        }
     }
 }
 

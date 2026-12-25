@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -90,6 +91,19 @@ fun AirDetail(w: Weather, seed: JSONObject?, onClose: () -> Unit) {
         }
         Text("US air quality index. An estimate by the Copernicus (CAMS) model through Open-Meteo, not a local sensor. Local smoke or dust can be worse.", Modifier.padding(horizontal = 6.dp), fontSize = 14.sp, color = Ink.soft)
     }
+}
+
+/** The air now, in short. Opens the whole page. */
+@Composable
+fun AirCard(air: JSONObject?, onOpen: () -> Unit) = Panel("Air quality", action = "Details", onAction = onOpen) {
+    val now = air?.optJSONObject("current"); val aqi = now?.value("us_aqi") ?: return@Panel Text("Loading air quality…")
+    Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Text("${aqi.roundToInt()}", fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold)
+        Text("AQI · " + Data.airName(aqi), Modifier.padding(start = 12.dp), fontWeight = FontWeight.Bold, color = colors[band(aqi)])
+    }
+    Spacer(Modifier.height(6.dp)); Scale(aqi)
+    val dust = listOf("pm2_5" to "PM2.5", "pm10" to "PM10").mapNotNull { (key, name) -> now.value(key)?.let { "$name ${it.roundToInt()}" } }
+    if (dust.isNotEmpty()) Text(dust.joinToString(" · ") + " µg/m³", Modifier.padding(top = 6.dp), fontSize = 15.sp, color = Ink.soft)
 }
 
 /** The six bands with a marker at the current value. */

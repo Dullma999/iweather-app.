@@ -17,10 +17,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.roundToInt
 
 val RainBlue = Color(0xFF4AA3FF)
 
@@ -62,6 +67,35 @@ fun Curve(title: String, w: Weather, hours: List<Int>, values: List<Double>, say
             drawCircle(Color.White, 6.5.dp.toPx(), Offset(x(k), y(values[k])))
         }
         Axis(w, hours); below()
+    }
+}
+
+/** The highest and lowest temperature of each day as two curves. */
+@Composable
+fun DaysCurve(w: Weather, days: IntRange) {
+    val known = days.mapNotNull { i -> val hi = w.d("temperature_2m_max", i); val lo = w.d("temperature_2m_min", i); if (hi != null && lo != null) Triple(i, hi, lo) else null }
+    if (known.size < 2) return
+    val warm = Color(0xFFFFC46B); val top = known.maxOf { it.second }; val bottom = known.minOf { it.third }; val average = known.map { (it.second + it.third) / 2 }.average().roundToInt()
+    Panel("Temperature", action = "Avg ${deg(average)}") {
+        Canvas(Modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = "Temperature by day, from ${deg(bottom.roundToInt())} to ${deg(top.roundToInt())}" }) {
+            val slot = size.width / known.size; val edge = 6.dp.toPx(); val span = (top - bottom).coerceAtLeast(1.0)
+            fun at(i: Int, v: Double) = Offset(slot * (i + .5f), (edge + (size.height - 2 * edge) * (top - v) / span).toFloat())
+            fun Path.along(p: List<Offset>) { for (i in 1 until p.size) { val m = (p[i - 1].x + p[i].x) / 2; cubicTo(m, p[i - 1].y, m, p[i].y, p[i].x, p[i].y) } }
+            for (k in 0..3) (edge + (size.height - 2 * edge) * k / 3).let { drawLine(Ink.line, Offset(0f, it), Offset(size.width, it), 1.dp.toPx()) }
+            val highs = known.mapIndexed { i, d -> at(i, d.second) }; val lows = known.mapIndexed { i, d -> at(i, d.third) }
+            val between = Path().apply { moveTo(highs[0].x, highs[0].y); along(highs); lineTo(lows.last().x, lows.last().y); along(lows.reversed()); close() }
+            drawPath(between, Brush.verticalGradient(listOf(warm.copy(alpha = .35f), RainBlue.copy(alpha = .25f))))
+            for ((points, color) in listOf(highs to warm, lows to RainBlue)) {
+                drawPath(Path().apply { moveTo(points[0].x, points[0].y); along(points) }, color, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                for (p in points) { drawCircle(Color.White, 4.dp.toPx(), p); drawCircle(color, 2.5.dp.toPx(), p) }
+            }
+        }
+        // With large text there is only room for every second day.
+        val step = if (LocalDensity.current.fontScale > 1.2f) 2 else 1
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { known.forEachIndexed { i, (day) ->
+            Text(if (i % step == 0) w.date(day).dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.ENGLISH) + "\n" + w.date(day).dayOfMonth else "", Modifier.weight(1f).wrapContentWidth(unbounded = true), fontSize = 14.sp, lineHeight = 17.sp, color = Ink.soft, textAlign = TextAlign.Center)
+        } }
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) { Text("● High", fontSize = 14.sp, color = warm); Text("● Low", fontSize = 14.sp, color = RainBlue) }
     }
 }
 

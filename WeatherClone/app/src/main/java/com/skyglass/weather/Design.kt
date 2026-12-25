@@ -110,6 +110,7 @@ object Sign {
     val down = lines("M5,9.500l7,7l7,-7")
     val home = lines("M4,11l8,-7l8,7v9h-5v-6H9v6H4z")
     val radar = lines(ring(12f, 12f, 8.5f), ring(12f, 12f, 4f), "M12,12L18,6")
+    val calendar = lines("M4,6h16v14H4zM4,10.500h16M8.500,3.500v4M15.500,3.500v4")
     val truck = lines("M2.500,6h11v11h-11zM13.500,10h4l3.500,3.500V17h-7.500", ring(7f, 18f, 1.8f), ring(17f, 18f, 1.8f))
     val pin = lines("M12,21s-6.500,-6 -6.500,-11a6.500,6.500 0 0 1 13,0c0,5 -6.500,11 -6.500,11z", ring(12f, 10f, 2.3f))
     val gear = lines(ring(12f, 12f, 3.2f), "M12,3v3M12,18v3M3,12h3M18,12h3M5.600,5.600l2.100,2.100M16.300,16.300l2.100,2.100M18.400,5.600l-2.100,2.100M7.700,16.300l-2.100,2.100")
@@ -337,7 +338,7 @@ fun Page(title: String, onBack: (() -> Unit)? = null, onClose: () -> Unit = onBa
     if (tab >= 0) Tabbed(tab, go, body) else body()
 }
 
-private val tabs = listOf("Today" to Sign.home, "Radar" to Sign.radar, "Drive" to Sign.truck, "Settings" to Sign.gear)
+private val tabs = listOf("Today" to Sign.home, "Radar" to Sign.radar, "14 Days" to Sign.calendar, "Drive" to Sign.truck, "Settings" to Sign.gear)
 
 @Composable
 private fun Tab(i: Int, current: Int, modifier: Modifier, go: (Int) -> Unit) {

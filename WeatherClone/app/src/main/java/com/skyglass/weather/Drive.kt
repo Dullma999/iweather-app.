@@ -83,7 +83,7 @@ fun Drive(w: Weather, go: (Int) -> Unit, onCameras: () -> Unit, onCamera: (Cam, 
     }
     val road = remember(w) { Road(w) }; val city = displayCity(w.place.name)
     val check = loaded(w.place, w.ms / 900000) { Alerts.fetchFor(listOf(w.place)) }?.getOrNull()
-    Page("Driving", onClose = { go(0) }, tab = 2, go = go, wide = true, trailing = { RoundButton(Sign.close, "Close") { go(0) } }) {
+    Page("Driving", onClose = { go(0) }, tab = 3, go = go, wide = true, trailing = { RoundButton(Sign.close, "Close") { go(0) } }) {
         Columns({
         val speed = gps.kmh?.let { if (w.imperial) it * .621371 else it }
         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
