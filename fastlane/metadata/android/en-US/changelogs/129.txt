@@ -1,0 +1,1 @@
+Notifications now arrive for light snow, and for rain or snow that a station or the radar sees. The app tells you when Android blocks its notifications.

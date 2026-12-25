@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import org.json.JSONArray
@@ -105,6 +106,10 @@ object Alerts {
     // ---------- Notifications ----------
     private fun manager(c: Context) = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     fun canPost(c: Context) = (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) && manager(c).areNotificationsEnabled()
+    /** Someone switched notifications on, but Android does not let them through. */
+    fun blocked(c: Context): Boolean { val warnings = Data.prefs(c).getBoolean("alerts_on", false); val rain = AlertWorker.rainOn(c)
+        return (warnings || rain) && (!canPost(c) || warnings && channelOff(c, false) || rain && channelOff(c, true)) }
+    fun openSettings(c: Context) { runCatching { c.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)) } }
     /** A channel switched off in Android's settings drops its notifications without a word. */
     fun channelOff(c: Context, rain: Boolean) = manager(c).getNotificationChannel(if (rain) RAIN else WARNINGS)?.importance == NotificationManager.IMPORTANCE_NONE
     private const val WARNINGS = "weather_alerts"
@@ -174,30 +179,34 @@ fun nextHour(p: Place): NextHour {
     return NextHour(kind, series, begin.takeIf { it > 0 }, if (begin < 0) null else (begin + 1 until 60).firstOrNull { series[it] <= 0 })
 }
 
+fun fallName(code: Int) = if (code in FREEZING) "Freezing rain" else if (snowy(code)) "Snow" else "Rain"
+
 class PrecipEvent(val key: String, val at: Long, val title: String, val text: String, val code: Int, val place: Place)
-/** Rain or snow that starts or ends within 45 minutes. The background check runs about every 30, so nothing is missed. */
+/** Rain or snow that starts or ends within the hour, or that began since the last check. The background check runs about every 30 minutes, later when the phone sleeps. */
 fun precipEvent(p: Place, h24: Boolean): PrecipEvent? = precipEvent(p, h24, System.currentTimeMillis(), Web.json("https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}$QUARTERS"))
 internal fun precipEvent(p: Place, h24: Boolean, now: Long, j: JSONObject): PrecipEvent? {
     val m = j.optJSONObject("minutely_15") ?: return null; val times = m.optJSONArray("time") ?: return null
     val last = times.length() - 1; val quarter = 15 * 60000L
     fun from(i: Int) = times.optLong(i) * 1000 - quarter
     fun amount(key: String, i: Int) = m.optJSONArray(key)?.optDouble(i, 0.0) ?: 0.0
-    fun wet(i: Int) = amount("precipitation", i) > .05 || amount("snowfall", i) > .05
+    // Light snow is often less than .05 in a quarter of an hour: then the weather code decides.
+    fun wet(i: Int) = maxOf(amount("precipitation", i), amount("snowfall", i)).let { it > .05 || it > 0 && (m.optJSONArray("weather_code")?.optInt(i) ?: 0) >= 51 }
     fun code(i: Int) = (m.optJSONArray("weather_code")?.optInt(i, -1) ?: -1).let { if (it in FREEZING) 66 else if (amount("snowfall", i) > .05 || snowy(it)) 73 else 61 }
-    fun name(code: Int) = when (code) { 66 -> "Freezing rain"; 73 -> "Snow"; else -> "Rain" }
     fun clock(at: Long) = LocalDateTime.ofEpochSecond(at / 1000 + j.optInt("utc_offset_seconds"), 0, ZoneOffset.UTC).let { clockLabel(it.hour * 60 + it.minute, h24) }
     // One dry quarter of an hour inside a wet spell is not the end of it.
     fun dryFrom(i: Int) = (i..min(i + 16, last)).firstOrNull { !wet(it) && (it == last || !wet(it + 1)) }?.let { from(it) }
     fun away(at: Long) = ((at - now) / 60000).toInt().let { if (it <= 2) "now" else "in $it min" }
-    val city = displayCity(p.name); val soon = now + 45 * 60000L
+    val city = displayCity(p.name); val soon = now + 60 * 60000L
     val start = (0..last).firstOrNull { times.optLong(it) * 1000 > now } ?: return null
     if (wet(start)) {
-        val end = dryFrom(start + 1)?.takeIf { it <= soon } ?: return null; val k = code(start)
-        return PrecipEvent("end:${name(k)}:$city", end, "${name(k)} ending ${away(end)}", "$city, about ${clock(end)}", k, p)
+        val end = dryFrom(start + 1); val k = code(start)
+        if (end != null && end <= soon) return PrecipEvent("end:${fallName(k)}:$city", end, "${fallName(k)} ending ${away(end)}", "$city, about ${clock(end)}", k, p)
+        val began = from((start downTo 0).takeWhile { wet(it) }.last())
+        return if (now - began > 45 * 60000L) null else PrecipEvent("start:${fallName(k)}:$city", began, "${fallName(k)} now", "$city, since about ${clock(began)}" + if (end != null) " until ${clock(end)}" else "", k, p)
     }
     val i = (start..min(start + 4, last)).firstOrNull { wet(it) } ?: return null
     val begin = from(i).takeIf { it <= soon } ?: return null; val k = code(i); val end = dryFrom(i + 1)
-    return PrecipEvent("start:${name(k)}:$city", begin, "${name(k)} starting ${away(begin)}", "$city, about ${clock(begin)}" + if (end != null) " until ${clock(end)}" else "", k, p)
+    return PrecipEvent("start:${fallName(k)}:$city", begin, "${fallName(k)} starting ${away(begin)}", "$city, about ${clock(begin)}" + if (end != null) " until ${clock(end)}" else "", k, p)
 }
 
 // ---------- The background check ----------
@@ -232,14 +241,26 @@ class AlertWorker(c: Context, p: WorkerParameters) : Worker(c, p) {
                 val check = Alerts.fetchFor(places); failed = check.state == AlertState.FAILED
                 for (a in check.alerts) if (!a.nearby && Alerts.post(c, a)) posted++
             }
-            if (rain) for (p in places.take(12)) runCatching { precipEvent(p, android.text.format.DateFormat.is24HourFormat(c)) }.onFailure { failed = true }.getOrNull()?.let { if (Alerts.post(c, it)) posted++ }
+            if (rain) for (p in places.take(12)) {
+                val seen = if (p == here) runCatching { fallingNow(p) }.getOrNull() else null
+                val expected = runCatching { precipEvent(p, android.text.format.DateFormat.is24HourFormat(c)) }.onFailure { failed = true }.getOrNull()
+                if ((expected ?: seen)?.let { Alerts.post(c, it) } == true) posted++
+            }
             if (risks) for (r in Route.saved(c).take(4)) posted += routeRisk(r)
-            say(if (!Alerts.canPost(c)) "Notifications are not allowed yet" else if (warnings && Alerts.channelOff(c, false) || rain && Alerts.channelOff(c, true)) "One kind is turned off in Android"
+            say(if (Alerts.blocked(c)) "Notifications are blocked in Android"
                 else if (posted > 0) (if (posted == 1) "1 notification sent" else "$posted notifications sent") else if (failed) "A service could not be reached" else "Nothing new")
             Result.success()
         } catch (e: Exception) { say("The check failed and will be tried again"); Result.retry() }
     }
     private fun say(s: String) = prefs.edit().putString("last_bg_result", s).apply()
+
+    /** Rain or snow that a station or the radar sees and the last check did not. The forecast can miss it. */
+    private fun fallingNow(p: Place): PrecipEvent? {
+        val o = ObservedWx.fetch(p, 0, null)?.takeIf { it.distKm <= 40 && (rainy(it.code) || snowy(it.code)) }
+        val kind = o?.let { fallName(it.code) }.orEmpty(); val slot = "falling:" + Data.key(p); val before = prefs.getString(slot, "")
+        prefs.edit().putString(slot, kind).apply(); if (o == null || kind == before) return null
+        val city = displayCity(p.name); return PrecipEvent("start:$kind:$city", System.currentTimeMillis(), "$kind now", "$city. ${o.source}", o.code, p)
+    }
 
     /** The first risk on a saved route if you left now, and official warnings at both ends. */
     private fun routeRisk(r: Route.Saved): Int {

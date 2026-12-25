@@ -178,6 +178,7 @@ class MainActivity : ComponentActivity() {
                 problem = if (busy) "The weather service is busy" else "Could not refresh. Check your connection."
             } finally { refreshing = false }
         }
+        val blocked = remember(tick) { Alerts.blocked(c) }
         var measured by remember { mutableIntStateOf(0) }
         val w = remember(place, version, imperial, tick, measured) { Weather.of(c, Data.named(c, place)) }
         // Station, warnings, next hour and air quality are asked for every 15 minutes.
@@ -221,7 +222,7 @@ class MainActivity : ComponentActivity() {
                     val current = cities.indexOf(place).takeIf { it >= 0 } ?: cities.indexOfFirst { Data.samePlace(it, place) }.takeIf { it >= 0 } ?: pager.currentPage
                     HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { i -> cities[i].let { if (isGpsPlace(it.name)) "gps" else Data.key(it) } }) { page ->
                         if (page != current) { val p = cities[page]; Today(remember(p, version, imperial) { Weather.of(c, Data.named(c, p)) }, null, mode, {}, null, {}, {}, {}, {}) }
-                        else Today(w, Live(check.alerts, check.state, next, air, source, problem, cities, cards), mode, { mode = it }, scroll, { refresh++ }, ::open, { tab = 2 }) { detail = it }
+                        else Today(w, Live(check.alerts, check.state, next, air, source, problem, blocked, cities, cards), mode, { mode = it }, scroll, { refresh++ }, ::open, { tab = 2 }) { detail = it }
                     }
                 } }
             }
@@ -252,10 +253,12 @@ class MainActivity : ComponentActivity() {
             if (cameras) Cameras(here ?: place) { cameras = false }
             camera?.let { (cam, replay) -> CamPage(cam, replay) { camera = null } }
             if (adding) PlaceSearch("Add a city", { adding = false; open(it) }, { adding = false; add(it); open(it) }) { adding = false }
+            // Android forgets its permission on a new phone or after a reinstall, while the switches come back from the backup.
+            LaunchedEffect(answered, w.ready) { if (answered && w.ready && Alerts.blocked(c)) requestNotifications() }
             // One question at a time, and only once there is weather to be warned about.
-            var ask by remember { mutableStateOf(!prefs.getBoolean("alerts_prompted", false) && !prefs.getBoolean("alerts_on", false)) }
+            var ask by remember { mutableStateOf(!prefs.getBoolean("notices_asked", false) && !prefs.getBoolean("alerts_on", false) && !AlertWorker.rainOn(c)) }
             if (ask && answered && w.ready) {
-                fun done(on: Boolean) { ask = false; prefs.edit().putBoolean("alerts_prompted", true).apply { if (on) putBoolean("alerts_on", true).putBoolean("rain_on", true) }.apply(); if (on) requestNotifications() }
+                fun done(on: Boolean) { ask = false; prefs.edit().putBoolean("notices_asked", true).apply { if (on) putBoolean("alerts_on", true).putBoolean("rain_on", true) }.apply(); if (on) requestNotifications() }
                 AlertDialog({ done(false) }, { TextButton({ done(true) }) { Text("Turn on") } }, dismissButton = { TextButton({ done(false) }) { Text("Not now") } }, title = { Text("Weather notifications?") },
                     text = { Text("Official warnings, and when rain or snow starts and ends, also when the app is closed. You can change this in Settings.") })
             }

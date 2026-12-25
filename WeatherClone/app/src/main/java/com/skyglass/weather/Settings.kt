@@ -66,7 +66,7 @@ fun Settings(go: (Int) -> Unit, imperial: Boolean, saved: List<String>, onUnits:
             Chips(listOf("°C · km/h", "°F · mph"), if (imperial) 1 else 0, Modifier.padding(bottom = 14.dp), fill = true) { onUnits(it == 1) }
             Panel {
                 val on = p.getBoolean("alerts_on", false) || AlertWorker.rainOn(c)
-                Ask("Notifications", if (!on) "Off" else if (!Alerts.canPost(c)) "Blocked" else if (p.getBoolean("notif_all_saved", false)) "All cities" else "My location") { page = "alerts" }; Divide()
+                Ask("Notifications", if (!on) "Off" else if (Alerts.blocked(c)) "Blocked" else if (p.getBoolean("notif_all_saved", false)) "All cities" else "My location") { page = "alerts" }; Divide()
                 Ask("Location", if (p.getBoolean("gps_sync", true)) "Follows GPS" else "Chosen city") { page = "location" }; Divide()
                 Ask("Forecast model", name(Web.MODELS, Web.model).substringBefore(" (").removePrefix("Open-Meteo ")) { page = "model" }
             }
@@ -118,10 +118,9 @@ private fun Notifications(onClose: () -> Unit) {
     val c = LocalContext.current; val p = Data.prefs(c); var warnings by remember { mutableStateOf(p.getBoolean("alerts_on", false)) }; var rain by remember { mutableStateOf(AlertWorker.rainOn(c)) }
     var all by remember { mutableStateOf(p.getBoolean("notif_all_saved", false)) }; var risks by remember { mutableStateOf(p.getBoolean("dash_route_risks", false)) }; var note by remember { mutableStateOf("") }
     // The rain switch is written down first, or it would follow the warnings switch as in older versions.
-    fun save(key: String, on: Boolean) { p.edit().putBoolean("rain_on", rain).putBoolean(key, on).putBoolean("alerts_prompted", true).apply(); if (on) (c.activity() as? MainActivity)?.requestNotifications(); AlertWorker.schedule(c) }
+    fun save(key: String, on: Boolean) { p.edit().putBoolean("rain_on", rain).putBoolean(key, on).putBoolean("notices_asked", true).apply(); if (on) (c.activity() as? MainActivity)?.requestNotifications(); AlertWorker.schedule(c) }
     Page("Notifications", onClose) {
-        if ((warnings || rain) && (!Alerts.canPost(c) || warnings && Alerts.channelOff(c, false) || rain && Alerts.channelOff(c, true)))
-            Notice("Turned off in Android", "Tap to allow notifications", Ink.amber) { runCatching { c.startActivity(Intent(Phone.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Phone.EXTRA_APP_PACKAGE, c.packageName)) } }
+        if ((warnings || rain) && Alerts.blocked(c)) Notice("Turned off in Android", "Tap to allow notifications", Ink.amber) { Alerts.openSettings(c) }
         Panel {
             Toggle("Official warnings", "Environment Canada and US service", warnings) { warnings = it; save("alerts_on", it) }; Divide()
             Toggle("Rain and snow", "When it starts and ends", rain) { rain = it; save("rain_on", it) }; Divide()

@@ -1,10 +1,15 @@
 # GlassSky Weather
 
-**Latest: v3.21.3** (versionCode 128) · Android 8 and newer · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
+**Latest: v3.21.4** (versionCode 129) · Android 8 and newer · Kotlin / Jetpack Compose · MIT license · package `com.skyglass.weather`
 
 A free, open-source Android weather app with real data only. A painted lake shows the city's real weather, with the sun and moon where they really are.
 
-## What changed in the latest release (v3.21.3)
+## What changed in the latest release (v3.21.4)
+
+- **Notifications:** the app asks again when Android does not allow them, and shows a bar on the Today page while they are blocked.
+- **Rain and snow notifications** now also come for light snow, for snow the forecast missed but a station or the radar sees, and up to an hour ahead.
+
+## v3.21.3
 
 - **14 Days** is back as its own tab, with the temperature curve and the air quality.
 

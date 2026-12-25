@@ -60,7 +60,7 @@ sealed interface Detail {
 }
 
 /** What was just loaded for the city on screen, besides its forecast. */
-class Live(val alerts: List<WxAlert>, val alertState: AlertState, val nextHour: NextHour?, val air: JSONObject?, val source: String?, val problem: String, val cities: List<Place>, val cards: Set<String>)
+class Live(val alerts: List<WxAlert>, val alertState: AlertState, val nextHour: NextHour?, val air: JSONObject?, val source: String?, val problem: String, val blocked: Boolean, val cities: List<Place>, val cards: Set<String>)
 
 val homeCards = listOf("winter" to "Roads now", "grid" to "Wind, rain, UV and more", "air" to "Air quality", "moon" to "Sun and moon", "history" to "Compared with last year", "extras" to "Lightning, other cities, northern lights")
 
@@ -139,6 +139,7 @@ fun alertLine(w: Weather, a: WxAlert) = (if (a.nearby) a.area + " · " else "") 
 private fun Notices(w: Weather, live: Live, retry: () -> Unit, open: (Detail) -> Unit) {
     if (live.problem.isNotEmpty()) Notice(live.problem, "Tap to try again", Color(0xFF2F4A6B), retry)
     else if (w.ready && w.updated > 0 && w.ms - w.updated > 5400000L) Notice("Saved forecast", "From ${android.text.format.DateUtils.getRelativeTimeSpanString(w.updated)}. Tap to refresh.", Color(0xFF2F4A6B), retry)
+    val c = LocalContext.current; if (live.blocked) Notice("Notifications are blocked", "Tap to allow them in Android", Color(0xFF2F4A6B)) { Alerts.openSettings(c) }
     if (live.alertState == AlertState.FAILED) Text("Weather warnings could not be checked. The app will try again.", Modifier.padding(start = 6.dp, bottom = 8.dp), color = Ink.warn, style = shadow)
     // One bar for everything. It names the first warning and opens them all.
     val all = warnings(w, live.alerts); val first = all.firstOrNull() ?: return
