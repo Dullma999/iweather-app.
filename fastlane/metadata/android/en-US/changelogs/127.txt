@@ -1,0 +1,1 @@
+The radar now always opens on the 1-hour view.
