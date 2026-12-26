@@ -264,6 +264,7 @@ class MainActivity : ComponentActivity() {
                 AlertDialog({ done(false) }, { TextButton({ done(true) }) { Text("Turn on") } }, dismissButton = { TextButton({ done(false) }) { Text("Not now") } }, title = { Text("Weather notifications?") },
                     text = { Text("Official warnings, and when rain or snow starts and ends, also when the app is closed. You can change this in Settings.") })
             }
+            UpdateQuestion(quarter, answered && !ask)
         }
     }
 }

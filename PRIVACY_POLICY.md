@@ -67,6 +67,9 @@ about a day and are not backed up.
   as with any internet request. Their own privacy policies apply to that
   data.
 
+- **Updates.** The app asks the Google Play Store on your phone whether a
+  newer version is available. Your location is not part of this.
+
 ## What the app does not do
 
 - No user accounts or sign-in.
