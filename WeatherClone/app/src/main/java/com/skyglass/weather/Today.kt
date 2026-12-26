@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -30,6 +31,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,11 +71,11 @@ private val shadow = TextStyle(shadow = Shadow(Color(0xD0061722), Offset(0f, 2f)
 
 /** A city's page. [live] is null while it slides in: then the saved forecast is shown and nothing is loaded. */
 @Composable
-fun Today(w: Weather, live: Live?, mode: Int, onMode: (Int) -> Unit, scroll: ScrollState?, retry: () -> Unit, onCity: (Place) -> Unit, onFourteen: () -> Unit, open: (Detail) -> Unit) {
+fun Today(w: Weather, live: Live?, mode: Int, onMode: (Int) -> Unit, scroll: ScrollState?, retry: () -> Unit, onCity: (Place) -> Unit, onFourteen: () -> Unit, onWords: (Rect) -> Unit, open: (Detail) -> Unit) {
     val body = if (scroll != null) Modifier.verticalScroll(scroll) else Modifier.clipToBounds().wrapContentHeight(Alignment.Top, unbounded = true)
     CompositionLocalProvider(LocalGlass provides glassFor(Data.theme)) {
         Column(Modifier.fillMaxSize().then(body).padding(horizontal = 16.dp)) {
-            val hero: @Composable () -> Unit = { Hero(w, live?.source, live?.problem.isNullOrEmpty(), Modifier.graphicsLayer { val y = scroll?.value ?: 0; alpha = (1f - y / (190.dp.toPx())).coerceIn(0f, 1f); translationY = y * .28f }) }
+            val hero: @Composable () -> Unit = { Hero(w, live?.source, live?.problem.isNullOrEmpty(), onWords, Modifier.graphicsLayer { val y = scroll?.value ?: 0; alpha = (1f - y / (190.dp.toPx())).coerceIn(0f, 1f); translationY = y * .28f }) }
             // On a wide screen the warnings stand next to the temperature, so the first cards stay in view.
             if (isWide()) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { Box(Modifier.weight(1f)) { hero() }; Column(Modifier.weight(1f)) { if (live != null) Notices(w, live, retry, open) } }
             else { hero(); if (live != null) Notices(w, live, retry, open) }
@@ -108,8 +111,8 @@ fun Today(w: Weather, live: Live?, mode: Int, onMode: (Int) -> Unit, scroll: Scr
 
 /** The big temperature over the scenery. */
 @Composable
-private fun Hero(w: Weather, source: String?, loading: Boolean, modifier: Modifier) = Column(modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 18.dp)) {
-    Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.Bottom) {
+private fun Hero(w: Weather, source: String?, loading: Boolean, onWords: (Rect) -> Unit, modifier: Modifier) = Column(modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 18.dp)) {
+    Row(Modifier.onGloballyPositioned { onWords(it.boundsInRoot()) }.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.Bottom) {
         if (w.ready) Text(deg(w.temp), fontSize = 92.sp, lineHeight = 96.sp, letterSpacing = (-3).sp, fontWeight = FontWeight.Bold, style = shadow, maxLines = 1, softWrap = false)
         Column(Modifier.padding(start = if (w.ready) 14.dp else 0.dp, bottom = 14.dp)) {
             Text(if (w.ready) w.cond else if (loading) "Loading the weather…" else "No weather yet", fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, style = shadow)

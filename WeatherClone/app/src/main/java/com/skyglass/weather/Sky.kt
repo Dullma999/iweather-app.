@@ -9,7 +9,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
-import android.graphics.Rect
+import android.graphics.Rect as Cut
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Handler
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
@@ -57,7 +59,7 @@ object Scenery {
         private val bottom = top + h / scale
         fun x(v: Float) = (v - left) * scale
         fun y(v: Float) = (v - top) * scale
-        fun cut(b: Bitmap) = (b.width / WIDE).let { Rect((left * it).toInt(), (top * it).toInt(), (right * it).toInt(), (bottom * it).toInt()) }
+        fun cut(b: Bitmap) = (b.width / WIDE).let { Cut((left * it).toInt(), (top * it).toInt(), (right * it).toInt(), (bottom * it).toInt()) }
     }
 
     // ---------- Pictures ----------
@@ -105,29 +107,36 @@ object Scenery {
     /**
      * Draws the sun and the moon where they really are, each with its shine on the water.
      * [part] is the painting that shows most, [r] the size of the sun, [top] the highest place it may reach, [time] moves the waves. Without [discs] only the shine is drawn.
+     * Behind [words] both are faint, so the words stay readable, and bright again where they do not touch them.
      */
-    fun lights(c: Context, cv: Canvas, w: Float, h: Float, part: String, horizon: Float, sky: Heaven, clear: Float, r: Float, top: Float, time: Float, discs: Boolean = true) {
+    fun lights(c: Context, cv: Canvas, w: Float, h: Float, part: String, horizon: Float, sky: Heaven, clear: Float, r: Float, top: Float, time: Float, discs: Boolean = true, words: RectF? = null) {
         val rise = Window("sunrise", w, h).let { it.x(it.part.focus) }; val set = Window("sunset", w, h).let { it.x(it.part.focus) }
         fun x(at: Float) = rise + (set - rise) * at.coerceIn(-.15f, 1.15f)
         fun y(alt: Double) = if (alt < 0) horizon - alt.toFloat() * r * .5f else horizon - (alt / 62).coerceAtMost(1.0).pow(.45).toFloat() * (horizon - top)
+        fun soft(x: Float, y: Float, r: Float): Float {
+            if (words == null) return 1f
+            // There is some empty room above the numbers.
+            val gap = hypot(max(max(words.left - x, x - words.right), 0f), max(max(words.top + r * .8f - y, y - words.bottom), 0f))
+            return .3f + .7f * (gap / r).coerceAtMost(1f)
+        }
         if (sky.sunAlt > -6) {
             // Red at the horizon, nearly white when high.
             val high = (sky.sunAlt / 14).toFloat().coerceIn(0f, 1f); val dusk = ((sky.sunAlt + 6) / 6).toFloat().coerceIn(0f, 1f)
             val halo = lerp(Color(0xFFFF8A3D), Color(0xFFFFE9A8), high).toArgb(); val disc = lerp(Color(0xFFFFD08A), Color(0xFFFFF8E0), high).toArgb()
-            light(c, cv, w, h, part, x(sky.sunAt), y(sky.sunAlt), r * (1.2f - .2f * high), halo, clear * dusk, 6.2f, time) { a, size -> if (discs) cv.drawCircle(0f, 0f, size, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = RadialGradient(0f, 0f, size, intArrayOf(0xFFFFFDF2.toInt(), disc, disc, disc and 0xFFFFFF), floatArrayOf(0f, .55f, .88f, 1f), Shader.TileMode.CLAMP); alpha = a }) }
+            light(c, cv, w, h, part, x(sky.sunAt), y(sky.sunAlt), r * (1.2f - .2f * high), halo, clear * dusk, 6.2f, time, soft(x(sky.sunAt), y(sky.sunAlt), r)) { a, size -> if (discs) cv.drawCircle(0f, 0f, size, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = RadialGradient(0f, 0f, size, intArrayOf(0xFFFFFDF2.toInt(), disc, disc, disc and 0xFFFFFF), floatArrayOf(0f, .55f, .88f, 1f), Shader.TileMode.CLAMP); alpha = a }) }
         }
         if (sky.moonAlt > -3) {
             val night = (-sky.sunAlt / 8).toFloat().coerceIn(0f, 1f); val lit = Astro.lit(sky.phase) / 100f
             val moon = WidgetArt.moon(sky.phase, if (night > .5f) 0x66202A3A else 0)
-            light(c, cv, w, h, part, x(sky.moonAt), y(sky.moonAlt), r * .86f, 0xFFCFE0FF.toInt(), clear * (.45f + .55f * night), 1.6f + 3.2f * lit * night, time, lit * night) { a, size -> if (discs) {
+            light(c, cv, w, h, part, x(sky.moonAt), y(sky.moonAlt), r * .86f, 0xFFCFE0FF.toInt(), clear * (.45f + .55f * night), 1.6f + 3.2f * lit * night, time, soft(x(sky.moonAt), y(sky.moonAlt), r), lit * night) { a, size -> if (discs) {
                 cv.save(); cv.rotate(sky.tilt); cv.drawBitmap(moon, null, RectF(-size, -size, size, size), Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = a }); cv.restore()
             } }
         }
     }
-    private fun light(c: Context, cv: Canvas, w: Float, h: Float, part: String, x: Float, y: Float, r: Float, color: Int, strength: Float, spread: Float, time: Float, shine: Float = 1f, disc: (Int, Float) -> Unit) {
+    private fun light(c: Context, cv: Canvas, w: Float, h: Float, part: String, x: Float, y: Float, r: Float, color: Int, strength: Float, spread: Float, time: Float, soft: Float, shine: Float = 1f, disc: (Int, Float) -> Unit) {
         if (strength < .02f) return
         val win = Window(part, w, h); val shore = win.y(win.part.water); val mask = mask(c, part)
-        val halo = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN); alpha = (strength * .85f * 255 * (.3f + .7f * shine)).toInt() }
+        val halo = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN); alpha = (strength * .85f * 255 * (.3f + .7f * shine) * soft).toInt() }
         fun hidden(box: RectF, draw: () -> Unit) {
             if (!box.intersect(0f, 0f, w, h)) return
             cv.saveLayer(box, null); draw()
@@ -137,7 +146,7 @@ object Scenery {
         val reach = r * spread
         hidden(RectF(x - reach, y - reach, x + reach, minOf(y + reach, shore))) {
             cv.drawBitmap(glow, null, RectF(x - reach, y - reach, x + reach, y + reach), halo)
-            if (strength > .15f) { cv.save(); cv.translate(x, y); disc(((strength * 1.25f).coerceAtMost(1f) * 255).toInt(), r); cv.restore() } // thick cloud hides the disc and leaves a glow
+            if (strength > .15f) { cv.save(); cv.translate(x, y); disc(((strength * 1.25f).coerceAtMost(1f) * soft * 255).toInt(), r); cv.restore() } // thick cloud hides the disc and leaves a glow
         }
         // The shine on the water, broken up by small waves.
         val deep = h * .17f; val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; strokeCap = Paint.Cap.ROUND }; val rows = 22
@@ -153,7 +162,7 @@ object Scenery {
 
 /** The living landscape behind the Today page. It follows the city's real sun, moon and weather. */
 @Composable
-fun Sky(w: Weather, scroll: ScrollState) {
+fun Sky(w: Weather, scroll: ScrollState, words: Rect) {
     val c = LocalContext.current
     // One clock for everything that moves. It never restarts, so clouds don't jump, and it stops while a page covers the sky.
     val clock = remember { mutableFloatStateOf(0f) }
@@ -223,7 +232,7 @@ fun Sky(w: Weather, scroll: ScrollState) {
         // A light shade keeps white words readable, and the scene melts into the page.
         drawRect(Brush.verticalGradient(0f to Ink.page.copy(alpha = .34f), .45f to Ink.page.copy(alpha = .12f), 1f to Ink.page, startY = 0f, endY = high), size = Size(wide, high + 1))
         cv.save(); if (sky.south) cv.scale(-1f, 1f, wide / 2, 0f)
-        Scenery.lights(c, cv, wide, high, weights.maxBy { it.value }.key, Scenery.horizon(weights, wide, high), Heaven(sunAlt.toDouble(), sunAt, moonAlt.toDouble(), moonAt, sky.phase, sky.south, sky.tilt), clear, 21.dp.toPx(), 70.dp.toPx(), time)
+        Scenery.lights(c, cv, wide, high, weights.maxBy { it.value }.key, Scenery.horizon(weights, wide, high), Heaven(sunAlt.toDouble(), sunAt, moonAlt.toDouble(), moonAt, sky.phase, sky.south, sky.tilt), clear, 21.dp.toPx(), 70.dp.toPx(), time, words = if (sky.south) RectF(wide - words.right, words.top, wide - words.left, words.bottom) else RectF(words.left, words.top, words.right, words.bottom))
         cv.restore()
         cv.restore()
 

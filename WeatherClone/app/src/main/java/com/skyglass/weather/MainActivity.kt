@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -214,8 +215,10 @@ class MainActivity : ComponentActivity() {
         val go: (Int) -> Unit = { i -> if (i == 0 && tab == 0) scope.launch { scroll.animateScrollTo(0) }; tab = i; detail = null }
         val cards = homeCards.map { it.first }.filter { prefs.getBoolean("dash_$it", true) }.toSet()
 
+        // Where the temperature stands while the page is at the top.
+        var words by remember { mutableStateOf(Rect.Zero) }
         Box(Modifier.fillMaxSize().background(Ink.page)) {
-            Sky(w, scroll)
+            Sky(w, scroll, words)
             Tabbed(0, go) {
                 val pull = rememberPullToRefreshState()
                 PullToRefreshBox(refreshing, { refresh++ }, state = pull, indicator = { PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)), Ink.accent, Ink.onAccent) }) { Middle(Modifier.fillMaxHeight()) {
@@ -223,8 +226,8 @@ class MainActivity : ComponentActivity() {
                     if (gpsNote.isNotEmpty() && tab == 0) TextButton({ myPlace() }, Modifier.padding(start = 8.dp)) { Text("$gpsNote. Try again", color = Color.White) }
                     val current = cities.indexOf(place).takeIf { it >= 0 } ?: cities.indexOfFirst { Data.samePlace(it, place) }.takeIf { it >= 0 } ?: pager.currentPage
                     HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { i -> cities[i].let { if (isGpsPlace(it.name)) "gps" else Data.key(it) } }) { page ->
-                        if (page != current) { val p = cities[page]; Today(remember(p, version, imperial) { Weather.of(c, Data.named(c, p)) }, null, mode, {}, null, {}, {}, {}, {}) }
-                        else Today(w, Live(check.alerts, check.state, next, air, source, problem, blocked, cities, cards), mode, { mode = it }, scroll, { refresh++ }, ::open, { tab = 2 }) { detail = it }
+                        if (page != current) { val p = cities[page]; Today(remember(p, version, imperial) { Weather.of(c, Data.named(c, p)) }, null, mode, {}, null, {}, {}, {}, {}, {}) }
+                        else Today(w, Live(check.alerts, check.state, next, air, source, problem, blocked, cities, cards), mode, { mode = it }, scroll, { refresh++ }, ::open, { tab = 2 }, { if (scroll.value == 0) words = it }) { detail = it }
                     }
                 } }
             }

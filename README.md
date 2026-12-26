@@ -7,6 +7,7 @@ A free, open-source Android weather app with real data only. A painted lake show
 ## What changed in the latest release (v3.21.5)
 
 - **Updates:** the app says when a new version is in the Play Store. It can be skipped, until the app is four versions behind.
+- **Sun and moon:** faint while they stand behind the temperature, so the number stays readable.
 
 ## v3.21.4
 
